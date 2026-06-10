@@ -9,25 +9,45 @@ import UniformTypeIdentifiers
 
 enum StackMode: String, CaseIterable, Identifiable {
     case maximum = "Lighten (星優先)"
-    case average = "Average (ノイズ低減)"
+    case mean = "Mean (ノイズ低減)"
 
     var id: String { rawValue }
 }
 
+struct StarPoint {
+    let x: Float
+    let y: Float
+    let brightness: Float
+}
+
+struct Transform {
+    let dx: Float
+    let dy: Float
+    let rotation: Float
+
+    static let identity = Transform(dx: 0, dy: 0, rotation: 0)
+}
+
 enum ExportFormat {
-    case jpg
+    case jpeg
+    case heif
+    case tiff
     case psd
 
     var fileExtension: String {
         switch self {
-        case .jpg: return "jpg"
+        case .jpeg: return "jpg"
+        case .heif: return "heic"
+        case .tiff: return "tiff"
         case .psd: return "psd"
         }
     }
 
     var displayName: String {
         switch self {
-        case .jpg: return "JPG"
+        case .jpeg: return "JPEG"
+        case .heif: return "HEIF"
+        case .tiff: return "TIFF"
         case .psd: return "PSD"
         }
     }

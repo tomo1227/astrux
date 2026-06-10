@@ -8,10 +8,22 @@
 import SwiftUI
 import PhotosUI
 import Photos
+import ImageIO
+import UniformTypeIdentifiers
 
 struct ContentView: View {
+    private struct StepBannerItem {
+        let index: Int
+        let title: String
+        let subtitle: String
+        let systemImage: String
+    }
+
     nonisolated private static let groundPointCount = 9
-    nonisolated private static let brushMaskResolution = 192
+    // Internal mask resolution only. Preview size is determined by the image view layout.
+    nonisolated private static let brushMaskResolution = 128
+    nonisolated private static let brushOverlayRefreshInterval: TimeInterval = 0.16
+    nonisolated private static let stepBlockMaxHeight: CGFloat = 420
 
     @State private var selectedItems: [PhotosPickerItem] = []
     @State private var sourceImages: [UIImage] = []
@@ -20,9 +32,9 @@ struct ContentView: View {
 
     @State private var isProcessing = false
     @State private var isEstimatingGround = false
-    @State private var statusMessage = "夜空写真を2枚以上選んでください"
+    @State private var statusMessage = ""
 
-    @State private var stackMode: StackMode = .maximum
+    @State private var stackMode: StackMode = .mean
     @State private var baseImageIndex = 0
 
     @State private var protectForeground = true
@@ -50,6 +62,9 @@ struct ContentView: View {
     @State private var shareItem: ExportShareItem?
     @State private var redetectCount = 0
     @State private var lastBrushOverlayRefresh = Date.distantPast
+    @State private var isPreviewExpanded = false
+    @State private var isStepPanelCollapsed = false
+    @GestureState private var previewDragOffset: CGFloat = 0
 
     private var baseImage: UIImage? {
         guard sourceImages.indices.contains(baseImageIndex) else { return sourceImages.first }
@@ -61,78 +76,166 @@ struct ContentView: View {
         return sourceImageNames[baseImageIndex]
     }
 
+    private var previewImageForDisplay: UIImage? {
+        stackedImage ?? baseImage
+    }
+
+    private var isPortraitPreview: Bool {
+        guard let image = previewImageForDisplay else { return false }
+        return image.size.height > image.size.width
+    }
+
+    private var collapsedPreviewHeight: CGFloat {
+        if isPortraitPreview {
+            return min(UIScreen.main.bounds.height * 0.62, 620)
+        }
+        return 260
+    }
+
+    private var expandedPreviewHeight: CGFloat {
+        max(collapsedPreviewHeight, UIScreen.main.bounds.height - 120)
+    }
+
+    private var previewExpansionProgress: CGFloat {
+        let dragProgress = previewDragOffset / 220
+        let base: CGFloat = isPreviewExpanded ? 1 : 0
+        return min(max(base + dragProgress, 0), 1)
+    }
+
+    private var currentPreviewHeight: CGFloat {
+        collapsedPreviewHeight + (expandedPreviewHeight - collapsedPreviewHeight) * previewExpansionProgress
+    }
+
+    private var nonPreviewOpacity: CGFloat {
+        let fade = 1 - previewExpansionProgress * 2.2
+        return min(max(fade, 0), 1)
+    }
+
+    private var hideNonPreviewContent: Bool {
+        previewExpansionProgress > 0.98
+    }
+
+    private var maxAllowedStep: Int {
+        sourceImages.count >= 2 ? 3 : 0
+    }
+
+    private var canOpenStep2OrLater: Bool {
+        sourceImages.count >= 2
+    }
+
+    private var stepPanelHiddenOffset: CGFloat {
+        Self.stepBlockMaxHeight + 56
+    }
+
     private var effectiveFeather: Double {
         let source = useAutoGroundDetection ? (autoFeather ?? manualFeather) : manualFeather
         return min(max(source + featherAdjustment, 0.01), 0.35)
     }
 
+    private var estimatedNoisePercent: Int {
+        guard sourceImages.count >= 1 else { return 100 }
+        let ratio = 1.0 / sqrt(Double(sourceImages.count))
+        return Int((ratio * 100).rounded())
+    }
+
+    private var currentStepTitle: String {
+        switch currentStep {
+        case 0: return "画像を選択"
+        case 1: return "地上を保護する"
+        case 2: return "stackアルゴリズムの選択"
+        case 3: return "画像の保存"
+        default: return ""
+        }
+    }
+
+    private var stepBannerItems: [StepBannerItem] {
+        [
+            StepBannerItem(index: 0, title: "素材", subtitle: "読み込み", systemImage: "photo.stack"),
+            StepBannerItem(index: 1, title: "マスク", subtitle: "地上保護", systemImage: "paintbrush.pointed"),
+            StepBannerItem(index: 2, title: "スタック", subtitle: "合成設定", systemImage: "sparkles.rectangle.stack"),
+            StepBannerItem(index: 3, title: "書き出し", subtitle: "保存/共有", systemImage: "square.and.arrow.up")
+        ]
+    }
+
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 16) {
+            ZStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 16) {
                     previewArea
-
-                    if baseImage != nil {
-                        Text("ベース写真: \(baseImageName)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-
-                    if stackedImage != nil, baseImage != nil {
-                        Toggle("Before / After プレビュー", isOn: $showBeforeAfter)
-
-                        if showBeforeAfter {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("比較位置: \(Int(beforeAfterSplit * 100))%")
-                                Slider(value: $beforeAfterSplit, in: 0...1)
-                            }
-                        }
-                    }
-
-                    Text("Step \(currentStep + 1) / 4")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .frame(height: currentPreviewHeight)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                    stepPager
+                    if !hideNonPreviewContent {
+                        VStack(alignment: .leading, spacing: 16) {
+                            if baseImage != nil {
+                                Text("ベース写真: \(baseImageName)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
 
-                    HStack {
-                        Button("戻る") {
-                            withAnimation {
-                                currentStep = max(0, currentStep - 1)
+                            if stackedImage != nil, baseImage != nil {
+                                Toggle("Before / After プレビュー", isOn: $showBeforeAfter)
+
+                                if showBeforeAfter {
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        Text("比較位置: \(Int(beforeAfterSplit * 100))%")
+                                        Slider(value: $beforeAfterSplit, in: 0...1)
+                                    }
+                                }
+                            }
+
+                            if isProcessing {
+                                ProgressView("処理中...")
+                            }
+
+                            if isEstimatingGround {
+                                ProgressView("地上境界を解析中...")
+                            }
+
+                            if !statusMessage.isEmpty {
+                                Text(statusMessage)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
-                        .disabled(currentStep == 0)
-
-                        Spacer()
-
-                        Button("次へ") {
-                            withAnimation {
-                                currentStep = min(3, currentStep + 1)
-                            }
-                        }
-                        .disabled(currentStep == 3)
+                        .opacity(nonPreviewOpacity)
                     }
 
-                    if isProcessing {
-                        ProgressView("処理中...")
-                    }
-
-                    if isEstimatingGround {
-                        ProgressView("地上境界を解析中...")
-                    }
-
-                    Text(statusMessage)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Spacer(minLength: 0)
                 }
+                // .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                // .padding()
+                // .padding(.top, 12)
+                // .padding(.bottom, hideNonPreviewContent ? 0 : 94)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .padding()
+                
+                if !hideNonPreviewContent {
+                    stepFloatingLayer
+                        .padding(.horizontal)
+                        .padding(.bottom, 30)
+                        // .zIndex(1)
+
+                    stepBottomBanner
+                        .padding(.horizontal)
+                        .padding(.bottom, 8)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        // .zIndex(2)
+                }
             }
-            .navigationTitle("Star Stacker")
+            .navigationBarTitleDisplayMode(.inline)
             .onChange(of: selectedItems) { _, _ in
                 Task { await loadSelectedImages() }
+            }
+            .onChange(of: currentStep) { _, newStep in
+                let clampedStep = min(newStep, maxAllowedStep)
+                guard clampedStep != newStep else { return }
+
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.88)) {
+                    currentStep = clampedStep
+                }
             }
             .onChange(of: baseImageIndex) { _, _ in
                 Task { await updateGroundEstimateIfNeeded(force: true) }
@@ -147,10 +250,117 @@ struct ContentView: View {
                     Task { await updateGroundEstimateIfNeeded(force: true) }
                 }
             }
+            .onChange(of: showOverview) { _, enabled in
+                if enabled {
+                    refreshBrushOverlayImage()
+                    lastBrushOverlayRefresh = Date()
+                }
+            }
             .sheet(item: $shareItem) { item in
                 ActivityView(activityItems: [item.url])
             }
         }
+    }
+
+    private var stepFloatingLayer: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text("Step \(currentStep + 1) / 4")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+
+                Text(currentStepTitle)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+
+                Spacer()
+            }
+
+            stepPager
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .offset(y: isStepPanelCollapsed ? stepPanelHiddenOffset : 0)
+        .opacity(isStepPanelCollapsed ? 0.02 : 1)
+        .allowsHitTesting(!isStepPanelCollapsed)
+        .animation(.spring(response: 0.30, dampingFraction: 0.88), value: isStepPanelCollapsed)
+    }
+
+    private var stepBottomBanner: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(stepBannerItems, id: \.index) { item in
+                    let isSelected = currentStep == item.index
+                    let iconBackgroundColor: Color = isSelected ? Color.white.opacity(0.28) : Color.primary.opacity(0.08)
+                    let subtitleColor: Color = isSelected ? Color.primary.opacity(0.92) : .secondary
+                    let isLockedStep = item.index >= 1 && !canOpenStep2OrLater
+
+                    Button {
+                        if isLockedStep {
+                            withAnimation(.spring(response: 0.24, dampingFraction: 0.88)) {
+                                currentStep = 0
+                                isStepPanelCollapsed = false
+                            }
+                            return
+                        }
+
+                        withAnimation(.spring(response: 0.24, dampingFraction: 0.88)) {
+                            if item.index == currentStep {
+                                isStepPanelCollapsed.toggle()
+                            } else {
+                                currentStep = min(item.index, maxAllowedStep)
+                                isStepPanelCollapsed = false
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: item.systemImage)
+                                .font(.system(size: 13, weight: .semibold))
+                                .frame(width: 26, height: 26)
+                                .background(
+                                    Circle()
+                                        .fill(iconBackgroundColor)
+                                )
+
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(item.title)
+                                    .font(.subheadline.weight(.semibold))
+                                Text(item.subtitle)
+                                    .font(.caption2)
+                                    .foregroundStyle(subtitleColor)
+                            }
+                            .frame(alignment: .leading)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .background(
+                            LinearGradient(
+                                colors: isSelected
+                                    ? [Color.accentColor.opacity(0.62), Color.accentColor.opacity(0.36)]
+                                    : [Color(.secondarySystemBackground).opacity(0.98), Color(.tertiarySystemBackground).opacity(0.98)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        )
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .stroke(isSelected ? Color.accentColor.opacity(0.45) : Color.primary.opacity(0.08), lineWidth: 1)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isLockedStep)
+                    .opacity(isLockedStep ? 0.5 : 1)
+                }
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 6)
+        }
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.10), radius: 16, x: 0, y: 6)
     }
 
     @ViewBuilder
@@ -168,6 +378,7 @@ struct ContentView: View {
                 previewOverlayContent
             }
             .simultaneousGesture(previewSwipeGesture)
+            .simultaneousGesture(previewExpandGesture)
         } else if let stackedImage {
             Image(uiImage: stackedImage)
                 .resizable()
@@ -177,6 +388,7 @@ struct ContentView: View {
                     previewOverlayContent
                 }
                 .simultaneousGesture(previewSwipeGesture)
+                .simultaneousGesture(previewExpandGesture)
         } else if let first = baseImage {
             Image(uiImage: first)
                 .resizable()
@@ -186,6 +398,7 @@ struct ContentView: View {
                     previewOverlayContent
                 }
                 .simultaneousGesture(previewSwipeGesture)
+                .simultaneousGesture(previewExpandGesture)
         } else {
             RoundedRectangle(cornerRadius: 12)
                 .fill(.gray.opacity(0.15))
@@ -221,6 +434,32 @@ struct ContentView: View {
                 let dy = value.translation.height
                 guard abs(dx) > abs(dy), abs(dx) > 32 else { return }
                 moveBaseIndex(by: dx < 0 ? 1 : -1)
+            }
+    }
+
+    private var previewExpandGesture: some Gesture {
+        DragGesture(minimumDistance: 20)
+            .updating($previewDragOffset) { value, state, _ in
+                let dx = value.translation.width
+                let dy = value.translation.height
+                guard abs(dy) > abs(dx), previewImageForDisplay != nil else {
+                    state = 0
+                    return
+                }
+                state = dy
+            }
+            .onEnded { value in
+                let dx = value.translation.width
+                let dy = value.translation.height
+                guard abs(dy) > abs(dx), previewImageForDisplay != nil else { return }
+
+                withAnimation(.spring(response: 0.26, dampingFraction: 0.9)) {
+                    if !isPreviewExpanded, dy > 70 {
+                        isPreviewExpanded = true
+                    } else if isPreviewExpanded, dy < -70 {
+                        isPreviewExpanded = false
+                    }
+                }
             }
     }
 
@@ -266,8 +505,11 @@ struct ContentView: View {
             }
         }
 
+        // Avoid expensive preview image regeneration while painting unless overview is visible.
+        guard showOverview else { return }
+
         let now = Date()
-        if now.timeIntervalSince(lastBrushOverlayRefresh) > 0.06 {
+        if now.timeIntervalSince(lastBrushOverlayRefresh) > Self.brushOverlayRefreshInterval {
             refreshBrushOverlayImage()
             lastBrushOverlayRefresh = now
         }
@@ -285,6 +527,8 @@ struct ContentView: View {
             if showOverview, let brushOverlay = groundBrushOverlayImage {
                 Image(uiImage: brushOverlay)
                     .resizable()
+                    .interpolation(.none)
+                    .antialiased(false)
                     .scaledToFill()
                     .allowsHitTesting(false)
             }
@@ -294,157 +538,87 @@ struct ContentView: View {
 
     private var stepPager: some View {
         TabView(selection: $currentStep) {
-            stepPage("step1: 画像を選択") {
-                PhotosPicker(
-                    selection: $selectedItems,
-                    maxSelectionCount: 20,
-                    matching: .images,
-                    preferredItemEncoding: .automatic
-                ) {
-                    Label("写真を選択", systemImage: "photo.on.rectangle.angled")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
+            stepPage(height: stepHeight(for: 0)) {
+                PhotoImportStepView(
+                    selectedItems: $selectedItems,
+                    sourceImageCount: sourceImages.count
+                )
             }
             .tag(0)
 
-            stepPage("step2: 地上を保護する") {
-                foregroundProtectionSection
+            stepPage(height: stepHeight(for: 1)) {
+                ForegroundProtectionStepView(
+                    protectForeground: $protectForeground,
+                    featherAdjustment: $featherAdjustment,
+                    effectiveFeather: effectiveFeather,
+                    showOverview: $showOverview,
+                    brushMode: $brushMode,
+                    brushSize: $brushSize,
+                    brushStrength: $brushStrength,
+                    onResetBrush: {
+                        groundBrushMask = Array(repeating: 0, count: Self.brushMaskResolution * Self.brushMaskResolution)
+                        refreshBrushOverlayImage()
+                    }
+                )
+                .padding(.trailing, 8)
             }
             .tag(1)
 
-            stepPage("step3: stackアルゴリズムの選択") {
-                stackAlgorithmSection
-                Button {
-                    Task { await stackSelectedImages() }
-                } label: {
-                    Label("スタック開始", systemImage: "sparkles")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .disabled(isProcessing || sourceImages.count < 2)
+            stepPage(height: stepHeight(for: 2)) {
+                StackSettingsStepView(
+                    stackMode: $stackMode,
+                    sourceImageCount: sourceImages.count,
+                    estimatedNoisePercent: estimatedNoisePercent,
+                    isProcessing: isProcessing,
+                    onStartStack: {
+                        Task { await stackSelectedImages() }
+                    }
+                )
             }
             .tag(2)
 
-            stepPage("step4: 画像の保存") {
-                exportSection
+            stepPage(height: stepHeight(for: 3)) {
+                ExportStepView(
+                    isProcessing: isProcessing,
+                    hasStackedImage: stackedImage != nil,
+                    onSaveToCameraRoll: {
+                        Task { await saveToCameraRoll() }
+                    },
+                    onExport: { format in
+                        exportCurrentImage(as: format)
+                    }
+                )
             }
             .tag(3)
         }
         .tabViewStyle(.page(indexDisplayMode: .always))
-        .frame(height: stepContainerHeight)
+        .frame(height: Self.stepBlockMaxHeight, alignment: .top)
     }
 
-    private func stepPage<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title)
-                .font(.headline)
-            content()
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding()
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
-    }
-
-    private var stepContainerHeight: CGFloat {
-        switch currentStep {
-        case 1: return 430
+    private func stepHeight(for step: Int) -> CGFloat {
+        switch step {
+        case 1: return 390
+        case 2: return 260
         case 3: return 220
         default: return 260
         }
     }
 
-    private var stackAlgorithmSection: some View {
+    private func stepPage<Content: View>(height: CGFloat, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Picker("合成方式", selection: $stackMode) {
-                ForEach(StackMode.allCases) { mode in
-                    Text(mode.rawValue).tag(mode)
-                }
-            }
-            .pickerStyle(.segmented)
-        }
-    }
-
-    private var foregroundProtectionSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Toggle("地上を保護する", isOn: $protectForeground)
-
-            if protectForeground {
+            ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("境界ぼかし")
-                            .font(.subheadline)
-                        Text("ぼかし微調整: \(featherAdjustment.formatted(.number.precision(.fractionLength(2))))")
-                        Stepper("", value: $featherAdjustment, in: -0.15...0.20, step: 0.01)
-                        Text("現在のぼかし: \(Int(effectiveFeather * 100))%")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Toggle("overview表示", isOn: $showOverview)
-
-                    Text("ブラシ設定")
-                        .font(.subheadline)
-
-                    Picker("ブラシモード", selection: $brushMode) {
-                        ForEach(GroundBrushMode.allCases) { mode in
-                            Text(mode.rawValue).tag(mode)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-
-                    Text("ブラシサイズ: \(Int(brushSize * 100))%")
-                    Slider(value: $brushSize, in: 0.01...0.20)
-
-                    Text("ブラシ強さ: \(Int(brushStrength * 100))%")
-                    Slider(value: $brushStrength, in: 0.1...1.0)
-
-                    Button("ブラシ選択をリセット") {
-                        groundBrushMask = Array(repeating: 0, count: Self.brushMaskResolution * Self.brushMaskResolution)
-                        refreshBrushOverlayImage()
-                    }
-                    .font(.caption)
+                    content()
                 }
+                .padding(.top, 6)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
+            .scrollIndicators(.visible)
         }
-    }
-
-    private var exportSection: some View {
-        VStack(spacing: 10) {
-            Button {
-                Task { await saveToCameraRoll() }
-            } label: {
-                Label("カメラロールへ保存", systemImage: "square.and.arrow.down")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
-            .disabled(isProcessing || stackedImage == nil)
-
-            HStack(spacing: 10) {
-                Button {
-                    exportCurrentImage(as: .jpg)
-                } label: {
-                    Label("JPGを書き出し", systemImage: "square.and.arrow.up")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .disabled(isProcessing || stackedImage == nil)
-
-                Button {
-                    exportCurrentImage(as: .psd)
-                } label: {
-                    Label("PSDを書き出し", systemImage: "square.and.arrow.up")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .disabled(isProcessing || stackedImage == nil)
-            }
-
-            Text("PSDはフラット画像として保存されます (Lightroom取り込み用)")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
+        .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .topLeading)
+        .padding()
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     @MainActor
@@ -481,12 +655,8 @@ struct ContentView: View {
 
         isProcessing = false
 
-        if loaded.count >= 2 {
-            statusMessage = "\(loaded.count)枚を読み込みました。スタックできます。"
-            await updateGroundEstimateIfNeeded(force: true)
-        } else {
-            statusMessage = "2枚以上読み込むとスタックできます。"
-        }
+        statusMessage = "\(loaded.count)枚を読み込みました。スタックできます。"
+        await updateGroundEstimateIfNeeded(force: true)
     }
 
     private func resolveDisplayName(for item: PhotosPickerItem, fallbackIndex: Int) -> String {
@@ -561,7 +731,7 @@ struct ContentView: View {
         }
 
         isProcessing = true
-        statusMessage = "スタック中..."
+        statusMessage = "解析→星位置合わせ→スタック処理中..."
 
         var images = sourceImages
         if images.indices.contains(baseImageIndex) {
@@ -621,13 +791,7 @@ struct ContentView: View {
             return
         }
 
-        let fileData: Data?
-        switch format {
-        case .jpg:
-            fileData = image.jpegData(compressionQuality: 0.95)
-        case .psd:
-            fileData = PSDExporter.makeFlattenedPSDData(from: image)
-        }
+        let fileData = makeImageData(from: image, format: format)
 
         guard let fileData else {
             statusMessage = "\(format.displayName)書き出しに失敗しました"
@@ -644,6 +808,37 @@ struct ContentView: View {
         } catch {
             statusMessage = "ファイル書き込みに失敗しました"
         }
+    }
+
+    private func makeImageData(from image: UIImage, format: ExportFormat) -> Data? {
+        switch format {
+        case .jpeg:
+            return image.jpegData(compressionQuality: 0.95)
+        case .heif:
+            return encodeImage(image, utType: .heic, quality: 0.92)
+        case .tiff:
+            return encodeImage(image, utType: .tiff, quality: nil)
+        case .psd:
+            return PSDExporter.makeFlattenedPSDData(from: image)
+        }
+    }
+
+    private func encodeImage(_ image: UIImage, utType: UTType, quality: CGFloat?) -> Data? {
+        guard let cgImage = image.cgImage else { return nil }
+
+        let mutableData = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(mutableData, utType.identifier as CFString, 1, nil) else {
+            return nil
+        }
+
+        var options: [CFString: Any] = [:]
+        if let quality {
+            options[kCGImageDestinationLossyCompressionQuality] = quality
+        }
+
+        CGImageDestinationAddImage(destination, cgImage, options as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return mutableData as Data
     }
 
     private func requestAddOnlyPhotoPermission() async -> PHAuthorizationStatus {
