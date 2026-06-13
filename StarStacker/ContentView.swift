@@ -19,15 +19,46 @@ struct ContentView: View {
         let systemImage: String
     }
 
+    private struct PhotoExifSummary {
+        let iso: Double?
+        let exposureSeconds: Double?
+        let aperture: Double?
+        let focalLength: Double?
+
+        var summaryText: String? {
+            var items: [String] = []
+
+            if let iso {
+                items.append("ISO\(Int(iso.rounded()))")
+            }
+
+            if let exposureSeconds {
+                items.append("SS \(ContentView.shutterSpeedString(seconds: exposureSeconds))")
+            }
+
+            if let aperture {
+                items.append(String(format: "F%.1f", aperture))
+            }
+
+            if let focalLength {
+                items.append("\(Int(focalLength.rounded()))mm")
+            }
+
+            return items.isEmpty ? nil : items.joined(separator: " / ")
+        }
+    }
+
     nonisolated private static let groundPointCount = 9
     // Internal mask resolution only. Preview size is determined by the image view layout.
     nonisolated private static let brushMaskResolution = 128
     nonisolated private static let brushOverlayRefreshInterval: TimeInterval = 0.16
     nonisolated private static let stepBlockMaxHeight: CGFloat = 420
+    nonisolated private static let idealStackFrameCount = 64
 
     @State private var selectedItems: [PhotosPickerItem] = []
     @State private var sourceImages: [UIImage] = []
     @State private var sourceImageNames: [String] = []
+    @State private var sourceExifSummaries: [PhotoExifSummary] = []
     @State private var stackedImage: UIImage?
 
     @State private var isProcessing = false
@@ -62,9 +93,8 @@ struct ContentView: View {
     @State private var shareItem: ExportShareItem?
     @State private var redetectCount = 0
     @State private var lastBrushOverlayRefresh = Date.distantPast
-    @State private var isPreviewExpanded = false
     @State private var isStepPanelCollapsed = false
-    @GestureState private var previewDragOffset: CGFloat = 0
+    @State private var isBannerHidden = false
 
     private var baseImage: UIImage? {
         guard sourceImages.indices.contains(baseImageIndex) else { return sourceImages.first }
@@ -76,6 +106,11 @@ struct ContentView: View {
         return sourceImageNames[baseImageIndex]
     }
 
+    private var baseExifSummaryText: String? {
+        guard sourceExifSummaries.indices.contains(baseImageIndex) else { return nil }
+        return sourceExifSummaries[baseImageIndex].summaryText
+    }
+
     private var previewImageForDisplay: UIImage? {
         stackedImage ?? baseImage
     }
@@ -85,34 +120,23 @@ struct ContentView: View {
         return image.size.height > image.size.width
     }
 
-    private var collapsedPreviewHeight: CGFloat {
+    private func collapsedPreviewHeight(for availableHeight: CGFloat) -> CGFloat {
         if isPortraitPreview {
-            return min(UIScreen.main.bounds.height * 0.62, 620)
+            return min(availableHeight * 0.62, 620)
         }
         return 260
     }
 
-    private var expandedPreviewHeight: CGFloat {
-        max(collapsedPreviewHeight, UIScreen.main.bounds.height - 120)
-    }
-
-    private var previewExpansionProgress: CGFloat {
-        let dragProgress = previewDragOffset / 220
-        let base: CGFloat = isPreviewExpanded ? 1 : 0
-        return min(max(base + dragProgress, 0), 1)
-    }
-
-    private var currentPreviewHeight: CGFloat {
-        collapsedPreviewHeight + (expandedPreviewHeight - collapsedPreviewHeight) * previewExpansionProgress
+    private func currentPreviewHeight(for availableHeight: CGFloat) -> CGFloat {
+        collapsedPreviewHeight(for: availableHeight)
     }
 
     private var nonPreviewOpacity: CGFloat {
-        let fade = 1 - previewExpansionProgress * 2.2
-        return min(max(fade, 0), 1)
+        1
     }
 
     private var hideNonPreviewContent: Bool {
-        previewExpansionProgress > 0.98
+        false
     }
 
     private var maxAllowedStep: Int {
@@ -138,6 +162,21 @@ struct ContentView: View {
         return Int((ratio * 100).rounded())
     }
 
+    private var currentSnrText: String {
+        guard sourceImages.count > 0 else { return "-" }
+        let snrGain = sqrt(Double(sourceImages.count))
+        return String(format: "x%.2f", snrGain)
+    }
+
+    private var idealSnrText: String {
+        let idealSnrGain = sqrt(Double(Self.idealStackFrameCount))
+        return String(format: "x%.2f (%d枚想定)", idealSnrGain, Self.idealStackFrameCount)
+    }
+
+    private var remainingCountForIdeal: Int {
+        max(0, Self.idealStackFrameCount - sourceImages.count)
+    }
+
     private var currentStepTitle: String {
         switch currentStep {
         case 0: return "画像を選択"
@@ -159,70 +198,65 @@ struct ContentView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack(alignment: .bottom) {
-                VStack(alignment: .leading, spacing: 16) {
-                    previewArea
-                        .frame(height: currentPreviewHeight)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+            GeometryReader { proxy in
+                ZStack(alignment: .bottom) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        previewArea
+                            .frame(height: currentPreviewHeight(for: proxy.size.height))
+                            .frame(maxWidth: .infinity, alignment: .center)
 
-                    if !hideNonPreviewContent {
-                        VStack(alignment: .leading, spacing: 16) {
-                            if baseImage != nil {
-                                Text("ベース写真: \(baseImageName)")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
+                        if !hideNonPreviewContent {
+                            VStack(alignment: .leading, spacing: 16) {
+                                if stackedImage != nil, baseImage != nil {
+                                    Toggle("Before / After プレビュー", isOn: $showBeforeAfter)
 
-                            if stackedImage != nil, baseImage != nil {
-                                Toggle("Before / After プレビュー", isOn: $showBeforeAfter)
-
-                                if showBeforeAfter {
-                                    VStack(alignment: .leading, spacing: 6) {
-                                        Text("比較位置: \(Int(beforeAfterSplit * 100))%")
-                                        Slider(value: $beforeAfterSplit, in: 0...1)
+                                    if showBeforeAfter {
+                                        VStack(alignment: .leading, spacing: 6) {
+                                            Text("比較位置: \(Int(beforeAfterSplit * 100))%")
+                                            Slider(value: $beforeAfterSplit, in: 0...1)
+                                        }
                                     }
                                 }
-                            }
 
-                            if isProcessing {
-                                ProgressView("処理中...")
-                            }
+                                if isProcessing {
+                                    ProgressView("処理中...")
+                                }
 
-                            if isEstimatingGround {
-                                ProgressView("地上境界を解析中...")
-                            }
+                                if isEstimatingGround {
+                                    ProgressView("地上境界を解析中...")
+                                }
 
-                            if !statusMessage.isEmpty {
-                                Text(statusMessage)
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                if !statusMessage.isEmpty {
+                                    Text(statusMessage)
+                                        .font(.footnote)
+                                        .foregroundStyle(.secondary)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
                             }
+                            .opacity(nonPreviewOpacity)
                         }
-                        .opacity(nonPreviewOpacity)
+
+                        Spacer(minLength: 0)
                     }
+                    // .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    // .padding()
+                    // .padding(.top, 12)
+                    // .padding(.bottom, hideNonPreviewContent ? 0 : 94)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .padding()
+                    
+                    if !hideNonPreviewContent {
+                        stepFloatingLayer
+                            .padding(.horizontal)
+                            .padding(.bottom, 30)
+                            // .zIndex(1)
 
-                    Spacer(minLength: 0)
-                }
-                // .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                // .padding()
-                // .padding(.top, 12)
-                // .padding(.bottom, hideNonPreviewContent ? 0 : 94)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .padding()
-                
-                if !hideNonPreviewContent {
-                    stepFloatingLayer
-                        .padding(.horizontal)
-                        .padding(.bottom, 30)
-                        // .zIndex(1)
-
-                    stepBottomBanner
-                        .padding(.horizontal)
-                        .padding(.bottom, 8)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                        // .zIndex(2)
+                        stepBottomBanner
+                            .padding(.horizontal)
+                            .padding(.bottom, 8)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                            // .zIndex(2)
+                    }
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
@@ -299,6 +333,7 @@ struct ContentView: View {
                             withAnimation(.spring(response: 0.24, dampingFraction: 0.88)) {
                                 currentStep = 0
                                 isStepPanelCollapsed = false
+                                isBannerHidden = false
                             }
                             return
                         }
@@ -306,9 +341,11 @@ struct ContentView: View {
                         withAnimation(.spring(response: 0.24, dampingFraction: 0.88)) {
                             if item.index == currentStep {
                                 isStepPanelCollapsed.toggle()
+                                isBannerHidden = false
                             } else {
                                 currentStep = min(item.index, maxAllowedStep)
                                 isStepPanelCollapsed = false
+                                isBannerHidden = false
                             }
                         }
                     } label: {
@@ -361,6 +398,10 @@ struct ContentView: View {
                 .stroke(Color.primary.opacity(0.08), lineWidth: 1)
         }
         .shadow(color: .black.opacity(0.10), radius: 16, x: 0, y: 6)
+        .offset(y: isBannerHidden ? 90 : 0)
+        .opacity(isBannerHidden ? 0 : 1)
+        .allowsHitTesting(!isBannerHidden)
+        .animation(.spring(response: 0.30, dampingFraction: 0.88), value: isBannerHidden)
     }
 
     @ViewBuilder
@@ -378,7 +419,7 @@ struct ContentView: View {
                 previewOverlayContent
             }
             .simultaneousGesture(previewSwipeGesture)
-            .simultaneousGesture(previewExpandGesture)
+            .simultaneousGesture(previewStepPanelGesture)
         } else if let stackedImage {
             Image(uiImage: stackedImage)
                 .resizable()
@@ -388,7 +429,7 @@ struct ContentView: View {
                     previewOverlayContent
                 }
                 .simultaneousGesture(previewSwipeGesture)
-                .simultaneousGesture(previewExpandGesture)
+                .simultaneousGesture(previewStepPanelGesture)
         } else if let first = baseImage {
             Image(uiImage: first)
                 .resizable()
@@ -398,7 +439,7 @@ struct ContentView: View {
                     previewOverlayContent
                 }
                 .simultaneousGesture(previewSwipeGesture)
-                .simultaneousGesture(previewExpandGesture)
+                .simultaneousGesture(previewStepPanelGesture)
         } else {
             RoundedRectangle(cornerRadius: 12)
                 .fill(.gray.opacity(0.15))
@@ -437,27 +478,20 @@ struct ContentView: View {
             }
     }
 
-    private var previewExpandGesture: some Gesture {
+    private var previewStepPanelGesture: some Gesture {
         DragGesture(minimumDistance: 20)
-            .updating($previewDragOffset) { value, state, _ in
-                let dx = value.translation.width
-                let dy = value.translation.height
-                guard abs(dy) > abs(dx), previewImageForDisplay != nil else {
-                    state = 0
-                    return
-                }
-                state = dy
-            }
             .onEnded { value in
                 let dx = value.translation.width
                 let dy = value.translation.height
                 guard abs(dy) > abs(dx), previewImageForDisplay != nil else { return }
 
                 withAnimation(.spring(response: 0.26, dampingFraction: 0.9)) {
-                    if !isPreviewExpanded, dy > 70 {
-                        isPreviewExpanded = true
-                    } else if isPreviewExpanded, dy < -70 {
-                        isPreviewExpanded = false
+                    if dy > 70 {
+                        isStepPanelCollapsed = true
+                        isBannerHidden = true
+                    } else if dy < -70 {
+                        isStepPanelCollapsed = false
+                        isBannerHidden = false
                     }
                 }
             }
@@ -541,7 +575,12 @@ struct ContentView: View {
             stepPage(height: stepHeight(for: 0)) {
                 PhotoImportStepView(
                     selectedItems: $selectedItems,
-                    sourceImageCount: sourceImages.count
+                    sourceImageCount: sourceImages.count,
+                    baseImageName: sourceImages.isEmpty ? nil : baseImageName,
+                    baseExifSummary: baseExifSummaryText,
+                    currentSnrText: currentSnrText,
+                    idealSnrText: idealSnrText,
+                    remainingCountForIdeal: remainingCountForIdeal
                 )
             }
             .tag(0)
@@ -628,6 +667,7 @@ struct ContentView: View {
 
         var loaded: [UIImage] = []
         var loadedNames: [String] = []
+        var loadedExifSummaries: [PhotoExifSummary] = []
 
         for (index, item) in selectedItems.enumerated() {
             if let pickedFile = try? await item.loadTransferable(type: PickedImageFile.self),
@@ -635,15 +675,18 @@ struct ContentView: View {
                let image = UIImage(data: data) {
                 loaded.append(image)
                 loadedNames.append(pickedFile.url.lastPathComponent)
+                loadedExifSummaries.append(exifSummary(from: pickedFile.url) ?? exifSummary(from: data) ?? PhotoExifSummary(iso: nil, exposureSeconds: nil, aperture: nil, focalLength: nil))
             } else if let data = try? await item.loadTransferable(type: Data.self),
                let image = UIImage(data: data) {
                 loaded.append(image)
                 loadedNames.append(resolveDisplayName(for: item, fallbackIndex: index))
+                loadedExifSummaries.append(exifSummary(from: data) ?? PhotoExifSummary(iso: nil, exposureSeconds: nil, aperture: nil, focalLength: nil))
             }
         }
 
         sourceImages = loaded
         sourceImageNames = loadedNames
+        sourceExifSummaries = loadedExifSummaries
         baseImageIndex = 0
         verticalAdjustment = 0
         featherAdjustment = 0
@@ -682,6 +725,52 @@ struct ContentView: View {
         }
 
         return "元ファイル名不明_\(fallbackIndex + 1)"
+    }
+
+    private func exifSummary(from url: URL) -> PhotoExifSummary? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else {
+            return nil
+        }
+        return exifSummary(from: properties)
+    }
+
+    private func exifSummary(from data: Data) -> PhotoExifSummary? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else {
+            return nil
+        }
+        return exifSummary(from: properties)
+    }
+
+    private func exifSummary(from properties: [CFString: Any]) -> PhotoExifSummary {
+        let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
+
+        let iso = (exif?[kCGImagePropertyExifISOSpeedRatings] as? [NSNumber])?.first?.doubleValue
+        let exposureSeconds = (exif?[kCGImagePropertyExifExposureTime] as? NSNumber)?.doubleValue
+        let aperture = (exif?[kCGImagePropertyExifFNumber] as? NSNumber)?.doubleValue
+        let focalLength = (exif?[kCGImagePropertyExifFocalLength] as? NSNumber)?.doubleValue
+
+        return PhotoExifSummary(
+            iso: iso,
+            exposureSeconds: exposureSeconds,
+            aperture: aperture,
+            focalLength: focalLength
+        )
+    }
+
+    private static func shutterSpeedString(seconds: Double) -> String {
+        guard seconds > 0 else { return "-" }
+
+        if seconds >= 1 {
+            if seconds.rounded() == seconds {
+                return "\(Int(seconds))s"
+            }
+            return String(format: "%.1fs", seconds)
+        }
+
+        let denominator = max(1, Int((1.0 / seconds).rounded()))
+        return "1/\(denominator)s"
     }
 
     @MainActor
