@@ -1,0 +1,291 @@
+import SwiftUI
+
+struct HomeView: View {
+    private struct ProjectSelection: Identifiable {
+        let id: UUID
+    }
+
+    @EnvironmentObject private var store: ProjectStore
+
+    @State private var openedProject: ProjectSelection?
+    @State private var editingProject: ProjectSelection?
+    @State private var showingAppSettings = false
+    @State private var pendingDeleteOffsets: IndexSet?
+    @State private var showingNewProjectEditor = false
+    @State private var draftProject = StackProject.makeDefault(name: "")
+    @State private var hasPerformedInitialAutoOpen = false
+
+    private var dateFormatter: DateFormatter {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy/MM/dd HH:mm"
+        return formatter
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("プロジェクト") {
+                    if store.projects.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("保存済みプロジェクトはありません")
+                                .font(.subheadline.weight(.semibold))
+                            Text("右上の新規ボタンから作成してください。")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 8)
+                    }
+
+                    ForEach(store.projects) { project in
+                        let snrGain = project.settings.idealSnrGain
+                        let snrLabel = String(format: "%.1f", snrGain)
+
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(project.name)
+                                .font(.headline)
+
+                            Text("更新: \(dateFormatter.string(from: project.updatedAt))")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+
+                            Text("理想S/N: x\(snrLabel)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+
+                            HStack(spacing: 10) {
+                                Button {
+                                    openedProject = ProjectSelection(id: project.id)
+                                } label: {
+                                    Text("開く")
+                                        .frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(.borderedProminent)
+
+                                Button {
+                                    editingProject = ProjectSelection(id: project.id)
+                                } label: {
+                                    Label("設定", systemImage: "slider.horizontal.3")
+                                        .frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(.bordered)
+
+                                Menu {
+                                    Button("複製") {
+                                        store.duplicateProject(project)
+                                    }
+                                } label: {
+                                    Image(systemName: "ellipsis.circle")
+                                        .font(.title3)
+                                        .padding(.horizontal, 4)
+                                }
+                            }
+                        }
+                        .padding(.vertical, 6)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button(role: .destructive) {
+                                requestDelete(for: project.id)
+                            } label: {
+                                Label("削除", systemImage: "trash")
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("StarStacker")
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        showingAppSettings = true
+                    } label: {
+                        Label("全体設定", systemImage: "gearshape")
+                    }
+                }
+
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        draftProject = makeDraftProject()
+                        showingNewProjectEditor = true
+                    } label: {
+                        Label("新規", systemImage: "plus")
+                    }
+                }
+            }
+            .fullScreenCover(item: $openedProject) { selection in
+                if let index = store.projects.firstIndex(where: { $0.id == selection.id }) {
+                    ContentView(
+                        project: $store.projects[index],
+                        appSettings: $store.appSettings,
+                        isNewProject: false,
+                        onSaveNewProject: nil
+                    )
+                } else {
+                    Text("プロジェクトが見つかりません")
+                        .padding()
+                }
+            }
+            .sheet(item: $editingProject) { selection in
+                if let index = store.projects.firstIndex(where: { $0.id == selection.id }) {
+                    ProjectSettingsView(project: $store.projects[index])
+                } else {
+                    Text("プロジェクトが見つかりません")
+                        .padding()
+                }
+            }
+            .sheet(isPresented: $showingAppSettings) {
+                AppSettingsView(appSettings: $store.appSettings)
+            }
+            .fullScreenCover(isPresented: $showingNewProjectEditor) {
+                ContentView(
+                    project: $draftProject,
+                    appSettings: $store.appSettings,
+                    isNewProject: true,
+                    onSaveNewProject: { project in
+                        if let index = store.projects.firstIndex(where: { $0.id == project.id }) {
+                            store.projects[index] = project
+                        } else {
+                            store.projects.insert(project, at: 0)
+                        }
+                    }
+                )
+            }
+            .alert("プロジェクトを削除しますか？", isPresented: Binding(
+                get: { pendingDeleteOffsets != nil },
+                set: { if !$0 { pendingDeleteOffsets = nil } }
+            )) {
+                Button("削除", role: .destructive) {
+                    if let offsets = pendingDeleteOffsets {
+                        store.deleteProjects(at: offsets)
+                    }
+                    pendingDeleteOffsets = nil
+                }
+                Button("キャンセル", role: .cancel) {
+                    pendingDeleteOffsets = nil
+                }
+            } message: {
+                Text("この操作は取り消せません。")
+            }
+            .onAppear {
+                openInitialProjectIfNeeded()
+            }
+        }
+    }
+
+    private func requestDelete(at offsets: IndexSet) {
+        if store.appSettings.confirmBeforeDeletingProject {
+            pendingDeleteOffsets = offsets
+        } else {
+            store.deleteProjects(at: offsets)
+        }
+    }
+
+    private func requestDelete(for projectID: UUID) {
+        guard let index = store.projects.firstIndex(where: { $0.id == projectID }) else { return }
+        requestDelete(at: IndexSet(integer: index))
+    }
+
+    private func makeDraftProject() -> StackProject {
+        let prefix = store.appSettings.defaultProjectNamePrefix
+        let name = "\(prefix)\(store.projects.count)"
+
+        var project = StackProject.makeDefault(name: name)
+        if let seed = store.projects.first?.settings {
+            project.settings = seed
+        }
+        return project
+    }
+
+    private func openInitialProjectIfNeeded() {
+        guard !hasPerformedInitialAutoOpen else { return }
+        hasPerformedInitialAutoOpen = true
+
+        guard openedProject == nil, let firstProject = store.projects.first else { return }
+        openedProject = ProjectSelection(id: firstProject.id)
+    }
+}
+
+struct ProjectSettingsView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var project: StackProject
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("基本") {
+                    TextField("プロジェクト名", text: $project.name)
+                    TextField("メモ", text: $project.notes, axis: .vertical)
+                        .lineLimit(2...4)
+                }
+
+                Section("理想S/N設定") {
+                    Stepper(value: $project.settings.idealSnrGain, in: 2...20, step: 0.5) {
+                        Text("理想S/N比: x\(project.settings.idealSnrGain.formatted(.number.precision(.fractionLength(1))))")
+                    }
+
+                    let idealFrameCount = Int(ceil(project.settings.idealSnrGain * project.settings.idealSnrGain))
+                    Text("目安枚数: \(idealFrameCount)枚")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Section("処理デフォルト") {
+                    Picker("合成方式", selection: $project.settings.defaultStackMode) {
+                        ForEach(StackMode.allCases) { mode in
+                            Text(mode.rawValue).tag(mode)
+                        }
+                    }
+
+                    Toggle("地上保護を初期ON", isOn: $project.settings.defaultProtectForeground)
+                    Toggle("地上自動検出を初期ON", isOn: $project.settings.defaultUseAutoGroundDetection)
+
+                    Picker("既定の書き出し形式", selection: $project.settings.defaultExportFormat) {
+                        ForEach(ExportFormat.allCases) { format in
+                            Text(format.displayName).tag(format)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("プロジェクト設定")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("完了") {
+                        project.updatedAt = Date()
+                        dismiss()
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct AppSettingsView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var appSettings: AppSettings
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("編集画面") {
+                    Stepper(value: $appSettings.maxImportSelectionCount, in: 20...300, step: 10) {
+                        Text("最大選択枚数: \(appSettings.maxImportSelectionCount)枚")
+                    }
+
+                    Toggle("詳細メトリクスを表示", isOn: $appSettings.showAdvancedMetrics)
+                    Toggle("ステータスメッセージを表示", isOn: $appSettings.showStatusMessageInEditor)
+                }
+
+                Section("ホーム") {
+                    TextField("新規プロジェクト名プレフィックス", text: $appSettings.defaultProjectNamePrefix)
+                    Toggle("削除前に確認ダイアログ", isOn: $appSettings.confirmBeforeDeletingProject)
+                }
+            }
+            .navigationTitle("全体設定")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("完了") { dismiss() }
+                }
+            }
+        }
+    }
+}

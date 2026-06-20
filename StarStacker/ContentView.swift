@@ -12,6 +12,13 @@ import ImageIO
 import UniformTypeIdentifiers
 
 struct ContentView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    @Binding var project: StackProject
+    @Binding var appSettings: AppSettings
+    let isNewProject: Bool
+    let onSaveNewProject: ((StackProject) -> Void)?
+
     private struct StepBannerItem {
         let index: Int
         let title: String
@@ -52,10 +59,12 @@ struct ContentView: View {
     // Internal mask resolution only. Preview size is determined by the image view layout.
     nonisolated private static let brushMaskResolution = 128
     nonisolated private static let brushOverlayRefreshInterval: TimeInterval = 0.16
-    nonisolated private static let stepBlockMaxHeight: CGFloat = 420
-    nonisolated private static let idealStackFrameCount = 64
+    nonisolated private static let stepBlockMaxHeight: CGFloat = 320
+    nonisolated private static let maxPreviewZoomScale: CGFloat = 5
 
     @State private var selectedItems: [PhotosPickerItem] = []
+    @State private var selectedAssetIdentifiers: [String] = []
+    @State private var cachedImageFileNames: [String] = []
     @State private var sourceImages: [UIImage] = []
     @State private var sourceImageNames: [String] = []
     @State private var sourceExifSummaries: [PhotoExifSummary] = []
@@ -70,8 +79,12 @@ struct ContentView: View {
 
     @State private var protectForeground = true
     @State private var useAutoGroundDetection = true
-    @State private var showOverview = false
+    @State private var showOverview = true
+    @State private var showStarOverview = true
     @State private var currentStep = 0
+    @State private var isDetectingStars = false
+    @State private var starDetectionSensitivity = 0.55
+    @State private var detectedStars: [DetectedStarState] = []
     @State private var brushMode: GroundBrushMode = .paintGround
     @State private var brushSize = 0.06
     @State private var brushStrength = 0.9
@@ -81,11 +94,7 @@ struct ContentView: View {
     @State private var manualGroundPoints = Array(repeating: 0.62, count: groundPointCount)
     @State private var autoGroundPoints: [Double]?
 
-    @State private var manualFeather = 0.10
-    @State private var autoFeather: Double?
-
     @State private var verticalAdjustment = 0.00
-    @State private var featherAdjustment = 0.00
 
     @State private var showBeforeAfter = true
     @State private var beforeAfterSplit = 0.5
@@ -95,6 +104,13 @@ struct ContentView: View {
     @State private var lastBrushOverlayRefresh = Date.distantPast
     @State private var isStepPanelCollapsed = false
     @State private var isBannerHidden = false
+    @State private var didRestoreProjectState = false
+    @State private var isHydratingProjectState = false
+    @State private var didAutoSaveNewProject = false
+    @State private var previewBaseScale: CGFloat = 1
+    @State private var previewBaseOffset: CGSize = .zero
+    @State private var previewPanStartOffset: CGSize = .zero
+    @GestureState private var previewPinchScale: CGFloat = 1
 
     private var baseImage: UIImage? {
         guard sourceImages.indices.contains(baseImageIndex) else { return sourceImages.first }
@@ -122,7 +138,7 @@ struct ContentView: View {
 
     private func collapsedPreviewHeight(for availableHeight: CGFloat) -> CGFloat {
         if isPortraitPreview {
-            return min(availableHeight * 0.62, 620)
+            return availableHeight
         }
         return 260
     }
@@ -136,24 +152,60 @@ struct ContentView: View {
     }
 
     private var hideNonPreviewContent: Bool {
-        false
+        isPortraitPreview && previewImageForDisplay != nil
     }
 
     private var maxAllowedStep: Int {
-        sourceImages.count >= 2 ? 3 : 0
+        if sourceImages.isEmpty { return 0 }
+        if sourceImages.count == 1 { return 2 }
+        return 4
+    }
+
+    private var selectedDetectedStarCount: Int {
+        detectedStars.filter(\.isSelected).count
+    }
+
+    private var canShowBrushEditingOverlay: Bool {
+        currentStep == 2
+    }
+
+    private var canShowOverviewOverlay: Bool {
+        canShowBrushEditingOverlay && showOverview
+    }
+
+    private var canUseTwoFingerPanOverlay: Bool {
+        !canShowBrushEditingOverlay
+    }
+
+    private var canShowStarOverviewOverlay: Bool {
+        currentStep == 1 && showStarOverview
     }
 
     private var canOpenStep2OrLater: Bool {
-        sourceImages.count >= 2
+        !sourceImages.isEmpty
+    }
+
+    private func isStepLocked(_ index: Int) -> Bool {
+        if index == 0 { return false }
+        if sourceImages.isEmpty { return true }
+        if sourceImages.count < 2 && index >= 3 { return true }
+        return false
     }
 
     private var stepPanelHiddenOffset: CGFloat {
         Self.stepBlockMaxHeight + 56
     }
 
-    private var effectiveFeather: Double {
-        let source = useAutoGroundDetection ? (autoFeather ?? manualFeather) : manualFeather
-        return min(max(source + featherAdjustment, 0.01), 0.35)
+    // private var stepScrollBottomInset: CGFloat {
+    //     148
+    // }
+
+    private var effectivePreviewScale: CGFloat {
+        clampedPreviewScale(previewBaseScale * previewPinchScale)
+    }
+
+    private var previewImageAlignment: Alignment {
+        isPortraitPreview ? .top : .center
     }
 
     private var estimatedNoisePercent: Int {
@@ -169,20 +221,25 @@ struct ContentView: View {
     }
 
     private var idealSnrText: String {
-        let idealSnrGain = sqrt(Double(Self.idealStackFrameCount))
-        return String(format: "x%.2f (%d枚想定)", idealSnrGain, Self.idealStackFrameCount)
+        let gain = max(project.settings.idealSnrGain, 1)
+        return String(format: "x%.1f (%d枚想定)", gain, idealFrameCount)
     }
 
     private var remainingCountForIdeal: Int {
-        max(0, Self.idealStackFrameCount - sourceImages.count)
+        max(0, idealFrameCount - sourceImages.count)
+    }
+
+    private var idealFrameCount: Int {
+        Int(ceil(project.settings.idealSnrGain * project.settings.idealSnrGain))
     }
 
     private var currentStepTitle: String {
         switch currentStep {
         case 0: return "画像を選択"
-        case 1: return "地上を保護する"
-        case 2: return "stackアルゴリズムの選択"
-        case 3: return "画像の保存"
+        case 1: return "星検出"
+        case 2: return "地上を保護する"
+        case 3: return "stackアルゴリズムの選択"
+        case 4: return "画像の保存"
         default: return ""
         }
     }
@@ -190,116 +247,169 @@ struct ContentView: View {
     private var stepBannerItems: [StepBannerItem] {
         [
             StepBannerItem(index: 0, title: "素材", subtitle: "読み込み", systemImage: "photo.stack"),
-            StepBannerItem(index: 1, title: "マスク", subtitle: "地上保護", systemImage: "paintbrush.pointed"),
-            StepBannerItem(index: 2, title: "スタック", subtitle: "合成設定", systemImage: "sparkles.rectangle.stack"),
-            StepBannerItem(index: 3, title: "書き出し", subtitle: "保存/共有", systemImage: "square.and.arrow.up")
+            StepBannerItem(index: 1, title: "星検出", subtitle: "DoG", systemImage: "sparkles"),
+            StepBannerItem(index: 2, title: "マスク", subtitle: "地上保護", systemImage: "paintbrush.pointed"),
+            StepBannerItem(index: 3, title: "スタック", subtitle: "合成設定", systemImage: "sparkles.rectangle.stack"),
+            StepBannerItem(index: 4, title: "書き出し", subtitle: "保存/共有", systemImage: "square.and.arrow.up")
         ]
     }
 
     var body: some View {
         NavigationStack {
-            GeometryReader { proxy in
-                ZStack(alignment: .bottom) {
-                    VStack(alignment: .leading, spacing: 16) {
-                        previewArea
-                            .frame(height: currentPreviewHeight(for: proxy.size.height))
-                            .frame(maxWidth: .infinity, alignment: .center)
+            observedEditorContent
+        }
+    }
 
-                        if !hideNonPreviewContent {
-                            VStack(alignment: .leading, spacing: 16) {
-                                if stackedImage != nil, baseImage != nil {
-                                    Toggle("Before / After プレビュー", isOn: $showBeforeAfter)
-
-                                    if showBeforeAfter {
-                                        VStack(alignment: .leading, spacing: 6) {
-                                            Text("比較位置: \(Int(beforeAfterSplit * 100))%")
-                                            Slider(value: $beforeAfterSplit, in: 0...1)
-                                        }
-                                    }
-                                }
-
-                                if isProcessing {
-                                    ProgressView("処理中...")
-                                }
-
-                                if isEstimatingGround {
-                                    ProgressView("地上境界を解析中...")
-                                }
-
-                                if !statusMessage.isEmpty {
-                                    Text(statusMessage)
-                                        .font(.footnote)
-                                        .foregroundStyle(.secondary)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                            }
-                            .opacity(nonPreviewOpacity)
-                        }
-
-                        Spacer(minLength: 0)
-                    }
-                    // .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    // .padding()
-                    // .padding(.top, 12)
-                    // .padding(.bottom, hideNonPreviewContent ? 0 : 94)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .padding()
-                    
-                    if !hideNonPreviewContent {
-                        stepFloatingLayer
-                            .padding(.horizontal)
-                            .padding(.bottom, 30)
-                            // .zIndex(1)
-
-                        stepBottomBanner
-                            .padding(.horizontal)
-                            .padding(.bottom, 8)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                            // .zIndex(2)
-                    }
-                }
+    private var observedEditorContent: some View {
+        navigatedEditorContent
+            .onAppear {
+                Task { await restoreProjectStateIfNeeded() }
             }
-            .navigationBarTitleDisplayMode(.inline)
             .onChange(of: selectedItems) { _, _ in
+                selectedAssetIdentifiers = selectedItems.compactMap(\.itemIdentifier)
+                persistProjectState()
+                resetPreviewZoom()
                 Task { await loadSelectedImages() }
             }
-            .onChange(of: currentStep) { _, newStep in
-                let clampedStep = min(newStep, maxAllowedStep)
-                guard clampedStep != newStep else { return }
-
-                withAnimation(.spring(response: 0.24, dampingFraction: 0.88)) {
-                    currentStep = clampedStep
-                }
-            }
-            .onChange(of: baseImageIndex) { _, _ in
-                Task { await updateGroundEstimateIfNeeded(force: true) }
+            .onChange(of: stackMode) { _, newValue in
+                project.settings.defaultStackMode = newValue
+                persistProjectState()
             }
             .onChange(of: useAutoGroundDetection) { _, enabled in
+                project.settings.defaultUseAutoGroundDetection = enabled
+                persistProjectState()
+
                 if enabled {
                     Task { await updateGroundEstimateIfNeeded(force: true) }
                 }
             }
             .onChange(of: protectForeground) { _, enabled in
-                if enabled, useAutoGroundDetection {
+                project.settings.defaultProtectForeground = true
+                persistProjectState()
+
+                if useAutoGroundDetection {
                     Task { await updateGroundEstimateIfNeeded(force: true) }
                 }
             }
+            .onChange(of: currentStep) { _, newStep in
+                let clampedStep = min(newStep, maxAllowedStep)
+                if clampedStep != newStep {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.88)) {
+                        currentStep = clampedStep
+                    }
+                }
+
+                if currentStep == 2, !showOverview {
+                    showOverview = true
+                }
+
+                if currentStep == 1 {
+                    Task { await runStarDetectionIfNeeded(force: false) }
+                }
+                persistProjectState()
+            }
+            .onChange(of: baseImageIndex) { _, _ in
+                persistProjectState()
+                resetPreviewZoom()
+                if currentStep == 1 {
+                    Task { await runStarDetectionIfNeeded(force: true) }
+                }
+                Task { await updateGroundEstimateIfNeeded(force: true) }
+            }
             .onChange(of: showOverview) { _, enabled in
+                persistProjectState()
                 if enabled {
                     refreshBrushOverlayImage()
                     lastBrushOverlayRefresh = Date()
                 }
             }
+            .onChange(of: brushMode) { _, _ in persistProjectState() }
+            .onChange(of: brushSize) { _, _ in persistProjectState() }
+            .onChange(of: brushStrength) { _, _ in persistProjectState() }
+            .onChange(of: showStarOverview) { _, _ in persistProjectState() }
+            .onChange(of: starDetectionSensitivity) { _, _ in
+                persistProjectState()
+                if currentStep == 1 {
+                    Task { await runStarDetectionIfNeeded(force: true) }
+                }
+            }
+            .onChange(of: verticalAdjustment) { _, _ in persistProjectState() }
+            .onChange(of: showBeforeAfter) { _, _ in persistProjectState() }
+            .onChange(of: beforeAfterSplit) { _, _ in persistProjectState() }
             .sheet(item: $shareItem) { item in
                 ActivityView(activityItems: [item.url])
             }
+    }
+
+    private var navigatedEditorContent: some View {
+        editorScaffold
+            .navigationTitle(project.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        handleClose()
+                    } label: {
+                        Label("ホーム", systemImage: "chevron.backward")
+                    }
+                }
+            }
+    }
+
+    private var editorScaffold: some View {
+        GeometryReader { proxy in
+            editorMainContent(for: proxy)
         }
+        .overlay(alignment: .bottom) {
+            bottomOverlay
+        }
+    }
+
+    private func editorMainContent(for proxy: GeometryProxy) -> some View {
+        ZStack(alignment: .bottom) {
+            VStack(alignment: .leading, spacing: hideNonPreviewContent ? 0 : 16) {
+                previewArea
+                    .frame(height: hideNonPreviewContent ? nil : currentPreviewHeight(for: proxy.size.height))
+                    .frame(maxHeight: hideNonPreviewContent ? .infinity : nil)
+                    .frame(maxWidth: .infinity, alignment: .center)
+
+                if !hideNonPreviewContent {
+                    VStack(alignment: .leading, spacing: 16) {
+                        if isProcessing {
+                            ProgressView()
+                        }
+
+                        if isEstimatingGround {
+                            ProgressView()
+                        }
+                    }
+                    .opacity(nonPreviewOpacity)
+                }
+
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(hideNonPreviewContent ? 0 : 16)
+        }
+    }
+
+    private var bottomOverlay: some View {
+        VStack(spacing: 0) {
+            stepFloatingLayer
+                .padding(.horizontal)
+                .padding(.bottom, 12)
+            stepBottomBanner
+                .padding(.horizontal)
+                .padding(.bottom, 8)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private var stepFloatingLayer: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Text("Step \(currentStep + 1) / 4")
+                Text("Step \(currentStep + 1) / 5")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
 
@@ -326,7 +436,7 @@ struct ContentView: View {
                     let isSelected = currentStep == item.index
                     let iconBackgroundColor: Color = isSelected ? Color.white.opacity(0.28) : Color.primary.opacity(0.08)
                     let subtitleColor: Color = isSelected ? Color.primary.opacity(0.92) : .secondary
-                    let isLockedStep = item.index >= 1 && !canOpenStep2OrLater
+                    let isLockedStep = isStepLocked(item.index)
 
                     Button {
                         if isLockedStep {
@@ -409,37 +519,21 @@ struct ContentView: View {
         if let stacked = stackedImage,
            let original = baseImage,
            showBeforeAfter {
-            BeforeAfterSplitView(
-                beforeImage: original,
-                afterImage: stacked,
-                split: $beforeAfterSplit
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay {
-                previewOverlayContent
+            transformedPreview {
+                BeforeAfterSplitView(
+                    beforeImage: original,
+                    afterImage: stacked,
+                    split: $beforeAfterSplit
+                )
             }
-            .simultaneousGesture(previewSwipeGesture)
-            .simultaneousGesture(previewStepPanelGesture)
         } else if let stackedImage {
-            Image(uiImage: stackedImage)
-                .resizable()
-                .scaledToFit()
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .overlay {
-                    previewOverlayContent
-                }
-                .simultaneousGesture(previewSwipeGesture)
-                .simultaneousGesture(previewStepPanelGesture)
+            transformedPreview {
+                centeredPreviewImage(stackedImage)
+            }
         } else if let first = baseImage {
-            Image(uiImage: first)
-                .resizable()
-                .scaledToFit()
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .overlay {
-                    previewOverlayContent
-                }
-                .simultaneousGesture(previewSwipeGesture)
-                .simultaneousGesture(previewStepPanelGesture)
+            transformedPreview {
+                centeredPreviewImage(first)
+            }
         } else {
             RoundedRectangle(cornerRadius: 12)
                 .fill(.gray.opacity(0.15))
@@ -451,26 +545,94 @@ struct ContentView: View {
         }
     }
 
+    private func transformedPreview<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        ZStack {
+            content()
+            previewOverlayContent
+        }
+        .scaleEffect(effectivePreviewScale)
+        .offset(previewBaseOffset)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay {
+            if canUseTwoFingerPanOverlay {
+                TwoFingerPanOverlay(
+                    onPan: { translation, canvasSize, phase in
+                        handleTwoFingerPan(translation: translation, canvasSize: canvasSize, phase: phase)
+                    },
+                    onSingleFingerDrag: (stackedImage != nil && baseImage != nil && showBeforeAfter) ? { location, canvasSize in
+                        guard canvasSize.width > 0 else { return }
+                        let normalized = location.x / canvasSize.width
+                        beforeAfterSplit = min(max(normalized, 0), 1)
+                    } : nil
+                )
+            }
+        }
+        .simultaneousGesture(previewZoomGesture)
+        .simultaneousGesture(previewSwipeGesture)
+        .simultaneousGesture(previewStepPanelGesture)
+    }
+
+    private func centeredPreviewImage(_ image: UIImage) -> some View {
+        GeometryReader { proxy in
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFit()
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)
+        }
+    }
+
     @ViewBuilder
     private var previewOverlayContent: some View {
         ZStack {
-            if protectForeground {
+            if canShowStarOverviewOverlay {
+                starDetectionOverlay
+            }
+
+            if canShowOverviewOverlay {
                 groundOverlay
             }
 
-            if protectForeground {
+            if canShowBrushEditingOverlay {
                 BrushPaintOverlay(onPaint: { location, size in
                     applyBrush(at: location, in: size)
                 }, onPaintEnd: {
                     refreshBrushOverlayImage()
+                    persistProjectState()
                 })
             }
         }
     }
 
+    private var starDetectionOverlay: some View {
+        GeometryReader { proxy in
+            ZStack {
+                if let imageRect = previewImageRect(in: proxy.size) {
+                    ForEach(detectedStars.filter(\.isSelected)) { star in
+                        let x = imageRect.minX + CGFloat(star.x) * imageRect.width
+                        let y = imageRect.minY + CGFloat(star.y) * imageRect.height
+                        let color: Color = .yellow
+                        let diameter: CGFloat = 8
+
+                        Circle()
+                            .stroke(color, lineWidth: 2)
+                            .frame(width: diameter, height: diameter)
+                            .position(x: x, y: y)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                toggleDetectedStarSelection(id: star.id)
+                            }
+                    }
+                }
+            }
+        }
+        .allowsHitTesting(true)
+    }
+
     private var previewSwipeGesture: some Gesture {
         DragGesture(minimumDistance: 24)
             .onEnded { value in
+                guard currentStep == 0 else { return }
+                guard effectivePreviewScale <= 1.01 else { return }
                 let dx = value.translation.width
                 let dy = value.translation.height
                 guard abs(dx) > abs(dy), abs(dx) > 32 else { return }
@@ -481,6 +643,7 @@ struct ContentView: View {
     private var previewStepPanelGesture: some Gesture {
         DragGesture(minimumDistance: 20)
             .onEnded { value in
+                guard effectivePreviewScale <= 1.01 else { return }
                 let dx = value.translation.width
                 let dy = value.translation.height
                 guard abs(dy) > abs(dx), previewImageForDisplay != nil else { return }
@@ -497,17 +660,122 @@ struct ContentView: View {
             }
     }
 
+    private var previewZoomGesture: some Gesture {
+        MagnificationGesture()
+            .updating($previewPinchScale) { value, state, _ in
+                state = value
+            }
+            .onEnded { value in
+                previewBaseScale = clampedPreviewScale(previewBaseScale * value)
+                if previewBaseScale <= 1.01 {
+                    previewBaseOffset = .zero
+                    previewPanStartOffset = .zero
+                }
+            }
+    }
+
+    private func clampedPreviewScale(_ value: CGFloat) -> CGFloat {
+        min(max(value, 1), Self.maxPreviewZoomScale)
+    }
+
+    private func resetPreviewZoom() {
+        previewBaseScale = 1
+        previewBaseOffset = .zero
+        previewPanStartOffset = .zero
+    }
+
+    private func handleTwoFingerPan(translation: CGSize, canvasSize: CGSize, phase: TwoFingerPanPhase) {
+        guard effectivePreviewScale > 1.01 else {
+            previewBaseOffset = .zero
+            previewPanStartOffset = .zero
+            return
+        }
+
+        switch phase {
+        case .began:
+            previewPanStartOffset = previewBaseOffset
+        case .changed, .ended:
+            let rawOffset = CGSize(
+                width: previewPanStartOffset.width + translation.width,
+                height: previewPanStartOffset.height + translation.height
+            )
+            previewBaseOffset = clampedPreviewOffset(rawOffset, in: canvasSize, scale: effectivePreviewScale)
+            if phase == .ended {
+                previewPanStartOffset = previewBaseOffset
+            }
+        case .cancelled:
+            previewPanStartOffset = previewBaseOffset
+        }
+    }
+
+    private func clampedPreviewOffset(_ offset: CGSize, in canvasSize: CGSize, scale: CGFloat) -> CGSize {
+        let maxX = max(0, (canvasSize.width * scale - canvasSize.width) * 0.5)
+        let maxY = max(0, (canvasSize.height * scale - canvasSize.height) * 0.5)
+
+        return CGSize(
+            width: min(max(offset.width, -maxX), maxX),
+            height: min(max(offset.height, -maxY), maxY)
+        )
+    }
+
     private func moveBaseIndex(by delta: Int) {
         guard !sourceImages.isEmpty else { return }
         baseImageIndex = min(max(baseImageIndex + delta, 0), sourceImages.count - 1)
     }
 
+    private func toggleDetectedStarSelection(id: UUID) {
+        guard let index = detectedStars.firstIndex(where: { $0.id == id }) else { return }
+        detectedStars[index].isSelected.toggle()
+        persistProjectState()
+    }
+
+    private func clearDetectedStarSelection() {
+        for i in detectedStars.indices {
+            detectedStars[i].isSelected = false
+        }
+        persistProjectState()
+    }
+
+    @MainActor
+    private func runStarDetectionIfNeeded(force: Bool) async {
+        guard let image = baseImage else {
+            detectedStars = []
+            return
+        }
+
+        if !force, !detectedStars.isEmpty { return }
+
+        isDetectingStars = true
+        let sensitivity = starDetectionSensitivity
+        let points = await Task.detached(priority: .userInitiated) {
+            ImageStackProcessor.detectStarsDoG(from: image, maxCount: 240, sensitivity: sensitivity)
+        }.value
+        isDetectingStars = false
+
+        let width = max(image.size.width, 1)
+        let height = max(image.size.height, 1)
+        detectedStars = points.map { point in
+            DetectedStarState(
+                x: min(max(Double(point.x) / Double(width), 0), 1),
+                y: min(max(Double(point.y) / Double(height), 0), 1),
+                brightness: Double(point.brightness),
+                isSelected: true
+            )
+        }
+        showStarOverview = true
+        statusMessage = "DoGで星を\(detectedStars.count)個検出しました。タップで選択を調整できます。"
+        persistProjectState()
+    }
+
     private func applyBrush(at location: CGPoint, in size: CGSize) {
         guard size.width > 0, size.height > 0 else { return }
+        guard let imageRect = previewImageRect(in: size), imageRect.contains(location) else { return }
 
         let resolution = Self.brushMaskResolution
-        let px = min(max(location.x / size.width, 0), 1) * CGFloat(resolution - 1)
-        let py = min(max(location.y / size.height, 0), 1) * CGFloat(resolution - 1)
+        let normalizedX = min(max((location.x - imageRect.minX) / imageRect.width, 0), 1)
+        let normalizedY = min(max((location.y - imageRect.minY) / imageRect.height, 0), 1)
+        let px = normalizedX * CGFloat(resolution - 1)
+        let py = normalizedY * CGFloat(resolution - 1)
 
         let radius = max(1.0, CGFloat(resolution) * CGFloat(brushSize))
         let radius2 = radius * radius
@@ -556,15 +824,33 @@ struct ContentView: View {
         )
     }
 
+    private func previewImageRect(in canvasSize: CGSize) -> CGRect? {
+        guard canvasSize.width > 0, canvasSize.height > 0 else { return nil }
+        guard let image = previewImageForDisplay, image.size.width > 0, image.size.height > 0 else { return nil }
+
+        let scale = min(canvasSize.width / image.size.width, canvasSize.height / image.size.height)
+        let fittedWidth = image.size.width * scale
+        let fittedHeight = image.size.height * scale
+        let originX = (canvasSize.width - fittedWidth) * 0.5
+        let originY = (canvasSize.height - fittedHeight) * 0.5
+
+        return CGRect(x: originX, y: originY, width: fittedWidth, height: fittedHeight)
+    }
+
     private var groundOverlay: some View {
-        ZStack {
-            if showOverview, let brushOverlay = groundBrushOverlayImage {
-                Image(uiImage: brushOverlay)
-                    .resizable()
-                    .interpolation(.none)
-                    .antialiased(false)
-                    .scaledToFill()
-                    .allowsHitTesting(false)
+        GeometryReader { proxy in
+            ZStack {
+                if canShowOverviewOverlay,
+                   let brushOverlay = groundBrushOverlayImage,
+                   let imageRect = previewImageRect(in: proxy.size) {
+                    Image(uiImage: brushOverlay)
+                        .resizable()
+                        .interpolation(.none)
+                        .antialiased(false)
+                        .frame(width: imageRect.width, height: imageRect.height)
+                        .position(x: imageRect.midX, y: imageRect.midY)
+                        .allowsHitTesting(false)
+                }
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -575,6 +861,8 @@ struct ContentView: View {
             stepPage(height: stepHeight(for: 0)) {
                 PhotoImportStepView(
                     selectedItems: $selectedItems,
+                    maxSelectionCount: appSettings.maxImportSelectionCount,
+                    showAdvancedMetrics: appSettings.showAdvancedMetrics,
                     sourceImageCount: sourceImages.count,
                     baseImageName: sourceImages.isEmpty ? nil : baseImageName,
                     baseExifSummary: baseExifSummaryText,
@@ -586,49 +874,75 @@ struct ContentView: View {
             .tag(0)
 
             stepPage(height: stepHeight(for: 1)) {
+                StarDetectionStepView(
+                    starDetectionSensitivity: $starDetectionSensitivity,
+                    showStarOverview: $showStarOverview,
+                    isDetectingStars: isDetectingStars,
+                    detectedCount: detectedStars.count,
+                    selectedCount: selectedDetectedStarCount,
+                    onRedetect: {
+                        Task { await runStarDetectionIfNeeded(force: true) }
+                    },
+                    onClearSelection: {
+                        clearDetectedStarSelection()
+                    }
+                )
+            }
+            .tag(1)
+
+            stepPage(height: stepHeight(for: 2)) {
                 ForegroundProtectionStepView(
-                    protectForeground: $protectForeground,
-                    featherAdjustment: $featherAdjustment,
-                    effectiveFeather: effectiveFeather,
                     showOverview: $showOverview,
                     brushMode: $brushMode,
                     brushSize: $brushSize,
                     brushStrength: $brushStrength,
                     onResetBrush: {
                         groundBrushMask = Array(repeating: 0, count: Self.brushMaskResolution * Self.brushMaskResolution)
+                        stackedImage = nil
                         refreshBrushOverlayImage()
+                        persistProjectState(clampCurrentStep: false)
                     }
                 )
                 .padding(.trailing, 8)
             }
-            .tag(1)
-
-            stepPage(height: stepHeight(for: 2)) {
-                StackSettingsStepView(
-                    stackMode: $stackMode,
-                    sourceImageCount: sourceImages.count,
-                    estimatedNoisePercent: estimatedNoisePercent,
-                    isProcessing: isProcessing,
-                    onStartStack: {
-                        Task { await stackSelectedImages() }
-                    }
-                )
-            }
             .tag(2)
 
             stepPage(height: stepHeight(for: 3)) {
+                VStack(alignment: .leading, spacing: 12) {
+                    StackSettingsStepView(
+                        stackMode: $stackMode,
+                        sourceImageCount: sourceImages.count,
+                        estimatedNoisePercent: estimatedNoisePercent,
+                        isProcessing: isProcessing,
+                        onStartStack: {
+                            Task { await stackSelectedImages() }
+                        }
+                    )
+
+                    if stackedImage != nil, baseImage != nil {
+                        Toggle("Before / After プレビュー", isOn: $showBeforeAfter)
+                    }
+                }
+            }
+            .tag(3)
+
+            stepPage(height: stepHeight(for: 4)) {
                 ExportStepView(
                     isProcessing: isProcessing,
                     hasStackedImage: stackedImage != nil,
+                    preferredExportFormat: project.settings.defaultExportFormat,
                     onSaveToCameraRoll: {
                         Task { await saveToCameraRoll() }
+                    },
+                    onExportPreferred: {
+                        exportCurrentImage(as: project.settings.defaultExportFormat)
                     },
                     onExport: { format in
                         exportCurrentImage(as: format)
                     }
                 )
             }
-            .tag(3)
+            .tag(4)
         }
         .tabViewStyle(.page(indexDisplayMode: .always))
         .frame(height: Self.stepBlockMaxHeight, alignment: .top)
@@ -636,36 +950,57 @@ struct ContentView: View {
 
     private func stepHeight(for step: Int) -> CGFloat {
         switch step {
-        case 1: return 390
-        case 2: return 260
-        case 3: return 220
+        case 1: return 250
+        case 2: return 390
+        case 3: return 260
+        case 4: return 220
         default: return 260
         }
     }
 
-    private func stepPage<Content: View>(height: CGFloat, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    content()
-                }
-                .padding(.top, 6)
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-            }
-            .scrollIndicators(.visible)
-        }
-        .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .topLeading)
-        .padding()
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
+    // private func stepPage<Content: View>(height: CGFloat, @ViewBuilder content: () -> Content) -> some View {
+    //     VStack(alignment: .leading, spacing: 12) {
+    //         ScrollView {
+    //             VStack(alignment: .leading, spacing: 12) {
+    //                 content()
+    //             }
+    //             .padding(.top, 6)
+    //         }
+    //         .scrollIndicators(.visible)
+    //     }
+    //     // .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .topLeading)
+    //     .padding()
+    //     .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+    //     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    // }
+   private func stepPage<Content: View>(
+       height: CGFloat,
+       @ViewBuilder content: () -> Content
+   ) -> some View {
+    //    let pageHeight = min(height, Self.stepBlockMaxHeight)
 
+       return VStack(alignment: .leading, spacing: 12) {
+           ScrollView {
+               VStack(alignment: .leading, spacing: 12) {
+                   content()
+               }
+               .padding(.top, 6)
+            //    .padding(.bottom, stepScrollBottomInset)
+           }
+           .scrollIndicators(.visible)
+       }
+    //    .frame(maxWidth: .infinity, minHeight: pageHeight, maxHeight: pageHeight, alignment: .topLeading)
+       .padding()
+       .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+   }
     @MainActor
     private func loadSelectedImages() async {
         isProcessing = true
         stackedImage = nil
 
         var loaded: [UIImage] = []
+        var loadedData: [Data] = []
         var loadedNames: [String] = []
         var loadedExifSummaries: [PhotoExifSummary] = []
 
@@ -674,11 +1009,13 @@ struct ContentView: View {
                let data = try? Data(contentsOf: pickedFile.url),
                let image = UIImage(data: data) {
                 loaded.append(image)
+                loadedData.append(data)
                 loadedNames.append(pickedFile.url.lastPathComponent)
                 loadedExifSummaries.append(exifSummary(from: pickedFile.url) ?? exifSummary(from: data) ?? PhotoExifSummary(iso: nil, exposureSeconds: nil, aperture: nil, focalLength: nil))
             } else if let data = try? await item.loadTransferable(type: Data.self),
                let image = UIImage(data: data) {
                 loaded.append(image)
+                loadedData.append(data)
                 loadedNames.append(resolveDisplayName(for: item, fallbackIndex: index))
                 loadedExifSummaries.append(exifSummary(from: data) ?? PhotoExifSummary(iso: nil, exposureSeconds: nil, aperture: nil, focalLength: nil))
             }
@@ -687,19 +1024,315 @@ struct ContentView: View {
         sourceImages = loaded
         sourceImageNames = loadedNames
         sourceExifSummaries = loadedExifSummaries
+        detectedStars = []
         baseImageIndex = 0
         verticalAdjustment = 0
-        featherAdjustment = 0
         manualGroundPoints = Array(repeating: 0.62, count: Self.groundPointCount)
         autoGroundPoints = nil
-        autoFeather = nil
         groundBrushMask = Array(repeating: 0, count: Self.brushMaskResolution * Self.brushMaskResolution)
+        cachedImageFileNames = cacheSelectedImageData(loadedData)
         refreshBrushOverlayImage()
 
         isProcessing = false
 
         statusMessage = "\(loaded.count)枚を読み込みました。スタックできます。"
+        syncNewProjectIfNeeded(hasLoadedImages: !loaded.isEmpty)
+        persistProjectState()
+        if currentStep == 1 {
+            await runStarDetectionIfNeeded(force: true)
+        }
         await updateGroundEstimateIfNeeded(force: true)
+    }
+
+    @MainActor
+    private func restoreProjectStateIfNeeded() async {
+        guard !didRestoreProjectState else { return }
+        didRestoreProjectState = true
+
+        isHydratingProjectState = true
+        defer { isHydratingProjectState = false }
+
+        let state = project.editorState
+
+        if state.hasSavedSession {
+            selectedAssetIdentifiers = state.selectedAssetIdentifiers
+            cachedImageFileNames = state.cachedImageFileNames
+            detectedStars = state.detectedStars
+            starDetectionSensitivity = state.starDetectionSensitivity
+            showStarOverview = state.showStarOverview
+            stackMode = state.stackMode
+            baseImageIndex = max(0, state.baseImageIndex)
+            protectForeground = true
+            useAutoGroundDetection = state.useAutoGroundDetection
+            showOverview = state.showOverview
+            currentStep = max(0, state.currentStep)
+            brushMode = state.brushMode
+            brushSize = state.brushSize
+            brushStrength = state.brushStrength
+
+            let expectedMaskCount = Self.brushMaskResolution * Self.brushMaskResolution
+            groundBrushMask = state.groundBrushMask.count == expectedMaskCount
+                ? state.groundBrushMask
+                : Array(repeating: 0, count: expectedMaskCount)
+            manualGroundPoints = state.manualGroundPoints.count == Self.groundPointCount
+                ? state.manualGroundPoints
+                : Array(repeating: 0.62, count: Self.groundPointCount)
+            verticalAdjustment = state.verticalAdjustment
+            showBeforeAfter = state.showBeforeAfter
+            beforeAfterSplit = state.beforeAfterSplit
+        } else {
+            stackMode = project.settings.defaultStackMode
+            protectForeground = true
+            useAutoGroundDetection = project.settings.defaultUseAutoGroundDetection
+            showOverview = true
+            showStarOverview = true
+            starDetectionSensitivity = 0.55
+            detectedStars = []
+            selectedAssetIdentifiers = []
+            groundBrushMask = Array(repeating: 0, count: Self.brushMaskResolution * Self.brushMaskResolution)
+        }
+
+        refreshBrushOverlayImage()
+
+        if !selectedAssetIdentifiers.isEmpty {
+            await loadImagesFromSavedAssets(selectedAssetIdentifiers)
+            if !sourceImages.isEmpty {
+                if currentStep == 1, detectedStars.isEmpty {
+                    await runStarDetectionIfNeeded(force: true)
+                }
+                return
+            }
+        }
+
+        guard !cachedImageFileNames.isEmpty else { return }
+        loadImagesFromCacheIfNeeded(cachedImageFileNames)
+        if currentStep == 1, detectedStars.isEmpty {
+            await runStarDetectionIfNeeded(force: true)
+        }
+    }
+
+    @MainActor
+    private func persistProjectState(clampCurrentStep: Bool = true) {
+        guard !isHydratingProjectState else { return }
+
+        let savedStep: Int
+        if clampCurrentStep {
+            let clampedStep = min(max(currentStep, 0), maxAllowedStep)
+            if currentStep != clampedStep {
+                currentStep = clampedStep
+            }
+            savedStep = clampedStep
+        } else {
+            savedStep = max(0, currentStep)
+        }
+
+        let savedBaseImageIndex = sourceImages.isEmpty
+            ? max(0, baseImageIndex)
+            : min(max(baseImageIndex, 0), sourceImages.count - 1)
+
+        var state = project.editorState
+        state.hasSavedSession = true
+        state.selectedAssetIdentifiers = selectedAssetIdentifiers
+        state.cachedImageFileNames = cachedImageFileNames
+        state.sourceImageNames = sourceImageNames
+        state.detectedStars = detectedStars
+        state.starDetectionSensitivity = starDetectionSensitivity
+        state.showStarOverview = showStarOverview
+        state.stackMode = stackMode
+        state.baseImageIndex = savedBaseImageIndex
+        state.protectForeground = true
+        state.useAutoGroundDetection = useAutoGroundDetection
+        state.showOverview = showOverview
+        state.currentStep = savedStep
+        state.brushMode = brushMode
+        state.brushSize = brushSize
+        state.brushStrength = brushStrength
+        state.groundBrushMask = groundBrushMask
+        state.manualGroundPoints = manualGroundPoints
+        state.verticalAdjustment = verticalAdjustment
+        state.showBeforeAfter = showBeforeAfter
+        state.beforeAfterSplit = beforeAfterSplit
+
+        project.editorState = state
+        project.updatedAt = Date()
+
+        if isNewProject {
+            let hasLoadedImages = !sourceImages.isEmpty || !selectedAssetIdentifiers.isEmpty || !cachedImageFileNames.isEmpty
+            syncNewProjectIfNeeded(hasLoadedImages: hasLoadedImages)
+        }
+    }
+
+    private func syncNewProjectIfNeeded(hasLoadedImages: Bool) {
+        guard isNewProject else { return }
+        guard hasLoadedImages else { return }
+
+        didAutoSaveNewProject = true
+        onSaveNewProject?(project)
+    }
+
+    @MainActor
+    private func loadImagesFromSavedAssets(_ localIdentifiers: [String]) async {
+        guard !localIdentifiers.isEmpty else { return }
+
+        let status = await requestReadWritePhotoPermissionIfNeeded()
+        guard status == .authorized || status == .limited else {
+            statusMessage = "写真アクセス権がないため、前回の画像を復元できませんでした。"
+            return
+        }
+
+        isProcessing = true
+        defer { isProcessing = false }
+
+        var fetchedByID: [String: PHAsset] = [:]
+        let fetched = PHAsset.fetchAssets(withLocalIdentifiers: localIdentifiers, options: nil)
+        fetched.enumerateObjects { asset, _, _ in
+            fetchedByID[asset.localIdentifier] = asset
+        }
+
+        var loadedImages: [UIImage] = []
+        var loadedNames: [String] = []
+        var loadedExifSummaries: [PhotoExifSummary] = []
+
+        for identifier in localIdentifiers {
+            guard let asset = fetchedByID[identifier] else { continue }
+            if let payload = await loadImagePayload(from: asset) {
+                loadedImages.append(payload.image)
+                loadedNames.append(payload.name)
+                loadedExifSummaries.append(payload.exif)
+            }
+        }
+
+        sourceImages = loadedImages
+        sourceImageNames = loadedNames.isEmpty ? project.editorState.sourceImageNames : loadedNames
+        sourceExifSummaries = loadedExifSummaries
+
+        if !sourceImages.isEmpty {
+            baseImageIndex = min(max(project.editorState.baseImageIndex, 0), sourceImages.count - 1)
+        }
+
+        if sourceImages.isEmpty {
+            currentStep = 0
+        } else if sourceImages.count < 2 {
+            currentStep = min(currentStep, 2)
+        }
+
+        statusMessage = sourceImages.isEmpty
+            ? "前回の画像は見つかりませんでした。"
+            : "前回の画像セットを復元しました（\(sourceImages.count)枚）。"
+    }
+
+    private func cacheSelectedImageData(_ imageDataList: [Data]) -> [String] {
+        let directory = projectCacheDirectoryURL()
+        let fm = FileManager.default
+
+        do {
+            if fm.fileExists(atPath: directory.path) {
+                let existing = try fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+                for file in existing {
+                    try? fm.removeItem(at: file)
+                }
+            } else {
+                try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+            }
+
+            var fileNames: [String] = []
+            for (index, data) in imageDataList.enumerated() {
+                let fileName = String(format: "image_%03d.bin", index)
+                let fileURL = directory.appendingPathComponent(fileName)
+                try data.write(to: fileURL, options: .atomic)
+                fileNames.append(fileName)
+            }
+            return fileNames
+        } catch {
+            return []
+        }
+    }
+
+    private func loadImagesFromCacheIfNeeded(_ fileNames: [String]) {
+        guard !fileNames.isEmpty else { return }
+
+        let directory = projectCacheDirectoryURL()
+        var loadedImages: [UIImage] = []
+        var loadedNames: [String] = []
+        var loadedExifSummaries: [PhotoExifSummary] = []
+
+        for fileName in fileNames {
+            let fileURL = directory.appendingPathComponent(fileName)
+            guard let data = try? Data(contentsOf: fileURL),
+                  let image = UIImage(data: data) else {
+                continue
+            }
+
+            loadedImages.append(image)
+            loadedNames.append(fileName)
+            loadedExifSummaries.append(exifSummary(from: data) ?? PhotoExifSummary(iso: nil, exposureSeconds: nil, aperture: nil, focalLength: nil))
+        }
+
+        guard !loadedImages.isEmpty else { return }
+
+        sourceImages = loadedImages
+        sourceImageNames = loadedNames
+        sourceExifSummaries = loadedExifSummaries
+
+        if !sourceImages.isEmpty {
+            baseImageIndex = min(max(project.editorState.baseImageIndex, 0), sourceImages.count - 1)
+        }
+
+        if sourceImages.isEmpty {
+            currentStep = 0
+        } else if sourceImages.count < 2 {
+            currentStep = min(currentStep, 2)
+        }
+
+        statusMessage = "前回の画像セットをキャッシュから復元しました（\(sourceImages.count)枚）。"
+    }
+
+    private func projectCacheDirectoryURL() -> URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return base
+            .appendingPathComponent("ProjectImageCache", isDirectory: true)
+            .appendingPathComponent(project.id.uuidString, isDirectory: true)
+    }
+
+    @MainActor
+    private func requestReadWritePhotoPermissionIfNeeded() async -> PHAuthorizationStatus {
+        let current = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        if current != .notDetermined {
+            return current
+        }
+
+        return await withCheckedContinuation { continuation in
+            PHPhotoLibrary.requestAuthorization(for: .readWrite) { status in
+                continuation.resume(returning: status)
+            }
+        }
+    }
+
+    private func loadImagePayload(from asset: PHAsset) async -> (image: UIImage, name: String, exif: PhotoExifSummary)? {
+        await withCheckedContinuation { continuation in
+            let options = PHImageRequestOptions()
+            options.version = .current
+            options.deliveryMode = .highQualityFormat
+            options.resizeMode = .none
+            options.isNetworkAccessAllowed = true
+
+            PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) { data, _, _, _ in
+                guard let data,
+                      let image = UIImage(data: data) else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+
+                let resources = PHAssetResource.assetResources(for: asset)
+                let name = resources.first(where: { $0.type == .photo || $0.type == .fullSizePhoto })?.originalFilename
+                    ?? resources.first?.originalFilename
+                    ?? "復元画像"
+
+                let exif = exifSummary(from: data) ?? PhotoExifSummary(iso: nil, exposureSeconds: nil, aperture: nil, focalLength: nil)
+                continuation.resume(returning: (image: image, name: name, exif: exif))
+            }
+        }
     }
 
     private func resolveDisplayName(for item: PhotosPickerItem, fallbackIndex: Int) -> String {
@@ -775,10 +1408,10 @@ struct ContentView: View {
 
     @MainActor
     private func updateGroundEstimateIfNeeded(force: Bool = false) async {
-        guard protectForeground, useAutoGroundDetection else { return }
+        guard useAutoGroundDetection else { return }
         guard let image = baseImage else { return }
 
-        if !force, autoGroundPoints != nil, autoFeather != nil { return }
+        if !force, autoGroundPoints != nil { return }
 
         isEstimatingGround = true
         let variant = redetectCount
@@ -793,7 +1426,6 @@ struct ContentView: View {
 
         if let estimate {
             autoGroundPoints = estimate.points
-            autoFeather = estimate.feather
             let profileName: String
             switch redetectCount % 3 {
             case 1: profileName = "空優先"
@@ -803,7 +1435,6 @@ struct ContentView: View {
             statusMessage = "AI推定を更新しました（\(profileName)）。必要なら手動でライン編集できます。"
         } else {
             autoGroundPoints = manualGroundPoints
-            autoFeather = manualFeather
             statusMessage = "AI推定が弱かったため、現在の手動ラインを代用しています。"
         }
     }
@@ -828,8 +1459,7 @@ struct ContentView: View {
         }
 
         let mode = stackMode
-        let preserveForeground = protectForeground
-        let feather = effectiveFeather
+        let preserveForeground = true
         let brushMask = groundBrushMask
 
         let result = await Task.detached(priority: .userInitiated) {
@@ -837,7 +1467,6 @@ struct ContentView: View {
                 from: images,
                 mode: mode,
                 preserveForeground: preserveForeground,
-                feather: feather,
                 groundBrushMask: brushMask,
                 brushMaskResolution: Self.brushMaskResolution
             )
@@ -958,8 +1587,24 @@ struct ContentView: View {
         formatter.dateFormat = "yyyyMMdd_HHmmss"
         return formatter.string(from: Date())
     }
+
+    private func handleClose() {
+        persistProjectState()
+
+        if isNewProject, didAutoSaveNewProject {
+            onSaveNewProject?(project)
+        }
+
+        project.updatedAt = Date()
+        dismiss()
+    }
 }
 
 #Preview {
-    ContentView()
+    ContentView(
+        project: .constant(StackProject.makeDefault(name: "Preview Project")),
+        appSettings: .constant(AppSettings()),
+        isNewProject: false,
+        onSaveNewProject: nil
+    )
 }

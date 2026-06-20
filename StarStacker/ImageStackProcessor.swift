@@ -9,11 +9,210 @@ import CoreImage.CIFilterBuiltins
 import CoreGraphics
 
 struct ImageStackProcessor {
+    nonisolated private static let sharedCIContext = CIContext()
+
+    nonisolated private static let dogKernel: CIColorKernel? = {
+        CIColorKernel(source:
+            """
+            kernel vec4 dogKernel(__sample small, __sample large) {
+                vec3 value = max(small.rgb - large.rgb, vec3(0.0));
+                return vec4(value, 1.0);
+            }
+            """
+        )
+    }()
+
+    nonisolated static func detectStarsDoG(from image: UIImage, maxCount: Int, sensitivity: Double) -> [StarPoint] {
+        guard let ciImage = normalizedCIImage(from: image) else { return [] }
+
+        let context = sharedCIContext
+        let extent = ciImage.extent.integral
+        guard extent.width > 0, extent.height > 0 else { return [] }
+
+        let maxSide = max(extent.width, extent.height)
+        let downScale = maxSide > 1200 ? (1200 / maxSide) : 1
+        let scaled = ciImage.transformed(by: CGAffineTransform(scaleX: downScale, y: downScale))
+        let scaledExtent = scaled.extent.integral
+
+        let gray = CIFilter.colorControls()
+        gray.inputImage = scaled
+        gray.saturation = 0
+        gray.contrast = 1.12
+
+        let normalized = CIFilter.gammaAdjust()
+        normalized.inputImage = gray.outputImage
+        normalized.power = 0.92
+
+        let prepared = (normalized.outputImage ?? gray.outputImage ?? scaled).cropped(to: scaledExtent)
+
+        let blurSmall = CIFilter.gaussianBlur()
+        blurSmall.inputImage = prepared
+        blurSmall.radius = 1.1
+
+        let blurLarge = CIFilter.gaussianBlur()
+        blurLarge.inputImage = prepared
+        blurLarge.radius = 3.0
+
+        let dogImage = dogKernel?
+            .apply(extent: scaledExtent, arguments: [(blurSmall.outputImage ?? prepared), (blurLarge.outputImage ?? prepared)])?
+            .cropped(to: scaledExtent)
+
+        guard let dogImage,
+              let cg = context.createCGImage(dogImage, from: scaledExtent) else {
+            return []
+        }
+
+        let width = cg.width
+        let height = cg.height
+        guard width > 10, height > 10 else { return [] }
+
+        var rgba = [UInt8](repeating: 0, count: width * height * 4)
+        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+              let bitmap = CGContext(
+                data: &rgba,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: width * 4,
+                space: colorSpace,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              ) else {
+            return []
+        }
+
+        bitmap.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+        var luminance = [Float](repeating: 0, count: width * height)
+        for y in 0..<height {
+            for x in 0..<width {
+                let i = (y * width + x) * 4
+                luminance[y * width + x] =
+                    0.2126 * Float(rgba[i]) +
+                    0.7152 * Float(rgba[i + 1]) +
+                    0.0722 * Float(rgba[i + 2])
+            }
+        }
+
+        var maxDoG: Float = 0
+
+        for value in luminance where value > maxDoG {
+            maxDoG = value
+        }
+
+        if maxDoG <= 0 {
+            return []
+        }
+
+        let sens = Float(min(max(sensitivity, 0.20), 0.95))
+        let percentile = 0.99 - (sens - 0.20) / 0.75 * 0.10
+        let percentileThreshold = dogPercentileThreshold(luminance, maxValue: maxDoG, percentile: percentile)
+        let dogStats = luminance.reduce((sum: Float(0), sum2: Float(0), count: Float(0))) { acc, v in
+            (acc.sum + v, acc.sum2 + v * v, acc.count + 1)
+        }
+        let dogMean = dogStats.sum / max(dogStats.count, 1)
+        let dogVariance = max(0, dogStats.sum2 / max(dogStats.count, 1) - dogMean * dogMean)
+        let dogStd = sqrt(dogVariance)
+        let threshold = max(percentileThreshold, dogMean + dogStd * (0.75 - sens * 0.35))
+
+        struct Candidate {
+            let x: Int
+            let y: Int
+            let value: Float
+        }
+
+        var candidates: [Candidate] = []
+        candidates.reserveCapacity(max(120, maxCount * 3))
+
+        for y in 2..<(height - 2) {
+            for x in 2..<(width - 2) {
+                let index = y * width + x
+                let value = luminance[index]
+                if value < threshold { continue }
+
+                var localMax = true
+                for oy in -1...1 {
+                    for ox in -1...1 where !(ox == 0 && oy == 0) {
+                        if luminance[(y + oy) * width + (x + ox)] >= value {
+                            localMax = false
+                            break
+                        }
+                    }
+                    if !localMax { break }
+                }
+                if !localMax { continue }
+
+                candidates.append(Candidate(x: x, y: y, value: value))
+            }
+        }
+
+        if candidates.isEmpty {
+            return []
+        }
+
+        let sortedCandidates = candidates.sorted(by: { $0.value > $1.value })
+        let minimumDistance = max(2.0, 2.6 - Double(sens))
+        let minimumDistance2 = Float(minimumDistance * minimumDistance)
+
+        var stars: [StarPoint] = []
+        stars.reserveCapacity(maxCount)
+
+        for candidate in sortedCandidates {
+            if stars.count >= maxCount { break }
+
+            let cx = Float(CGFloat(candidate.x) / downScale)
+            let cy = Float(CGFloat(candidate.y) / downScale)
+            var tooClose = false
+
+            for star in stars {
+                let dx = star.x - cx
+                let dy = star.y - cy
+                if (dx * dx + dy * dy) < minimumDistance2 {
+                    tooClose = true
+                    break
+                }
+            }
+
+            if tooClose { continue }
+            stars.append(StarPoint(x: cx, y: cy, brightness: candidate.value))
+        }
+
+        return Array(stars.sorted(by: { $0.brightness > $1.brightness }).prefix(maxCount))
+    }
+
+    private static func dogPercentileThreshold(_ values: [Float], maxValue: Float, percentile: Float) -> Float {
+        guard !values.isEmpty, maxValue > 0 else { return 0 }
+
+        let bins = 512
+        var histogram = [Int](repeating: 0, count: bins)
+        var positiveCount = 0
+
+        for value in values where value > 0 {
+            let normalized = min(max(value / maxValue, 0), 1)
+            let bin = min(bins - 1, Int(normalized * Float(bins - 1)))
+            histogram[bin] += 1
+            positiveCount += 1
+        }
+
+        guard positiveCount > 0 else { return 0 }
+
+        let clampedPercentile = min(max(percentile, 0), 1)
+        let target = Int(Float(positiveCount) * clampedPercentile)
+        var cumulative = 0
+
+        for (index, count) in histogram.enumerated() {
+            cumulative += count
+            if cumulative >= target {
+                return Float(index) / Float(bins - 1) * maxValue
+            }
+        }
+
+        return maxValue
+    }
+
     nonisolated static func buildStackedImage(
         from uiImages: [UIImage],
         mode: StackMode,
         preserveForeground: Bool,
-        feather: Double,
         groundBrushMask: [UInt8],
         brushMaskResolution: Int
     ) -> UIImage? {
@@ -73,7 +272,6 @@ struct ImageStackProcessor {
                 stacked: stacked,
                 original: alignedImages[0],
                 extent: targetExtent,
-                feather: feather,
                 groundBrushMask: groundBrushMask,
                 brushMaskResolution: brushMaskResolution
             )
@@ -361,13 +559,11 @@ struct ImageStackProcessor {
         stacked: CIImage,
         original: CIImage,
         extent: CGRect,
-        feather: Double,
         groundBrushMask: [UInt8],
         brushMaskResolution: Int
     ) -> CIImage {
         guard let mask = makeGroundMask(
             extent: extent,
-            feather: feather,
             groundBrushMask: groundBrushMask,
             brushMaskResolution: brushMaskResolution
         ) else {
@@ -384,7 +580,6 @@ struct ImageStackProcessor {
 
     private static func makeGroundMask(
         extent: CGRect,
-        feather: Double,
         groundBrushMask: [UInt8],
         brushMaskResolution: Int
     ) -> CIImage? {
@@ -426,20 +621,10 @@ struct ImageStackProcessor {
             return nil
         }
 
-        var mask = CIImage(cgImage: cgMask)
+        let mask = CIImage(cgImage: cgMask)
             .transformed(by: CGAffineTransform(scaleX: extent.width / CGFloat(maskWidth), y: extent.height / CGFloat(maskHeight)))
             .transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY))
             .cropped(to: extent)
-
-        let blurRadius = max(0.8, extent.height * CGFloat(feather) * 0.5)
-        let blur = CIFilter.gaussianBlur()
-        blur.inputImage = mask
-        blur.radius = Float(blurRadius)
-
-        mask = (blur.outputImage ?? mask)
-            .clampedToExtent()
-            .cropped(to: extent)
-
         return mask
     }
 }

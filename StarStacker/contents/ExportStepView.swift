@@ -3,7 +3,9 @@ import SwiftUI
 struct ExportStepView: View {
     let isProcessing: Bool
     let hasStackedImage: Bool
+    let preferredExportFormat: ExportFormat
     let onSaveToCameraRoll: () -> Void
+    let onExportPreferred: () -> Void
     let onExport: (ExportFormat) -> Void
 
     var body: some View {
@@ -12,6 +14,13 @@ struct ExportStepView: View {
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(.bordered)
+        .disabled(isProcessing || !hasStackedImage)
+
+        Button(action: onExportPreferred) {
+            Label("既定形式(\(preferredExportFormat.displayName))で書き出し", systemImage: "paperplane")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
         .disabled(isProcessing || !hasStackedImage)
 
         HStack(spacing: 10) {

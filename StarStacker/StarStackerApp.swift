@@ -9,9 +9,12 @@ import SwiftUI
 
 @main
 struct StarStackerApp: App {
+    @StateObject private var store = ProjectStore()
+
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            HomeView()
+                .environmentObject(store)
         }
     }
 }

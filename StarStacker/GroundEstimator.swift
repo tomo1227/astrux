@@ -204,10 +204,7 @@ struct GroundEstimator {
             sampled.append(interpolate(values: normalized, at: x))
         }
 
-        let spread = standardDeviation(normalized)
-        let estimatedFeather = min(max(spread * 0.90, 0.03), 0.16)
-
-        return GroundEstimate(points: sampled, feather: estimatedFeather)
+        return GroundEstimate(points: sampled)
     }
 
     private static func fallbackRowBasedEstimate(cgImage: CGImage, pointCount: Int, variant: Int) -> GroundEstimate? {
@@ -269,8 +266,7 @@ struct GroundEstimator {
         let normalizedY = min(max(bestY / Double(height - 1), 0.04), 0.96)
         let points = Array(repeating: normalizedY, count: pointCount)
 
-        let feather: Double = mode == 2 ? 0.06 : (mode == 1 ? 0.10 : 0.08)
-        return GroundEstimate(points: points, feather: feather)
+        return GroundEstimate(points: points)
     }
 
     private static func makeCGImage(from image: UIImage) -> CGImage? {
