@@ -75,6 +75,14 @@ struct ContentView: View {
     @State private var statusMessage = ""
 
     @State private var stackMode: StackMode = .mean
+    @State private var groundStackMode: StackMode = .median
+    @State private var blendPolicy: BlendPolicy = .alphaBlend
+    @State private var beginnerPreset: BeginnerPreset = .astroBalanced
+    @State private var percentileValue = 0.85
+    @State private var sigmaClipSigma = 2.5
+    @State private var weightedStarBoost = 1.3
+    @State private var featherRadius = 0.018
+    @State private var exposureCompensation = 0.35
     @State private var baseImageIndex = 0
 
     @State private var protectForeground = true
@@ -174,7 +182,7 @@ struct ContentView: View {
     }
 
     private var canUseTwoFingerPanOverlay: Bool {
-        !canShowBrushEditingOverlay
+        true
     }
 
     private var canShowStarOverviewOverlay: Bool {
@@ -261,7 +269,16 @@ struct ContentView: View {
     }
 
     private var observedEditorContent: some View {
-        navigatedEditorContent
+        withPersistenceObservers(
+            withCoreObservers(navigatedEditorContent)
+        )
+            .sheet(item: $shareItem) { item in
+                ActivityView(activityItems: [item.url])
+            }
+    }
+
+    private func withCoreObservers<Content: View>(_ view: Content) -> some View {
+        view
             .onAppear {
                 Task { await restoreProjectStateIfNeeded() }
             }
@@ -273,6 +290,18 @@ struct ContentView: View {
             }
             .onChange(of: stackMode) { _, newValue in
                 project.settings.defaultStackMode = newValue
+                persistProjectState()
+            }
+            .onChange(of: groundStackMode) { _, newValue in
+                project.settings.defaultGroundStackMode = newValue
+                persistProjectState()
+            }
+            .onChange(of: blendPolicy) { _, newValue in
+                project.settings.defaultBlendPolicy = newValue
+                persistProjectState()
+            }
+            .onChange(of: beginnerPreset) { _, newValue in
+                project.settings.defaultBeginnerPreset = newValue
                 persistProjectState()
             }
             .onChange(of: useAutoGroundDetection) { _, enabled in
@@ -323,22 +352,23 @@ struct ContentView: View {
                     lastBrushOverlayRefresh = Date()
                 }
             }
+    }
+
+    private func withPersistenceObservers<Content: View>(_ view: Content) -> some View {
+        view
             .onChange(of: brushMode) { _, _ in persistProjectState() }
             .onChange(of: brushSize) { _, _ in persistProjectState() }
             .onChange(of: brushStrength) { _, _ in persistProjectState() }
             .onChange(of: showStarOverview) { _, _ in persistProjectState() }
-            .onChange(of: starDetectionSensitivity) { _, _ in
-                persistProjectState()
-                if currentStep == 1 {
-                    Task { await runStarDetectionIfNeeded(force: true) }
-                }
-            }
+            .onChange(of: starDetectionSensitivity) { _, _ in persistProjectState() }
+            .onChange(of: percentileValue) { _, _ in persistProjectState() }
+            .onChange(of: sigmaClipSigma) { _, _ in persistProjectState() }
+            .onChange(of: weightedStarBoost) { _, _ in persistProjectState() }
+            .onChange(of: featherRadius) { _, _ in persistProjectState() }
+            .onChange(of: exposureCompensation) { _, _ in persistProjectState() }
             .onChange(of: verticalAdjustment) { _, _ in persistProjectState() }
             .onChange(of: showBeforeAfter) { _, _ in persistProjectState() }
             .onChange(of: beforeAfterSplit) { _, _ in persistProjectState() }
-            .sheet(item: $shareItem) { item in
-                ActivityView(activityItems: [item.url])
-            }
     }
 
     private var navigatedEditorContent: some View {
@@ -438,64 +468,40 @@ struct ContentView: View {
                     let subtitleColor: Color = isSelected ? Color.primary.opacity(0.92) : .secondary
                     let isLockedStep = isStepLocked(item.index)
 
-                    Button {
-                        if isLockedStep {
-                            withAnimation(.spring(response: 0.24, dampingFraction: 0.88)) {
-                                currentStep = 0
-                                isStepPanelCollapsed = false
-                                isBannerHidden = false
-                            }
-                            return
-                        }
+                    HStack(spacing: 8) {
+                        Image(systemName: item.systemImage)
+                            .font(.system(size: 13, weight: .semibold))
+                            .frame(width: 26, height: 26)
+                            .background(
+                                Circle()
+                                    .fill(iconBackgroundColor)
+                            )
 
-                        withAnimation(.spring(response: 0.24, dampingFraction: 0.88)) {
-                            if item.index == currentStep {
-                                isStepPanelCollapsed.toggle()
-                                isBannerHidden = false
-                            } else {
-                                currentStep = min(item.index, maxAllowedStep)
-                                isStepPanelCollapsed = false
-                                isBannerHidden = false
-                            }
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(item.title)
+                                .font(.subheadline.weight(.semibold))
+                            Text(item.subtitle)
+                                .font(.caption2)
+                                .foregroundStyle(subtitleColor)
                         }
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: item.systemImage)
-                                .font(.system(size: 13, weight: .semibold))
-                                .frame(width: 26, height: 26)
-                                .background(
-                                    Circle()
-                                        .fill(iconBackgroundColor)
-                                )
-
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(item.title)
-                                    .font(.subheadline.weight(.semibold))
-                                Text(item.subtitle)
-                                    .font(.caption2)
-                                    .foregroundStyle(subtitleColor)
-                            }
-                            .frame(alignment: .leading)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 10)
-                        .background(
-                            LinearGradient(
-                                colors: isSelected
-                                    ? [Color.accentColor.opacity(0.62), Color.accentColor.opacity(0.36)]
-                                    : [Color(.secondarySystemBackground).opacity(0.98), Color(.tertiarySystemBackground).opacity(0.98)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        )
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .stroke(isSelected ? Color.accentColor.opacity(0.45) : Color.primary.opacity(0.08), lineWidth: 1)
-                        }
+                        .frame(alignment: .leading)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(isLockedStep)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(
+                        LinearGradient(
+                            colors: isSelected
+                                ? [Color.accentColor.opacity(0.62), Color.accentColor.opacity(0.36)]
+                                : [Color(.secondarySystemBackground).opacity(0.98), Color(.tertiarySystemBackground).opacity(0.98)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    )
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(isSelected ? Color.accentColor.opacity(0.45) : Color.primary.opacity(0.08), lineWidth: 1)
+                    }
                     .opacity(isLockedStep ? 0.5 : 1)
                 }
             }
@@ -559,17 +565,36 @@ struct ContentView: View {
                     onPan: { translation, canvasSize, phase in
                         handleTwoFingerPan(translation: translation, canvasSize: canvasSize, phase: phase)
                     },
-                    onSingleFingerDrag: (stackedImage != nil && baseImage != nil && showBeforeAfter) ? { location, canvasSize in
-                        guard canvasSize.width > 0 else { return }
-                        let normalized = location.x / canvasSize.width
-                        beforeAfterSplit = min(max(normalized, 0), 1)
-                    } : nil
+                    onSingleFingerDrag: singleFingerDragHandler(),
+                    onSingleFingerDragEnd: {
+                        guard canShowBrushEditingOverlay else { return }
+                        refreshBrushOverlayImage()
+                        persistProjectState()
+                    }
                 )
             }
         }
         .simultaneousGesture(previewZoomGesture)
         .simultaneousGesture(previewSwipeGesture)
         .simultaneousGesture(previewStepPanelGesture)
+    }
+
+    private func singleFingerDragHandler() -> ((CGPoint, CGSize) -> Void)? {
+        if stackedImage != nil && baseImage != nil && showBeforeAfter {
+            return { location, canvasSize in
+                guard canvasSize.width > 0 else { return }
+                let normalized = location.x / canvasSize.width
+                beforeAfterSplit = min(max(normalized, 0), 1)
+            }
+        }
+
+        if canShowBrushEditingOverlay {
+            return { location, size in
+                applyBrush(at: location, in: size)
+            }
+        }
+
+        return nil
     }
 
     private func centeredPreviewImage(_ image: UIImage) -> some View {
@@ -592,7 +617,7 @@ struct ContentView: View {
                 groundOverlay
             }
 
-            if canShowBrushEditingOverlay {
+            if canShowBrushEditingOverlay && !canUseTwoFingerPanOverlay {
                 BrushPaintOverlay(onPaint: { location, size in
                     applyBrush(at: location, in: size)
                 }, onPaintEnd: {
@@ -611,10 +636,10 @@ struct ContentView: View {
                         let x = imageRect.minX + CGFloat(star.x) * imageRect.width
                         let y = imageRect.minY + CGFloat(star.y) * imageRect.height
                         let color: Color = .yellow
-                        let diameter: CGFloat = 8
+                        let diameter: CGFloat = 1
 
                         Circle()
-                            .stroke(color, lineWidth: 2)
+                            .fill(color)
                             .frame(width: diameter, height: diameter)
                             .position(x: x, y: y)
                             .contentShape(Rectangle())
@@ -748,7 +773,7 @@ struct ContentView: View {
         isDetectingStars = true
         let sensitivity = starDetectionSensitivity
         let points = await Task.detached(priority: .userInitiated) {
-            ImageStackProcessor.detectStarsDoG(from: image, maxCount: 240, sensitivity: sensitivity)
+            ImageStackProcessor.detectStarsDoG(from: image, maxCount: 5000, sensitivity: sensitivity)
         }.value
         isDetectingStars = false
 
@@ -910,10 +935,21 @@ struct ContentView: View {
             stepPage(height: stepHeight(for: 3)) {
                 VStack(alignment: .leading, spacing: 12) {
                     StackSettingsStepView(
-                        stackMode: $stackMode,
+                        beginnerPreset: $beginnerPreset,
+                        skyStackMode: $stackMode,
+                        groundStackMode: $groundStackMode,
+                        blendPolicy: $blendPolicy,
+                        percentileValue: $percentileValue,
+                        sigmaClipSigma: $sigmaClipSigma,
+                        weightedStarBoost: $weightedStarBoost,
+                        featherRadius: $featherRadius,
+                        exposureCompensation: $exposureCompensation,
                         sourceImageCount: sourceImages.count,
                         estimatedNoisePercent: estimatedNoisePercent,
                         isProcessing: isProcessing,
+                        onApplyPreset: { preset in
+                            applyBeginnerPreset(preset)
+                        },
                         onStartStack: {
                             Task { await stackSelectedImages() }
                         }
@@ -952,7 +988,7 @@ struct ContentView: View {
         switch step {
         case 1: return 250
         case 2: return 390
-        case 3: return 260
+        case 3: return 430
         case 4: return 220
         default: return 260
         }
@@ -1061,6 +1097,14 @@ struct ContentView: View {
             starDetectionSensitivity = state.starDetectionSensitivity
             showStarOverview = state.showStarOverview
             stackMode = state.stackMode
+            groundStackMode = state.groundStackMode ?? project.settings.defaultGroundStackMode ?? .median
+            blendPolicy = state.blendPolicy ?? project.settings.defaultBlendPolicy ?? .alphaBlend
+            beginnerPreset = state.beginnerPreset ?? project.settings.defaultBeginnerPreset ?? .astroBalanced
+            percentileValue = state.percentileValue ?? 0.85
+            sigmaClipSigma = state.sigmaClipSigma ?? 2.5
+            weightedStarBoost = state.weightedStarBoost ?? 1.3
+            featherRadius = state.featherRadius ?? 0.018
+            exposureCompensation = state.exposureCompensation ?? 0.35
             baseImageIndex = max(0, state.baseImageIndex)
             protectForeground = true
             useAutoGroundDetection = state.useAutoGroundDetection
@@ -1082,6 +1126,14 @@ struct ContentView: View {
             beforeAfterSplit = state.beforeAfterSplit
         } else {
             stackMode = project.settings.defaultStackMode
+            groundStackMode = project.settings.defaultGroundStackMode ?? .median
+            blendPolicy = project.settings.defaultBlendPolicy ?? .alphaBlend
+            beginnerPreset = project.settings.defaultBeginnerPreset ?? .astroBalanced
+            percentileValue = 0.85
+            sigmaClipSigma = 2.5
+            weightedStarBoost = 1.3
+            featherRadius = 0.018
+            exposureCompensation = 0.35
             protectForeground = true
             useAutoGroundDetection = project.settings.defaultUseAutoGroundDetection
             showOverview = true
@@ -1139,6 +1191,14 @@ struct ContentView: View {
         state.starDetectionSensitivity = starDetectionSensitivity
         state.showStarOverview = showStarOverview
         state.stackMode = stackMode
+        state.groundStackMode = groundStackMode
+        state.blendPolicy = blendPolicy
+        state.beginnerPreset = beginnerPreset
+        state.percentileValue = percentileValue
+        state.sigmaClipSigma = sigmaClipSigma
+        state.weightedStarBoost = weightedStarBoost
+        state.featherRadius = featherRadius
+        state.exposureCompensation = exposureCompensation
         state.baseImageIndex = savedBaseImageIndex
         state.protectForeground = true
         state.useAutoGroundDetection = useAutoGroundDetection
@@ -1168,6 +1228,18 @@ struct ContentView: View {
 
         didAutoSaveNewProject = true
         onSaveNewProject?(project)
+    }
+
+    private func applyBeginnerPreset(_ preset: BeginnerPreset) {
+        let recommendation = preset.recommendation
+        stackMode = recommendation.skyStackMode
+        groundStackMode = recommendation.groundStackMode
+        blendPolicy = recommendation.blendPolicy
+        percentileValue = recommendation.percentile
+        sigmaClipSigma = recommendation.sigmaClipSigma
+        weightedStarBoost = recommendation.weightedStarBoost
+        featherRadius = recommendation.featherRadius
+        exposureCompensation = recommendation.exposureCompensation
     }
 
     @MainActor
@@ -1459,13 +1531,27 @@ struct ContentView: View {
         }
 
         let mode = stackMode
+        let groundMode = groundStackMode
         let preserveForeground = true
         let brushMask = groundBrushMask
+        let selectedBlendPolicy = blendPolicy
+        let selectedPercentile = percentileValue
+        let selectedSigmaClip = sigmaClipSigma
+        let selectedWeightedBoost = weightedStarBoost
+        let selectedFeather = featherRadius
+        let selectedExposure = exposureCompensation
 
         let result = await Task.detached(priority: .userInitiated) {
             ImageStackProcessor.buildStackedImage(
                 from: images,
-                mode: mode,
+                skyMode: mode,
+                groundMode: groundMode,
+            blendPolicy: selectedBlendPolicy,
+            percentile: selectedPercentile,
+            sigmaClipSigma: selectedSigmaClip,
+            weightedStarBoost: selectedWeightedBoost,
+            featherRadius: selectedFeather,
+            exposureCompensation: selectedExposure,
                 preserveForeground: preserveForeground,
                 groundBrushMask: brushMask,
                 brushMaskResolution: Self.brushMaskResolution

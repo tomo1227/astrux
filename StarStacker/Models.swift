@@ -9,10 +9,186 @@ import PhotosUI
 import UniformTypeIdentifiers
 
 enum StackMode: String, CaseIterable, Identifiable, Codable {
-    case maximum = "Lighten (星優先)"
-    case mean = "Mean (ノイズ低減)"
+    case mean
+    case median
+    case max
+    case percentile
+    case sigmaClipMean
+    case weightedMean
 
     var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .mean: return "mean"
+        case .median: return "median"
+        case .max: return "max"
+        case .percentile: return "percentile(p)"
+        case .sigmaClipMean: return "sigma_clip_mean"
+        case .weightedMean: return "weighted_mean"
+        }
+    }
+
+    var featureSummary: String {
+        switch self {
+        case .mean:
+            return "平均化でランダムノイズを減らす基本手法。"
+        case .median:
+            return "外れ値に強く、飛行機や衛星の線を抑えやすい。"
+        case .max:
+            return "明るい信号を優先し、淡い星雲を強調しやすい。"
+        case .percentile:
+            return "上位p分位を使って強調と外れ値耐性を調整できる。"
+        case .sigmaClipMean:
+            return "σクリップ後の平均で外れ値除去と低ノイズを両立。"
+        case .weightedMean:
+            return "品質の高いフレームに重みを置いてS/Nを改善。"
+        }
+    }
+
+    var pseudoFormula: String {
+        switch self {
+        case .mean:
+            return "I = (1/N) * Σ F_i"
+        case .median:
+            return "I = median(F_1 ... F_N)"
+        case .max:
+            return "I = max(F_1 ... F_N)"
+        case .percentile:
+            return "I = percentile(F_1 ... F_N, p)"
+        case .sigmaClipMean:
+            return "S = {F_i | |F_i-μ| <= kσ}, I = mean(S)"
+        case .weightedMean:
+            return "I = Σ(w_i * F_i) / Σw_i"
+        }
+    }
+}
+
+enum BlendPolicy: String, CaseIterable, Identifiable, Codable {
+    case hardMask
+    case alphaBlend
+    case featherBlend
+    case exposureMerge
+    case luminanceGuidedBlend
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .hardMask: return "hard_mask"
+        case .alphaBlend: return "alpha_blend"
+        case .featherBlend: return "feather_blend"
+        case .exposureMerge: return "exposure_merge"
+        case .luminanceGuidedBlend: return "luminance_guided_blend"
+        }
+    }
+
+    var featureSummary: String {
+        switch self {
+        case .hardMask:
+            return "境界を固定して空と地上を厳密に分離。"
+        case .alphaBlend:
+            return "一定アルファで自然に接続。"
+        case .featherBlend:
+            return "境界ぼかしで繋ぎ目を目立たなくする。"
+        case .exposureMerge:
+            return "空と地上の露出差をならして合成。"
+        case .luminanceGuidedBlend:
+            return "輝度に応じて空側を優先し星の芯を残す。"
+        }
+    }
+}
+
+enum BeginnerPreset: String, CaseIterable, Identifiable, Codable {
+    case milkyWayEmphasis
+    case noiseMinimum
+    case astroBalanced
+    case landscapePriority
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .milkyWayEmphasis: return "天の川強調"
+        case .noiseMinimum: return "ノイズ最小化"
+        case .astroBalanced: return "天体写真バランス型"
+        case .landscapePriority: return "地上風景重視"
+        }
+    }
+
+    var recommendation: PresetRecommendation {
+        switch self {
+        case .milkyWayEmphasis:
+            return PresetRecommendation(
+                skyStackMode: .weightedMean,
+                groundStackMode: .median,
+                blendPolicy: .luminanceGuidedBlend,
+                percentile: 0.88,
+                sigmaClipSigma: 2.6,
+                weightedStarBoost: 1.55,
+                featherRadius: 0.016,
+                exposureCompensation: 0.45
+            )
+        case .noiseMinimum:
+            return PresetRecommendation(
+                skyStackMode: .sigmaClipMean,
+                groundStackMode: .sigmaClipMean,
+                blendPolicy: .featherBlend,
+                percentile: 0.80,
+                sigmaClipSigma: 2.2,
+                weightedStarBoost: 1.15,
+                featherRadius: 0.022,
+                exposureCompensation: 0.30
+            )
+        case .astroBalanced:
+            return PresetRecommendation(
+                skyStackMode: .mean,
+                groundStackMode: .median,
+                blendPolicy: .alphaBlend,
+                percentile: 0.85,
+                sigmaClipSigma: 2.5,
+                weightedStarBoost: 1.30,
+                featherRadius: 0.018,
+                exposureCompensation: 0.35
+            )
+        case .landscapePriority:
+            return PresetRecommendation(
+                skyStackMode: .median,
+                groundStackMode: .mean,
+                blendPolicy: .hardMask,
+                percentile: 0.75,
+                sigmaClipSigma: 2.3,
+                weightedStarBoost: 1.05,
+                featherRadius: 0.012,
+                exposureCompensation: 0.22
+            )
+        }
+    }
+}
+
+struct PresetRecommendation: Codable {
+    let skyStackMode: StackMode
+    let groundStackMode: StackMode
+    let blendPolicy: BlendPolicy
+    let percentile: Double
+    let sigmaClipSigma: Double
+    let weightedStarBoost: Double
+    let featherRadius: Double
+    let exposureCompensation: Double
+}
+
+// Add-on実装に備えた拡張ポイント。現時点では組み込みアルゴリズムのみ返す。
+enum AlgorithmRegistry {
+    static let builtInStackPolicies: [StackMode] = StackMode.allCases
+    static let builtInBlendPolicies: [BlendPolicy] = BlendPolicy.allCases
+
+    static func availableStackPolicies(addons: [StackMode] = []) -> [StackMode] {
+        builtInStackPolicies + addons
+    }
+
+    static func availableBlendPolicies(addons: [BlendPolicy] = []) -> [BlendPolicy] {
+        builtInBlendPolicies + addons
+    }
 }
 
 struct StarPoint {
@@ -75,6 +251,9 @@ enum GroundBrushMode: String, CaseIterable, Identifiable, Codable {
 struct ProjectSettings: Codable {
     var idealSnrGain: Double = 8.0
     var defaultStackMode: StackMode = .mean
+    var defaultGroundStackMode: StackMode? = .median
+    var defaultBlendPolicy: BlendPolicy? = .alphaBlend
+    var defaultBeginnerPreset: BeginnerPreset? = .astroBalanced
     var defaultProtectForeground: Bool = true
     var defaultUseAutoGroundDetection: Bool = true
     var defaultExportFormat: ExportFormat = .heif
@@ -97,6 +276,14 @@ struct ProjectEditorState: Codable {
     var starDetectionSensitivity: Double = 0.55
     var showStarOverview: Bool = true
     var stackMode: StackMode = .mean
+    var groundStackMode: StackMode? = .median
+    var blendPolicy: BlendPolicy? = .alphaBlend
+    var beginnerPreset: BeginnerPreset? = .astroBalanced
+    var percentileValue: Double? = 0.85
+    var sigmaClipSigma: Double? = 2.5
+    var weightedStarBoost: Double? = 1.3
+    var featherRadius: Double? = 0.018
+    var exposureCompensation: Double? = 0.35
     var baseImageIndex: Int = 0
     var protectForeground: Bool = true
     var useAutoGroundDetection: Bool = true

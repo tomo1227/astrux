@@ -145,23 +145,61 @@ struct GroundEditorOverlay: View {
     }
 }
 
-struct BrushPaintOverlay: View {
+struct BrushPaintOverlay: UIViewRepresentable {
     let onPaint: (CGPoint, CGSize) -> Void
     let onPaintEnd: () -> Void
 
-    var body: some View {
-        GeometryReader { proxy in
-            Color.clear
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            onPaint(value.location, proxy.size)
-                        }
-                        .onEnded { _ in
-                            onPaintEnd()
-                        }
-                )
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onPaint: onPaint, onPaintEnd: onPaintEnd)
+    }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.backgroundColor = .clear
+        view.isUserInteractionEnabled = true
+
+        let recognizer = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePan(_:)))
+        recognizer.minimumNumberOfTouches = 1
+        recognizer.maximumNumberOfTouches = 1
+        recognizer.cancelsTouchesInView = false
+        recognizer.delegate = context.coordinator
+        view.addGestureRecognizer(recognizer)
+
+        context.coordinator.hostView = view
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.hostView = uiView
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        let onPaint: (CGPoint, CGSize) -> Void
+        let onPaintEnd: () -> Void
+        weak var hostView: UIView?
+
+        init(onPaint: @escaping (CGPoint, CGSize) -> Void, onPaintEnd: @escaping () -> Void) {
+            self.onPaint = onPaint
+            self.onPaintEnd = onPaintEnd
+        }
+
+        @objc func handlePan(_ recognizer: UIPanGestureRecognizer) {
+            guard let view = hostView else { return }
+            let location = recognizer.location(in: view)
+            let size = view.bounds.size
+
+            switch recognizer.state {
+            case .began, .changed:
+                onPaint(location, size)
+            case .ended:
+                onPaintEnd()
+            default:
+                break
+            }
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            true
         }
     }
 }
@@ -169,17 +207,20 @@ struct BrushPaintOverlay: View {
 struct TwoFingerPanOverlay: UIViewRepresentable {
     let onPan: (CGSize, CGSize, TwoFingerPanPhase) -> Void
     let onSingleFingerDrag: ((CGPoint, CGSize) -> Void)?
+    let onSingleFingerDragEnd: (() -> Void)?
 
     init(
         onPan: @escaping (CGSize, CGSize, TwoFingerPanPhase) -> Void,
-        onSingleFingerDrag: ((CGPoint, CGSize) -> Void)? = nil
+        onSingleFingerDrag: ((CGPoint, CGSize) -> Void)? = nil,
+        onSingleFingerDragEnd: (() -> Void)? = nil
     ) {
         self.onPan = onPan
         self.onSingleFingerDrag = onSingleFingerDrag
+        self.onSingleFingerDragEnd = onSingleFingerDragEnd
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onPan: onPan, onSingleFingerDrag: onSingleFingerDrag)
+        Coordinator(onPan: onPan, onSingleFingerDrag: onSingleFingerDrag, onSingleFingerDragEnd: onSingleFingerDragEnd)
     }
 
     func makeUIView(context: Context) -> UIView {
@@ -208,19 +249,23 @@ struct TwoFingerPanOverlay: UIViewRepresentable {
     func updateUIView(_ uiView: UIView, context: Context) {
         context.coordinator.hostView = uiView
         context.coordinator.onSingleFingerDrag = onSingleFingerDrag
+        context.coordinator.onSingleFingerDragEnd = onSingleFingerDragEnd
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var onPan: (CGSize, CGSize, TwoFingerPanPhase) -> Void
         var onSingleFingerDrag: ((CGPoint, CGSize) -> Void)?
+        var onSingleFingerDragEnd: (() -> Void)?
         weak var hostView: UIView?
 
         init(
             onPan: @escaping (CGSize, CGSize, TwoFingerPanPhase) -> Void,
-            onSingleFingerDrag: ((CGPoint, CGSize) -> Void)?
+            onSingleFingerDrag: ((CGPoint, CGSize) -> Void)?,
+            onSingleFingerDragEnd: (() -> Void)?
         ) {
             self.onPan = onPan
             self.onSingleFingerDrag = onSingleFingerDrag
+            self.onSingleFingerDragEnd = onSingleFingerDragEnd
         }
 
         @objc func handlePan(_ recognizer: UIPanGestureRecognizer) {
@@ -244,12 +289,14 @@ struct TwoFingerPanOverlay: UIViewRepresentable {
 
         @objc func handleSingleFingerPan(_ recognizer: UIPanGestureRecognizer) {
             guard let view = hostView else { return }
-            guard let onSingleFingerDrag else { return }
 
             switch recognizer.state {
             case .began, .changed:
+                guard let onSingleFingerDrag else { return }
                 let location = recognizer.location(in: view)
                 onSingleFingerDrag(location, view.bounds.size)
+            case .ended:
+                onSingleFingerDragEnd?()
             default:
                 break
             }

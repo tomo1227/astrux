@@ -230,7 +230,7 @@ struct ProjectSettingsView: View {
                 Section("処理デフォルト") {
                     Picker("合成方式", selection: $project.settings.defaultStackMode) {
                         ForEach(StackMode.allCases) { mode in
-                            Text(mode.rawValue).tag(mode)
+                            Text(mode.displayName).tag(mode)
                         }
                     }
 
