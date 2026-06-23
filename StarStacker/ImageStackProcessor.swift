@@ -179,6 +179,7 @@ struct ImageStackProcessor {
         featherRadius: Double,
         exposureCompensation: Double,
         preserveForeground: Bool,
+        selectedDetectedStars: [DetectedStarState],
         groundBrushMask: [UInt8],
         brushMaskResolution: Int
     ) -> UIImage? {
@@ -206,7 +207,12 @@ struct ImageStackProcessor {
             brushMaskResolution: brushMaskResolution
         )
         let skyMask = groundMask.map { invertMask($0, extent: targetExtent) }
-        let starMask = makeStarRegionMask(reference: alignedImages[0], extent: targetExtent, context: context)
+        let starMask = makeStarRegionMask(
+            reference: alignedImages[0],
+            selectedDetectedStars: selectedDetectedStars,
+            extent: targetExtent,
+            context: context
+        )
         let normalizedAligned = normalizeExposure(
             alignedImages,
             mask: skyMask,
@@ -1209,39 +1215,70 @@ struct ImageStackProcessor {
         return (invert.outputImage ?? mask).cropped(to: extent)
     }
 
-    private static func makeStarRegionMask(reference: CIImage, extent: CGRect, context: CIContext) -> CIImage? {
-        guard let cg = context.createCGImage(reference, from: extent) else { return nil }
-        let referenceImage = UIImage(cgImage: cg)
-        let stars = detectStarsDoG(from: referenceImage, maxCount: 1400, sensitivity: 0.62)
-        guard !stars.isEmpty else { return nil }
+    private static func makeStarRegionMask(
+        reference: CIImage,
+        selectedDetectedStars: [DetectedStarState],
+        extent: CGRect,
+        context: CIContext
+    ) -> CIImage? {
 
         let maskWidth = 1024
         let ratio = Double(extent.height / max(extent.width, 1))
         let maskHeight = max(Int(Double(maskWidth) * ratio), 64)
         var bytes = [UInt8](repeating: 0, count: maskWidth * maskHeight)
 
-        let scaleX = Double(maskWidth) / Double(max(referenceImage.size.width, 1))
-        let scaleY = Double(maskHeight) / Double(max(referenceImage.size.height, 1))
         let radius = 2
 
-        for star in stars {
-            let cx = Int(Double(star.x) * scaleX)
-            let cy = Int(Double(star.y) * scaleY)
-            let minX = max(0, cx - radius)
-            let maxX = min(maskWidth - 1, cx + radius)
-            let minY = max(0, cy - radius)
-            let maxY = min(maskHeight - 1, cy + radius)
+        if !selectedDetectedStars.isEmpty {
+            for star in selectedDetectedStars {
+                let normalizedX = min(max(star.x, 0), 1)
+                let normalizedY = min(max(star.y, 0), 1)
+                let cx = Int(normalizedX * Double(maskWidth - 1))
+                let cy = Int(normalizedY * Double(maskHeight - 1))
+                let minX = max(0, cx - radius)
+                let maxX = min(maskWidth - 1, cx + radius)
+                let minY = max(0, cy - radius)
+                let maxY = min(maskHeight - 1, cy + radius)
 
-            for y in minY...maxY {
-                for x in minX...maxX {
-                    let dx = x - cx
-                    let dy = y - cy
-                    if dx * dx + dy * dy <= radius * radius {
-                        bytes[y * maskWidth + x] = 255
+                for y in minY...maxY {
+                    for x in minX...maxX {
+                        let dx = x - cx
+                        let dy = y - cy
+                        if dx * dx + dy * dy <= radius * radius {
+                            bytes[y * maskWidth + x] = 255
+                        }
+                    }
+                }
+            }
+        } else {
+            guard let cg = context.createCGImage(reference, from: extent) else { return nil }
+            let referenceImage = UIImage(cgImage: cg)
+            let stars = detectStarsDoG(from: referenceImage, maxCount: 1400, sensitivity: 0.62)
+            guard !stars.isEmpty else { return nil }
+
+            let scaleX = Double(maskWidth) / Double(max(referenceImage.size.width, 1))
+            let scaleY = Double(maskHeight) / Double(max(referenceImage.size.height, 1))
+            for star in stars {
+                let cx = Int(Double(star.x) * scaleX)
+                let cy = Int(Double(star.y) * scaleY)
+                let minX = max(0, cx - radius)
+                let maxX = min(maskWidth - 1, cx + radius)
+                let minY = max(0, cy - radius)
+                let maxY = min(maskHeight - 1, cy + radius)
+
+                for y in minY...maxY {
+                    for x in minX...maxX {
+                        let dx = x - cx
+                        let dy = y - cy
+                        if dx * dx + dy * dy <= radius * radius {
+                            bytes[y * maskWidth + x] = 255
+                        }
                     }
                 }
             }
         }
+
+        guard bytes.contains(where: { $0 > 0 }) else { return nil }
 
         guard let provider = CGDataProvider(data: Data(bytes) as CFData),
               let cgMask = CGImage(

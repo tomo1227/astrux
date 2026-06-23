@@ -1817,19 +1817,21 @@ struct ContentView: View {
         let selectedWeightedBoost = weightedStarBoost
         let selectedFeather = featherRadius
         let selectedExposure = exposureCompensation
+        let selectedStars = detectedStars.filter(\.isSelected)
 
         let result = await Task.detached(priority: .userInitiated) {
             ImageStackProcessor.buildStackedImage(
                 from: images,
                 skyMode: mode,
                 groundMode: groundMode,
-            blendPolicy: selectedBlendPolicy,
-            percentile: selectedPercentile,
-            sigmaClipSigma: selectedSigmaClip,
-            weightedStarBoost: selectedWeightedBoost,
-            featherRadius: selectedFeather,
-            exposureCompensation: selectedExposure,
+                blendPolicy: selectedBlendPolicy,
+                percentile: selectedPercentile,
+                sigmaClipSigma: selectedSigmaClip,
+                weightedStarBoost: selectedWeightedBoost,
+                featherRadius: selectedFeather,
+                exposureCompensation: selectedExposure,
                 preserveForeground: preserveForeground,
+                selectedDetectedStars: selectedStars,
                 groundBrushMask: brushMask,
                 brushMaskResolution: Self.brushMaskResolution
             )
