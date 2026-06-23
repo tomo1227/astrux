@@ -226,6 +226,20 @@ struct ImageStackProcessor {
             starMask: starMask
         ) ?? alignedImages[0]
 
+        let denoiseAnchorSky = makeDenoiseAnchorImage(
+            images: normalizedAligned,
+            mask: skyMask,
+            extent: targetExtent,
+            context: context
+        )
+        let stabilizedSky = blendWithDenoiseAnchor(
+            image: stackedSky,
+            anchor: denoiseAnchorSky,
+            mode: skyMode,
+            frameCount: normalizedAligned.count,
+            extent: targetExtent
+        )
+
         let groundImage = stackAlignedFrames(
             normalizedAligned,
             mode: groundMode,
@@ -243,7 +257,7 @@ struct ImageStackProcessor {
            let groundMask,
            let skyMask {
             stacked = blendSkyAndGround(
-                sky: stackedSky,
+                sky: stabilizedSky,
                 ground: groundImage,
                 skyMask: skyMask,
                 groundMask: groundMask,
@@ -254,7 +268,7 @@ struct ImageStackProcessor {
                 extent: targetExtent
             )
         } else {
-            stacked = stackedSky
+            stacked = stabilizedSky
         }
 
         let luminanceAnchored = matchLuminanceToReference(
@@ -272,6 +286,7 @@ struct ImageStackProcessor {
             image: highlightProtected,
             skyMask: skyMask,
             starMask: starMask,
+            frameCount: normalizedAligned.count,
             extent: targetExtent
         )
 
@@ -601,13 +616,24 @@ struct ImageStackProcessor {
         image: CIImage,
         skyMask: CIImage?,
         starMask: CIImage?,
+        frameCount: Int,
         extent: CGRect
     ) -> CIImage {
+        let count = max(frameCount, 1)
+        let t = min(max(Float(count - 2) / 8.0, 0), 1)
+
         let denoise = CIFilter.noiseReduction()
         denoise.inputImage = image
-        denoise.noiseLevel = 0.035
-        denoise.sharpness = 0.55
-        let denoised = (denoise.outputImage ?? image).cropped(to: extent)
+        // 枚数が少ないケースで体感できるよう、ノイズ低減を一段強める。
+        denoise.noiseLevel = 0.060 - t * 0.020
+        denoise.sharpness = 0.28 + t * 0.12
+        let denoisedPass1 = (denoise.outputImage ?? image).cropped(to: extent)
+
+        let denoise2 = CIFilter.noiseReduction()
+        denoise2.inputImage = denoisedPass1
+        denoise2.noiseLevel = 0.020 - t * 0.006
+        denoise2.sharpness = 0.20
+        let denoised = (denoise2.outputImage ?? denoisedPass1).cropped(to: extent)
 
         var applyMask: CIImage
         if let skyMask {
@@ -617,7 +643,8 @@ struct ImageStackProcessor {
         }
 
         if let starMask {
-            let starProtect = invertMask(softenedMask(starMask, radius: 2.2, extent: extent), extent: extent)
+            // 星近傍を保護しつつ、周辺空のノイズ低減は効かせる。
+            let starProtect = invertMask(softenedMask(starMask, radius: 2.6, extent: extent), extent: extent)
             let multiply = CIFilter.multiplyCompositing()
             multiply.inputImage = applyMask
             multiply.backgroundImage = starProtect
@@ -628,7 +655,69 @@ struct ImageStackProcessor {
         blend.inputImage = denoised
         blend.backgroundImage = image
         blend.maskImage = applyMask
+        let denoisedSky = (blend.outputImage ?? image).cropped(to: extent)
+        return recoverStarDetail(image: denoisedSky, starMask: starMask, frameCount: count, extent: extent)
+    }
+
+    private static func recoverStarDetail(image: CIImage, starMask: CIImage?, frameCount: Int, extent: CGRect) -> CIImage {
+        guard let starMask else { return image }
+        // ノイズ再増幅を防ぐため、シャープ復元は控えめにする。
+        let sharpenAmount: Float = frameCount >= 8 ? 0.20 : (frameCount >= 4 ? 0.12 : 0.05)
+
+        let sharpen = CIFilter.sharpenLuminance()
+        sharpen.inputImage = image
+        sharpen.sharpness = sharpenAmount
+        let sharpened = (sharpen.outputImage ?? image).cropped(to: extent)
+
+        let starRegion = softenedMask(starMask, radius: 1.6, extent: extent)
+        let blend = CIFilter.blendWithMask()
+        blend.inputImage = sharpened
+        blend.backgroundImage = image
+        blend.maskImage = starRegion
         return (blend.outputImage ?? image).cropped(to: extent)
+    }
+
+    private static func makeDenoiseAnchorImage(
+        images: [CIImage],
+        mask: CIImage?,
+        extent: CGRect,
+        context: CIContext
+    ) -> CIImage? {
+        guard !images.isEmpty else { return nil }
+        let scores = maskedLuminanceScores(images: images, mask: mask, extent: extent, context: context)
+        let candidates = trimmedImages(images: images, scores: scores, lower: 0.15, upper: 0.20)
+        return meanComposite(candidates, extent: extent)
+    }
+
+    private static func blendWithDenoiseAnchor(
+        image: CIImage,
+        anchor: CIImage?,
+        mode: StackMode,
+        frameCount: Int,
+        extent: CGRect
+    ) -> CIImage {
+        guard let anchor else { return image }
+
+        let modeFactor: Double
+        switch mode {
+        case .max:
+            modeFactor = 0.46
+        case .percentile:
+            modeFactor = 0.38
+        case .weightedMean:
+            modeFactor = 0.30
+        case .median:
+            modeFactor = 0.20
+        case .mean:
+            modeFactor = 0.14
+        case .sigmaClipMean:
+            modeFactor = 0.10
+        }
+
+        let count = max(frameCount, 1)
+        let frameT = min(max(Double(count - 2) / 10.0, 0), 1)
+        let factor = modeFactor * (1.0 - 0.45 * frameT)
+        return mixImages(base: image, accent: anchor, factor: factor, extent: extent)
     }
 
     private static func applyGain(_ image: CIImage, gain: Float, extent: CGRect) -> CIImage {
@@ -672,16 +761,52 @@ struct ImageStackProcessor {
             return images
         }
 
-        return images.enumerated().map { index, image in
-            if index == 0 { return image }
+        let referenceTop = Array(referenceStars.prefix(80))
+        var aligned: [CIImage] = [reference]
+        aligned.reserveCapacity(images.count)
+        var backupCandidates: [(image: CIImage, score: Float)] = []
+        backupCandidates.reserveCapacity(max(images.count - 1, 0))
 
+        for image in images.dropFirst() {
             let stars = detectStars(in: image, context: context, extent: extent)
-            guard let transform = estimateTransform(moving: stars, reference: referenceStars) else {
-                return image
+            let movingTop = Array(stars.prefix(80))
+            guard movingTop.count >= 8 else { continue }
+            guard let transform = estimateTransform(moving: movingTop, reference: referenceTop) else { continue }
+
+            // 誤った変換を通すと星が線状に流れるため、品質閾値を満たすフレームのみ採用する。
+            let metrics = evaluateTransform(transform: transform, moving: movingTop, reference: referenceTop)
+            let inlierRatio = Float(metrics.inliers) / Float(max(movingTop.count, 1))
+            let rmse = sqrt(max(metrics.meanSquaredError, 0))
+            let transformed = apply(transform: transform, to: image, extent: extent)
+
+            if inlierRatio >= 0.22, rmse <= 2.4 {
+                aligned.append(transformed)
+                continue
             }
 
-            return apply(transform: transform, to: image, extent: extent)
+            // 厳格条件に落ちても、品質スコアが十分なものは予備候補として保持する。
+            if inlierRatio >= 0.15, rmse <= 3.1 {
+                let score = inlierRatio / max(rmse, 0.001)
+                backupCandidates.append((image: transformed, score: score))
+            }
         }
+
+        // 採用枚数が少なすぎるとノイズ低減効果が失われるため、予備候補を高品質順で補う。
+        let minimumAccepted = min(max(3, images.count / 3), images.count)
+        if aligned.count < minimumAccepted, !backupCandidates.isEmpty {
+            let needed = minimumAccepted - aligned.count
+            let sortedBackups = backupCandidates.sorted(by: { $0.score > $1.score })
+            for candidate in sortedBackups.prefix(max(needed, 0)) {
+                aligned.append(candidate.image)
+            }
+        }
+
+        // 品質を満たすフレームがない場合は、未アライン画像を混ぜず基準フレームのみ返す。
+        if aligned.count < 2 {
+            return [reference]
+        }
+
+        return aligned
     }
 
     private static func detectStars(in image: CIImage, context: CIContext, extent: CGRect) -> [StarPoint] {
@@ -787,15 +912,16 @@ struct ImageStackProcessor {
     }
 
     private static func estimateTransform(moving: [StarPoint], reference: [StarPoint]) -> Transform? {
-        let movingTop = Array(moving.prefix(50))
-        let referenceTop = Array(reference.prefix(50))
+        let movingTop = Array(moving.prefix(80))
+        let referenceTop = Array(reference.prefix(80))
         guard movingTop.count >= 8, referenceTop.count >= 8 else { return nil }
 
         var bestTransform: Transform?
         var bestInlierCount = 0
+        var bestMeanError = Float.greatestFiniteMagnitude
 
         // RANSAC-like random pair matching to estimate translation + rotation.
-        for _ in 0..<260 {
+        for _ in 0..<420 {
             guard let ma = movingTop.randomElement(),
                   let mb = movingTop.randomElement(),
                   let ra = referenceTop.randomElement(),
@@ -813,12 +939,13 @@ struct ImageStackProcessor {
             if movingDist < 12 || referenceDist < 12 { continue }
 
             let distanceRatio = referenceDist / movingDist
-            if distanceRatio < 0.97 || distanceRatio > 1.03 { continue }
+            if distanceRatio < 0.985 || distanceRatio > 1.015 { continue }
 
             let movingAngle = atan2f(mdy, mdx)
             let referenceAngle = atan2f(rdy, rdx)
             let rotation = referenceAngle - movingAngle
-            if abs(rotation) > Float.pi / 5 { continue }
+            // 連写スタックでは回転差は通常かなり小さいため、許容角度を狭める。
+            if abs(rotation) > Float.pi / 18 { continue }
 
             let cosR = cosf(rotation)
             let sinR = sinf(rotation)
@@ -826,23 +953,32 @@ struct ImageStackProcessor {
             let dy = ra.y - (ma.x * sinR + ma.y * cosR)
             let candidate = Transform(dx: dx, dy: dy, rotation: rotation)
 
-            let inliers = countInliers(transform: candidate, moving: movingTop, reference: referenceTop)
-            if inliers > bestInlierCount {
+            let evaluation = evaluateTransform(transform: candidate, moving: movingTop, reference: referenceTop)
+            let inliers = evaluation.inliers
+            let meanError = evaluation.meanSquaredError
+            if inliers > bestInlierCount || (inliers == bestInlierCount && meanError < bestMeanError) {
                 bestInlierCount = inliers
+                bestMeanError = meanError
                 bestTransform = candidate
             }
         }
 
-        guard let transform = bestTransform, bestInlierCount >= 6 else { return nil }
-        return transform
+        let minRequiredInliers = max(10, Int(Float(movingTop.count) * 0.22))
+        guard let transform = bestTransform, bestInlierCount >= minRequiredInliers else { return nil }
+        return refineTransform(transform, moving: movingTop, reference: referenceTop)
     }
 
-    private static func countInliers(transform: Transform, moving: [StarPoint], reference: [StarPoint]) -> Int {
+    private static func evaluateTransform(
+        transform: Transform,
+        moving: [StarPoint],
+        reference: [StarPoint]
+    ) -> (inliers: Int, meanSquaredError: Float) {
         let cosR = cosf(transform.rotation)
         let sinR = sinf(transform.rotation)
-        let thresholdSquared: Float = 64
+        let thresholdSquared: Float = 16
 
         var inliers = 0
+        var errorSum: Float = 0
         for m in moving {
             let tx = m.x * cosR - m.y * sinR + transform.dx
             let ty = m.x * sinR + m.y * cosR + transform.dy
@@ -859,10 +995,51 @@ struct ImageStackProcessor {
 
             if bestDistanceSquared <= thresholdSquared {
                 inliers += 1
+                errorSum += bestDistanceSquared
             }
         }
 
-        return inliers
+        let meanError = inliers > 0 ? (errorSum / Float(inliers)) : Float.greatestFiniteMagnitude
+        return (inliers, meanError)
+    }
+
+    private static func refineTransform(_ transform: Transform, moving: [StarPoint], reference: [StarPoint]) -> Transform {
+        let cosR = cosf(transform.rotation)
+        let sinR = sinf(transform.rotation)
+        let thresholdSquared: Float = 16
+
+        var residualX: Float = 0
+        var residualY: Float = 0
+        var count: Float = 0
+
+        for m in moving {
+            let tx = m.x * cosR - m.y * sinR + transform.dx
+            let ty = m.x * sinR + m.y * cosR + transform.dy
+
+            var nearest: StarPoint?
+            var bestDistanceSquared = Float.greatestFiniteMagnitude
+            for r in reference {
+                let dx = tx - r.x
+                let dy = ty - r.y
+                let d2 = dx * dx + dy * dy
+                if d2 < bestDistanceSquared {
+                    bestDistanceSquared = d2
+                    nearest = r
+                }
+            }
+
+            guard let nearest, bestDistanceSquared <= thresholdSquared else { continue }
+            residualX += nearest.x - tx
+            residualY += nearest.y - ty
+            count += 1
+        }
+
+        guard count >= 6 else { return transform }
+        return Transform(
+            dx: transform.dx + residualX / count,
+            dy: transform.dy + residualY / count,
+            rotation: transform.rotation
+        )
     }
 
     private static func apply(transform: Transform, to image: CIImage, extent: CGRect) -> CIImage {

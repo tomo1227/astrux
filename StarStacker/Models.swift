@@ -177,6 +177,22 @@ struct PresetRecommendation: Codable {
     let exposureCompensation: Double
 }
 
+extension PresetRecommendation: Equatable {}
+
+struct UserStackPreset: Identifiable, Codable, Equatable {
+    var id: UUID = UUID()
+    var name: String
+    var recommendation: PresetRecommendation
+    var createdAt: Date = Date()
+}
+
+enum DefaultPresetSource: String, Codable, CaseIterable, Identifiable {
+    case beginner
+    case custom
+
+    var id: String { rawValue }
+}
+
 // Add-on実装に備えた拡張ポイント。現時点では組み込みアルゴリズムのみ返す。
 enum AlgorithmRegistry {
     static let builtInStackPolicies: [StackMode] = StackMode.allCases
@@ -265,6 +281,10 @@ struct AppSettings: Codable {
     var showStatusMessageInEditor: Bool = true
     var defaultProjectNamePrefix: String = "プロジェクト"
     var confirmBeforeDeletingProject: Bool = true
+    var customStackPresets: [UserStackPreset] = []
+    var defaultPresetSource: DefaultPresetSource = .beginner
+    var defaultBeginnerPreset: BeginnerPreset = .astroBalanced
+    var defaultCustomPresetID: UUID?
 }
 
 struct ProjectEditorState: Codable {
@@ -279,6 +299,7 @@ struct ProjectEditorState: Codable {
     var groundStackMode: StackMode? = .median
     var blendPolicy: BlendPolicy? = .alphaBlend
     var beginnerPreset: BeginnerPreset? = .astroBalanced
+    var selectedCustomPresetID: UUID?
     var percentileValue: Double? = 0.85
     var sigmaClipSigma: Double? = 2.5
     var weightedStarBoost: Double? = 1.3

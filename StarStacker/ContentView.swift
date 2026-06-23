@@ -59,6 +59,7 @@ struct ContentView: View {
     // Internal mask resolution only. Preview size is determined by the image view layout.
     nonisolated private static let brushMaskResolution = 128
     nonisolated private static let brushOverlayRefreshInterval: TimeInterval = 0.16
+    nonisolated private static let brushHistoryLimit = 24
     nonisolated private static let stepBlockMaxHeight: CGFloat = 320
     nonisolated private static let maxPreviewZoomScale: CGFloat = 5
 
@@ -68,6 +69,7 @@ struct ContentView: View {
     @State private var sourceImages: [UIImage] = []
     @State private var sourceImageNames: [String] = []
     @State private var sourceExifSummaries: [PhotoExifSummary] = []
+    @State private var sourceImageProperties: [[CFString: Any]] = []
     @State private var stackedImage: UIImage?
 
     @State private var isProcessing = false
@@ -78,6 +80,7 @@ struct ContentView: View {
     @State private var groundStackMode: StackMode = .median
     @State private var blendPolicy: BlendPolicy = .alphaBlend
     @State private var beginnerPreset: BeginnerPreset = .astroBalanced
+    @State private var selectedCustomPresetID: UUID?
     @State private var percentileValue = 0.85
     @State private var sigmaClipSigma = 2.5
     @State private var weightedStarBoost = 1.3
@@ -98,6 +101,10 @@ struct ContentView: View {
     @State private var brushStrength = 0.9
     @State private var groundBrushMask = Array(repeating: UInt8(0), count: Self.brushMaskResolution * Self.brushMaskResolution)
     @State private var groundBrushOverlayImage: UIImage?
+    @State private var brushUndoHistory: [[UInt8]] = []
+    @State private var brushRedoHistory: [[UInt8]] = []
+    @State private var brushStrokeStarted = false
+    @State private var strokeStartMask: [UInt8]?
 
     @State private var manualGroundPoints = Array(repeating: 0.62, count: groundPointCount)
     @State private var autoGroundPoints: [Double]?
@@ -241,6 +248,23 @@ struct ContentView: View {
         Int(ceil(project.settings.idealSnrGain * project.settings.idealSnrGain))
     }
 
+    private var currentRecommendation: PresetRecommendation {
+        PresetRecommendation(
+            skyStackMode: stackMode,
+            groundStackMode: groundStackMode,
+            blendPolicy: blendPolicy,
+            percentile: percentileValue,
+            sigmaClipSigma: sigmaClipSigma,
+            weightedStarBoost: weightedStarBoost,
+            featherRadius: featherRadius,
+            exposureCompensation: exposureCompensation
+        )
+    }
+
+    private var canSaveCurrentAsCustomPreset: Bool {
+        !BeginnerPreset.allCases.contains(where: { $0.recommendation == currentRecommendation })
+    }
+
     private var currentStepTitle: String {
         switch currentStep {
         case 0: return "画像を選択"
@@ -302,7 +326,19 @@ struct ContentView: View {
             }
             .onChange(of: beginnerPreset) { _, newValue in
                 project.settings.defaultBeginnerPreset = newValue
+                if selectedCustomPresetID != nil {
+                    selectedCustomPresetID = nil
+                }
                 persistProjectState()
+            }
+            .onChange(of: selectedCustomPresetID) { _, _ in
+                persistProjectState()
+            }
+            .onChange(of: appSettings.customStackPresets) { _, presets in
+                if let selectedCustomPresetID,
+                   !presets.contains(where: { $0.id == selectedCustomPresetID }) {
+                    self.selectedCustomPresetID = nil
+                }
             }
             .onChange(of: useAutoGroundDetection) { _, enabled in
                 project.settings.defaultUseAutoGroundDetection = enabled
@@ -383,6 +419,15 @@ struct ContentView: View {
                         Label("ホーム", systemImage: "chevron.backward")
                     }
                 }
+
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        rotateImagesClockwise()
+                    } label: {
+                        Label("横向き", systemImage: "rotate.right")
+                    }
+                    .disabled(sourceImages.isEmpty && stackedImage == nil)
+                }
             }
     }
 
@@ -402,19 +447,6 @@ struct ContentView: View {
                     .frame(height: hideNonPreviewContent ? nil : currentPreviewHeight(for: proxy.size.height))
                     .frame(maxHeight: hideNonPreviewContent ? .infinity : nil)
                     .frame(maxWidth: .infinity, alignment: .center)
-
-                if !hideNonPreviewContent {
-                    VStack(alignment: .leading, spacing: 16) {
-                        if isProcessing {
-                            ProgressView()
-                        }
-
-                        if isEstimatingGround {
-                            ProgressView()
-                        }
-                    }
-                    .opacity(nonPreviewOpacity)
-                }
 
                 Spacer(minLength: 0)
             }
@@ -548,6 +580,9 @@ struct ContentView: View {
                     Label("プレビュー", systemImage: "camera.metering.matrix")
                         .foregroundStyle(.secondary)
                 }
+                .overlay {
+                    previewProcessingOverlay
+                }
         }
     }
 
@@ -555,6 +590,7 @@ struct ContentView: View {
         ZStack {
             content()
             previewOverlayContent
+            previewProcessingOverlay
         }
         .scaleEffect(effectivePreviewScale)
         .offset(previewBaseOffset)
@@ -568,8 +604,7 @@ struct ContentView: View {
                     onSingleFingerDrag: singleFingerDragHandler(),
                     onSingleFingerDragEnd: {
                         guard canShowBrushEditingOverlay else { return }
-                        refreshBrushOverlayImage()
-                        persistProjectState()
+                        finishBrushStroke()
                     }
                 )
             }
@@ -577,6 +612,23 @@ struct ContentView: View {
         .simultaneousGesture(previewZoomGesture)
         .simultaneousGesture(previewSwipeGesture)
         .simultaneousGesture(previewStepPanelGesture)
+    }
+
+    @ViewBuilder
+    private var previewProcessingOverlay: some View {
+        if isProcessing || isEstimatingGround {
+            VStack(spacing: 8) {
+                ProgressView()
+                    .progressViewStyle(.circular)
+                Text(isProcessing ? "スタック処理中..." : "地上推定中...")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .allowsHitTesting(false)
+        }
     }
 
     private func singleFingerDragHandler() -> ((CGPoint, CGSize) -> Void)? {
@@ -621,8 +673,7 @@ struct ContentView: View {
                 BrushPaintOverlay(onPaint: { location, size in
                     applyBrush(at: location, in: size)
                 }, onPaintEnd: {
-                    refreshBrushOverlayImage()
-                    persistProjectState()
+                    finishBrushStroke()
                 })
             }
         }
@@ -795,6 +846,7 @@ struct ContentView: View {
     private func applyBrush(at location: CGPoint, in size: CGSize) {
         guard size.width > 0, size.height > 0 else { return }
         guard let imageRect = previewImageRect(in: size), imageRect.contains(location) else { return }
+        beginBrushStrokeIfNeeded()
 
         let resolution = Self.brushMaskResolution
         let normalizedX = min(max((location.x - imageRect.minX) / imageRect.width, 0), 1)
@@ -832,6 +884,8 @@ struct ContentView: View {
             }
         }
 
+        stackedImage = nil
+
         // Avoid expensive preview image regeneration while painting unless overview is visible.
         guard showOverview else { return }
 
@@ -840,6 +894,79 @@ struct ContentView: View {
             refreshBrushOverlayImage()
             lastBrushOverlayRefresh = now
         }
+    }
+
+    private func beginBrushStrokeIfNeeded() {
+        guard !brushStrokeStarted else { return }
+        brushStrokeStarted = true
+        strokeStartMask = groundBrushMask
+    }
+
+    private func finishBrushStroke() {
+        let previousMask = strokeStartMask
+        brushStrokeStarted = false
+        strokeStartMask = nil
+
+        if let previousMask, previousMask != groundBrushMask {
+            brushUndoHistory.append(previousMask)
+            if brushUndoHistory.count > Self.brushHistoryLimit {
+                brushUndoHistory.removeFirst(brushUndoHistory.count - Self.brushHistoryLimit)
+            }
+            brushRedoHistory.removeAll(keepingCapacity: true)
+        }
+
+        refreshBrushOverlayImage()
+        persistProjectState()
+    }
+
+    private func applyBrushMask(_ mask: [UInt8], recordHistory: Bool) {
+        guard mask.count == Self.brushMaskResolution * Self.brushMaskResolution else { return }
+        guard mask != groundBrushMask else { return }
+
+        finishBrushStroke()
+
+        if recordHistory {
+            brushUndoHistory.append(groundBrushMask)
+            if brushUndoHistory.count > Self.brushHistoryLimit {
+                brushUndoHistory.removeFirst(brushUndoHistory.count - Self.brushHistoryLimit)
+            }
+            brushRedoHistory.removeAll(keepingCapacity: true)
+        }
+
+        groundBrushMask = mask
+        stackedImage = nil
+        refreshBrushOverlayImage()
+        persistProjectState(clampCurrentStep: false)
+    }
+
+    private func undoBrushMask() {
+        finishBrushStroke()
+        guard let previous = brushUndoHistory.popLast() else { return }
+        brushRedoHistory.append(groundBrushMask)
+        groundBrushMask = previous
+        stackedImage = nil
+        refreshBrushOverlayImage()
+        persistProjectState(clampCurrentStep: false)
+    }
+
+    private func redoBrushMask() {
+        finishBrushStroke()
+        guard let next = brushRedoHistory.popLast() else { return }
+        brushUndoHistory.append(groundBrushMask)
+        if brushUndoHistory.count > Self.brushHistoryLimit {
+            brushUndoHistory.removeFirst(brushUndoHistory.count - Self.brushHistoryLimit)
+        }
+        groundBrushMask = next
+        stackedImage = nil
+        refreshBrushOverlayImage()
+        persistProjectState(clampCurrentStep: false)
+    }
+
+    private func clearBrushHistory() {
+        brushUndoHistory.removeAll(keepingCapacity: true)
+        brushRedoHistory.removeAll(keepingCapacity: true)
+        brushStrokeStarted = false
+        strokeStartMask = nil
     }
 
     private func refreshBrushOverlayImage() {
@@ -921,11 +1048,17 @@ struct ContentView: View {
                     brushMode: $brushMode,
                     brushSize: $brushSize,
                     brushStrength: $brushStrength,
+                    canUndoBrush: !brushUndoHistory.isEmpty,
+                    canRedoBrush: !brushRedoHistory.isEmpty,
+                    onUndoBrush: {
+                        undoBrushMask()
+                    },
+                    onRedoBrush: {
+                        redoBrushMask()
+                    },
                     onResetBrush: {
-                        groundBrushMask = Array(repeating: 0, count: Self.brushMaskResolution * Self.brushMaskResolution)
-                        stackedImage = nil
-                        refreshBrushOverlayImage()
-                        persistProjectState(clampCurrentStep: false)
+                        let emptyMask = Array(repeating: UInt8(0), count: Self.brushMaskResolution * Self.brushMaskResolution)
+                        applyBrushMask(emptyMask, recordHistory: true)
                     }
                 )
                 .padding(.trailing, 8)
@@ -936,6 +1069,7 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     StackSettingsStepView(
                         beginnerPreset: $beginnerPreset,
+                        selectedCustomPresetID: $selectedCustomPresetID,
                         skyStackMode: $stackMode,
                         groundStackMode: $groundStackMode,
                         blendPolicy: $blendPolicy,
@@ -947,8 +1081,16 @@ struct ContentView: View {
                         sourceImageCount: sourceImages.count,
                         estimatedNoisePercent: estimatedNoisePercent,
                         isProcessing: isProcessing,
+                        customPresets: appSettings.customStackPresets,
+                        canSaveCurrentAsCustomPreset: canSaveCurrentAsCustomPreset,
                         onApplyPreset: { preset in
                             applyBeginnerPreset(preset)
+                        },
+                        onApplyCustomPreset: { presetID in
+                            applyCustomPreset(id: presetID)
+                        },
+                        onSaveCurrentAsCustomPreset: { name in
+                            saveCurrentAsCustomPreset(named: name)
                         },
                         onStartStack: {
                             Task { await stackSelectedImages() }
@@ -1039,6 +1181,7 @@ struct ContentView: View {
         var loadedData: [Data] = []
         var loadedNames: [String] = []
         var loadedExifSummaries: [PhotoExifSummary] = []
+        var loadedProperties: [[CFString: Any]] = []
 
         for (index, item) in selectedItems.enumerated() {
             if let pickedFile = try? await item.loadTransferable(type: PickedImageFile.self),
@@ -1048,24 +1191,28 @@ struct ContentView: View {
                 loadedData.append(data)
                 loadedNames.append(pickedFile.url.lastPathComponent)
                 loadedExifSummaries.append(exifSummary(from: pickedFile.url) ?? exifSummary(from: data) ?? PhotoExifSummary(iso: nil, exposureSeconds: nil, aperture: nil, focalLength: nil))
+                loadedProperties.append(imageProperties(from: pickedFile.url) ?? imageProperties(from: data) ?? [:])
             } else if let data = try? await item.loadTransferable(type: Data.self),
                let image = UIImage(data: data) {
                 loaded.append(image)
                 loadedData.append(data)
                 loadedNames.append(resolveDisplayName(for: item, fallbackIndex: index))
                 loadedExifSummaries.append(exifSummary(from: data) ?? PhotoExifSummary(iso: nil, exposureSeconds: nil, aperture: nil, focalLength: nil))
+                loadedProperties.append(imageProperties(from: data) ?? [:])
             }
         }
 
         sourceImages = loaded
         sourceImageNames = loadedNames
         sourceExifSummaries = loadedExifSummaries
+        sourceImageProperties = loadedProperties
         detectedStars = []
         baseImageIndex = 0
         verticalAdjustment = 0
         manualGroundPoints = Array(repeating: 0.62, count: Self.groundPointCount)
         autoGroundPoints = nil
         groundBrushMask = Array(repeating: 0, count: Self.brushMaskResolution * Self.brushMaskResolution)
+        clearBrushHistory()
         cachedImageFileNames = cacheSelectedImageData(loadedData)
         refreshBrushOverlayImage()
 
@@ -1100,6 +1247,12 @@ struct ContentView: View {
             groundStackMode = state.groundStackMode ?? project.settings.defaultGroundStackMode ?? .median
             blendPolicy = state.blendPolicy ?? project.settings.defaultBlendPolicy ?? .alphaBlend
             beginnerPreset = state.beginnerPreset ?? project.settings.defaultBeginnerPreset ?? .astroBalanced
+            if let restoredCustomID = state.selectedCustomPresetID,
+               appSettings.customStackPresets.contains(where: { $0.id == restoredCustomID }) {
+                selectedCustomPresetID = restoredCustomID
+            } else {
+                selectedCustomPresetID = nil
+            }
             percentileValue = state.percentileValue ?? 0.85
             sigmaClipSigma = state.sigmaClipSigma ?? 2.5
             weightedStarBoost = state.weightedStarBoost ?? 1.3
@@ -1118,6 +1271,7 @@ struct ContentView: View {
             groundBrushMask = state.groundBrushMask.count == expectedMaskCount
                 ? state.groundBrushMask
                 : Array(repeating: 0, count: expectedMaskCount)
+            clearBrushHistory()
             manualGroundPoints = state.manualGroundPoints.count == Self.groundPointCount
                 ? state.manualGroundPoints
                 : Array(repeating: 0.62, count: Self.groundPointCount)
@@ -1128,12 +1282,23 @@ struct ContentView: View {
             stackMode = project.settings.defaultStackMode
             groundStackMode = project.settings.defaultGroundStackMode ?? .median
             blendPolicy = project.settings.defaultBlendPolicy ?? .alphaBlend
-            beginnerPreset = project.settings.defaultBeginnerPreset ?? .astroBalanced
             percentileValue = 0.85
             sigmaClipSigma = 2.5
             weightedStarBoost = 1.3
             featherRadius = 0.018
             exposureCompensation = 0.35
+            selectedCustomPresetID = nil
+
+            if appSettings.defaultPresetSource == .custom,
+               let customID = appSettings.defaultCustomPresetID,
+               appSettings.customStackPresets.contains(where: { $0.id == customID }) {
+                applyCustomPreset(id: customID)
+            } else {
+                let defaultPreset = appSettings.defaultBeginnerPreset
+                beginnerPreset = defaultPreset
+                applyBeginnerPreset(defaultPreset)
+            }
+
             protectForeground = true
             useAutoGroundDetection = project.settings.defaultUseAutoGroundDetection
             showOverview = true
@@ -1142,6 +1307,7 @@ struct ContentView: View {
             detectedStars = []
             selectedAssetIdentifiers = []
             groundBrushMask = Array(repeating: 0, count: Self.brushMaskResolution * Self.brushMaskResolution)
+            clearBrushHistory()
         }
 
         refreshBrushOverlayImage()
@@ -1194,6 +1360,7 @@ struct ContentView: View {
         state.groundStackMode = groundStackMode
         state.blendPolicy = blendPolicy
         state.beginnerPreset = beginnerPreset
+        state.selectedCustomPresetID = selectedCustomPresetID
         state.percentileValue = percentileValue
         state.sigmaClipSigma = sigmaClipSigma
         state.weightedStarBoost = weightedStarBoost
@@ -1232,6 +1399,7 @@ struct ContentView: View {
 
     private func applyBeginnerPreset(_ preset: BeginnerPreset) {
         let recommendation = preset.recommendation
+        selectedCustomPresetID = nil
         stackMode = recommendation.skyStackMode
         groundStackMode = recommendation.groundStackMode
         blendPolicy = recommendation.blendPolicy
@@ -1240,6 +1408,34 @@ struct ContentView: View {
         weightedStarBoost = recommendation.weightedStarBoost
         featherRadius = recommendation.featherRadius
         exposureCompensation = recommendation.exposureCompensation
+    }
+
+    private func applyCustomPreset(id: UUID) {
+        guard let preset = appSettings.customStackPresets.first(where: { $0.id == id }) else { return }
+        let recommendation = preset.recommendation
+        selectedCustomPresetID = id
+        stackMode = recommendation.skyStackMode
+        groundStackMode = recommendation.groundStackMode
+        blendPolicy = recommendation.blendPolicy
+        percentileValue = recommendation.percentile
+        sigmaClipSigma = recommendation.sigmaClipSigma
+        weightedStarBoost = recommendation.weightedStarBoost
+        featherRadius = recommendation.featherRadius
+        exposureCompensation = recommendation.exposureCompensation
+    }
+
+    private func saveCurrentAsCustomPreset(named name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        let preset = UserStackPreset(
+            name: trimmed,
+            recommendation: currentRecommendation
+        )
+        appSettings.customStackPresets.append(preset)
+        selectedCustomPresetID = preset.id
+        statusMessage = "\(trimmed) を保存しました。"
+        persistProjectState()
     }
 
     @MainActor
@@ -1264,6 +1460,7 @@ struct ContentView: View {
         var loadedImages: [UIImage] = []
         var loadedNames: [String] = []
         var loadedExifSummaries: [PhotoExifSummary] = []
+        var loadedProperties: [[CFString: Any]] = []
 
         for identifier in localIdentifiers {
             guard let asset = fetchedByID[identifier] else { continue }
@@ -1271,12 +1468,14 @@ struct ContentView: View {
                 loadedImages.append(payload.image)
                 loadedNames.append(payload.name)
                 loadedExifSummaries.append(payload.exif)
+                loadedProperties.append(payload.properties)
             }
         }
 
         sourceImages = loadedImages
         sourceImageNames = loadedNames.isEmpty ? project.editorState.sourceImageNames : loadedNames
         sourceExifSummaries = loadedExifSummaries
+        sourceImageProperties = loadedProperties
 
         if !sourceImages.isEmpty {
             baseImageIndex = min(max(project.editorState.baseImageIndex, 0), sourceImages.count - 1)
@@ -1327,6 +1526,7 @@ struct ContentView: View {
         var loadedImages: [UIImage] = []
         var loadedNames: [String] = []
         var loadedExifSummaries: [PhotoExifSummary] = []
+        var loadedProperties: [[CFString: Any]] = []
 
         for fileName in fileNames {
             let fileURL = directory.appendingPathComponent(fileName)
@@ -1338,6 +1538,7 @@ struct ContentView: View {
             loadedImages.append(image)
             loadedNames.append(fileName)
             loadedExifSummaries.append(exifSummary(from: data) ?? PhotoExifSummary(iso: nil, exposureSeconds: nil, aperture: nil, focalLength: nil))
+            loadedProperties.append(imageProperties(from: data) ?? [:])
         }
 
         guard !loadedImages.isEmpty else { return }
@@ -1345,6 +1546,7 @@ struct ContentView: View {
         sourceImages = loadedImages
         sourceImageNames = loadedNames
         sourceExifSummaries = loadedExifSummaries
+        sourceImageProperties = loadedProperties
 
         if !sourceImages.isEmpty {
             baseImageIndex = min(max(project.editorState.baseImageIndex, 0), sourceImages.count - 1)
@@ -1381,7 +1583,7 @@ struct ContentView: View {
         }
     }
 
-    private func loadImagePayload(from asset: PHAsset) async -> (image: UIImage, name: String, exif: PhotoExifSummary)? {
+    private func loadImagePayload(from asset: PHAsset) async -> (image: UIImage, name: String, exif: PhotoExifSummary, properties: [CFString: Any])? {
         await withCheckedContinuation { continuation in
             let options = PHImageRequestOptions()
             options.version = .current
@@ -1402,9 +1604,26 @@ struct ContentView: View {
                     ?? "復元画像"
 
                 let exif = exifSummary(from: data) ?? PhotoExifSummary(iso: nil, exposureSeconds: nil, aperture: nil, focalLength: nil)
-                continuation.resume(returning: (image: image, name: name, exif: exif))
+                let properties = imageProperties(from: data) ?? [:]
+                continuation.resume(returning: (image: image, name: name, exif: exif, properties: properties))
             }
         }
+    }
+
+    private func imageProperties(from url: URL) -> [CFString: Any]? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else {
+            return nil
+        }
+        return properties
+    }
+
+    private func imageProperties(from data: Data) -> [CFString: Any]? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else {
+            return nil
+        }
+        return properties
     }
 
     private func resolveDisplayName(for item: PhotosPickerItem, fallbackIndex: Int) -> String {
@@ -1446,6 +1665,14 @@ struct ContentView: View {
             return nil
         }
         return exifSummary(from: properties)
+    }
+
+    private func exportMetadataForCurrentImage() -> [CFString: Any]? {
+        guard sourceImageProperties.indices.contains(baseImageIndex) else { return nil }
+        var metadata = sourceImageProperties[baseImageIndex]
+        // 出力画像は常に正立で書き出す。
+        metadata[kCGImagePropertyOrientation] = 1
+        return metadata
     }
 
     private func exifSummary(from properties: [CFString: Any]) -> PhotoExifSummary {
@@ -1583,7 +1810,22 @@ struct ContentView: View {
             return
         }
 
-        let success = await saveImageToPhotoLibrary(image)
+        let metadata = exportMetadataForCurrentImage()
+        guard let heifData = makeImageData(from: image, format: .heif, metadata: metadata) else {
+            statusMessage = "保存用HEIFデータの生成に失敗しました"
+            return
+        }
+
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("StarStacker_Save_\(Self.timestampString()).heic")
+        do {
+            try heifData.write(to: tempURL, options: .atomic)
+        } catch {
+            statusMessage = "一時ファイルの書き込みに失敗しました"
+            return
+        }
+
+        let success = await saveImageFileToPhotoLibrary(tempURL)
         statusMessage = success
             ? "カメラロールに保存しました"
             : "保存に失敗しました"
@@ -1595,7 +1837,8 @@ struct ContentView: View {
             return
         }
 
-        let fileData = makeImageData(from: image, format: format)
+        let metadata = exportMetadataForCurrentImage()
+        let fileData = makeImageData(from: image, format: format, metadata: metadata)
 
         guard let fileData else {
             statusMessage = "\(format.displayName)書き出しに失敗しました"
@@ -1614,20 +1857,20 @@ struct ContentView: View {
         }
     }
 
-    private func makeImageData(from image: UIImage, format: ExportFormat) -> Data? {
+    private func makeImageData(from image: UIImage, format: ExportFormat, metadata: [CFString: Any]?) -> Data? {
         switch format {
         case .jpeg:
-            return image.jpegData(compressionQuality: 0.95)
+            return encodeImage(image, utType: .jpeg, quality: 0.95, metadata: metadata)
         case .heif:
-            return encodeImage(image, utType: .heic, quality: 0.92)
+            return encodeImage(image, utType: .heic, quality: 0.92, metadata: metadata)
         case .tiff:
-            return encodeImage(image, utType: .tiff, quality: nil)
+            return encodeImage(image, utType: .tiff, quality: nil, metadata: metadata)
         case .psd:
             return PSDExporter.makeFlattenedPSDData(from: image)
         }
     }
 
-    private func encodeImage(_ image: UIImage, utType: UTType, quality: CGFloat?) -> Data? {
+    private func encodeImage(_ image: UIImage, utType: UTType, quality: CGFloat?, metadata: [CFString: Any]?) -> Data? {
         guard let cgImage = image.cgImage else { return nil }
 
         let mutableData = NSMutableData()
@@ -1635,10 +1878,11 @@ struct ContentView: View {
             return nil
         }
 
-        var options: [CFString: Any] = [:]
+        var options = metadata ?? [:]
         if let quality {
             options[kCGImageDestinationLossyCompressionQuality] = quality
         }
+        options[kCGImagePropertyOrientation] = 1
 
         CGImageDestinationAddImage(destination, cgImage, options as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { return nil }
@@ -1658,10 +1902,10 @@ struct ContentView: View {
         }
     }
 
-    private func saveImageToPhotoLibrary(_ image: UIImage) async -> Bool {
+    private func saveImageFileToPhotoLibrary(_ fileURL: URL) async -> Bool {
         await withCheckedContinuation { continuation in
             PHPhotoLibrary.shared().performChanges({
-                PHAssetChangeRequest.creationRequestForAsset(from: image)
+                PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: fileURL)
             }) { success, _ in
                 continuation.resume(returning: success)
             }
@@ -1672,6 +1916,45 @@ struct ContentView: View {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyyMMdd_HHmmss"
         return formatter.string(from: Date())
+    }
+
+    private func rotateImagesClockwise() {
+        guard !sourceImages.isEmpty || stackedImage != nil else { return }
+
+        if !sourceImages.isEmpty {
+            sourceImages = sourceImages.map { Self.rotatedClockwise($0) }
+            detectedStars = []
+            autoGroundPoints = nil
+            manualGroundPoints = Array(repeating: 0.62, count: Self.groundPointCount)
+            verticalAdjustment = 0
+
+            groundBrushMask = Array(repeating: 0, count: Self.brushMaskResolution * Self.brushMaskResolution)
+            clearBrushHistory()
+            refreshBrushOverlayImage()
+        }
+
+        if let stackedImage {
+            self.stackedImage = Self.rotatedClockwise(stackedImage)
+        }
+
+        resetPreviewZoom()
+        statusMessage = "画像を横向きに回転しました。"
+        persistProjectState(clampCurrentStep: false)
+
+        if useAutoGroundDetection {
+            Task { await updateGroundEstimateIfNeeded(force: true) }
+        }
+    }
+
+    private static func rotatedClockwise(_ image: UIImage) -> UIImage {
+        let targetSize = CGSize(width: image.size.height, height: image.size.width)
+        let renderer = UIGraphicsImageRenderer(size: targetSize)
+        return renderer.image { context in
+            let cg = context.cgContext
+            cg.translateBy(x: targetSize.width / 2, y: targetSize.height / 2)
+            cg.rotate(by: .pi / 2)
+            image.draw(in: CGRect(x: -image.size.width / 2, y: -image.size.height / 2, width: image.size.width, height: image.size.height))
+        }
     }
 
     private func handleClose() {

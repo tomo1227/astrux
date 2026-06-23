@@ -262,6 +262,37 @@ struct AppSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var appSettings: AppSettings
 
+    private var defaultPresetToken: Binding<String> {
+        Binding(
+            get: {
+                if appSettings.defaultPresetSource == .custom,
+                   let customID = appSettings.defaultCustomPresetID,
+                   appSettings.customStackPresets.contains(where: { $0.id == customID }) {
+                    return "custom:\(customID.uuidString)"
+                }
+                return "beginner:\(appSettings.defaultBeginnerPreset.rawValue)"
+            },
+            set: { token in
+                if token.hasPrefix("custom:") {
+                    let idText = String(token.dropFirst("custom:".count))
+                    if let id = UUID(uuidString: idText),
+                       appSettings.customStackPresets.contains(where: { $0.id == id }) {
+                        appSettings.defaultPresetSource = .custom
+                        appSettings.defaultCustomPresetID = id
+                        return
+                    }
+                }
+
+                let rawValue = String(token.dropFirst("beginner:".count))
+                if let preset = BeginnerPreset(rawValue: rawValue) {
+                    appSettings.defaultPresetSource = .beginner
+                    appSettings.defaultBeginnerPreset = preset
+                    appSettings.defaultCustomPresetID = nil
+                }
+            }
+        )
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -278,10 +309,66 @@ struct AppSettingsView: View {
                     TextField("新規プロジェクト名プレフィックス", text: $appSettings.defaultProjectNamePrefix)
                     Toggle("削除前に確認ダイアログ", isOn: $appSettings.confirmBeforeDeletingProject)
                 }
+
+                Section("スタックプリセット") {
+                    Picker("既定プリセット", selection: defaultPresetToken) {
+                        ForEach(BeginnerPreset.allCases) { preset in
+                            Text("標準: \(preset.displayName)")
+                                .tag("beginner:\(preset.rawValue)")
+                        }
+
+                        if !appSettings.customStackPresets.isEmpty {
+                            Divider()
+                            ForEach(appSettings.customStackPresets) { preset in
+                                Text("カスタム: \(preset.name)")
+                                    .tag("custom:\(preset.id.uuidString)")
+                            }
+                        }
+                    }
+
+                    Button {
+                        let seed = appSettings.defaultBeginnerPreset.recommendation
+                        let name = "カスタム\(appSettings.customStackPresets.count + 1)"
+                        let newPreset = UserStackPreset(name: name, recommendation: seed)
+                        appSettings.customStackPresets.append(newPreset)
+                    } label: {
+                        Label("プリセットを追加", systemImage: "plus")
+                    }
+
+                    if appSettings.customStackPresets.isEmpty {
+                        Text("カスタムプリセットはありません。編集画面のStep3から現在設定を保存できます。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach($appSettings.customStackPresets) { $preset in
+                            VStack(alignment: .leading, spacing: 4) {
+                                TextField("プリセット名", text: $preset.name)
+                                Text("\(preset.recommendation.skyStackMode.displayName) / \(preset.recommendation.groundStackMode.displayName) / \(preset.recommendation.blendPolicy.displayName)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .onDelete { offsets in
+                            let removedIDs = offsets.map { appSettings.customStackPresets[$0].id }
+                            appSettings.customStackPresets.remove(atOffsets: offsets)
+                            if removedIDs.contains(where: { $0 == appSettings.defaultCustomPresetID }) {
+                                appSettings.defaultPresetSource = .beginner
+                                appSettings.defaultCustomPresetID = nil
+                            }
+                        }
+                        .onMove { from, to in
+                            appSettings.customStackPresets.move(fromOffsets: from, toOffset: to)
+                        }
+                    }
+                }
             }
             .navigationTitle("全体設定")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    EditButton()
+                }
+
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("完了") { dismiss() }
                 }

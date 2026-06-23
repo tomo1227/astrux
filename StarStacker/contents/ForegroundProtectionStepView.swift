@@ -5,6 +5,10 @@ struct ForegroundProtectionStepView: View {
     @Binding var brushMode: GroundBrushMode
     @Binding var brushSize: Double
     @Binding var brushStrength: Double
+    let canUndoBrush: Bool
+    let canRedoBrush: Bool
+    let onUndoBrush: () -> Void
+    let onRedoBrush: () -> Void
     let onResetBrush: () -> Void
 
     var body: some View {
@@ -27,8 +31,35 @@ struct ForegroundProtectionStepView: View {
             Text("ブラシ強さ: \(Int(brushStrength * 100))%")
             Slider(value: $brushStrength, in: 0.1...1.0)
 
-            Button("ブラシ選択をリセット", action: onResetBrush)
-                .font(.caption)
+            HStack(spacing: 10) {
+                Button {
+                    onUndoBrush()
+                } label: {
+                    Label("戻す", systemImage: "arrow.uturn.backward")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .disabled(!canUndoBrush)
+
+                Button {
+                    onRedoBrush()
+                } label: {
+                    Label("進む", systemImage: "arrow.uturn.forward")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .disabled(!canRedoBrush)
+            }
+
+            Button(role: .destructive, action: onResetBrush) {
+                Label("ブラシ選択をリセット", systemImage: "trash")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.regular)
+            
+            // ボタンの少し下までスライドしやすくするための余白。
+            Color.clear.frame(height: 18)
         }
     }
 }

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct StackSettingsStepView: View {
     @Binding var beginnerPreset: BeginnerPreset
+    @Binding var selectedCustomPresetID: UUID?
     @Binding var skyStackMode: StackMode
     @Binding var groundStackMode: StackMode
     @Binding var blendPolicy: BlendPolicy
@@ -13,8 +14,15 @@ struct StackSettingsStepView: View {
     let sourceImageCount: Int
     let estimatedNoisePercent: Int
     let isProcessing: Bool
+    let customPresets: [UserStackPreset]
+    let canSaveCurrentAsCustomPreset: Bool
     let onApplyPreset: (BeginnerPreset) -> Void
+    let onApplyCustomPreset: (UUID) -> Void
+    let onSaveCurrentAsCustomPreset: (String) -> Void
     let onStartStack: () -> Void
+
+    @State private var showingSaveDialog = false
+    @State private var customPresetName = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -25,7 +33,47 @@ struct StackSettingsStepView: View {
             }
             .pickerStyle(.menu)
             .onChange(of: beginnerPreset) { _, newPreset in
+                selectedCustomPresetID = nil
                 onApplyPreset(newPreset)
+            }
+
+            HStack(spacing: 12) {
+                Text("保存済みプリセット")
+                    .font(.subheadline)
+                Spacer(minLength: 8)
+                Picker("", selection: $selectedCustomPresetID) {
+                    Text("未選択").tag(nil as UUID?)
+                    ForEach(customPresets) { preset in
+                        Text(preset.name).tag(Optional(preset.id))
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .onChange(of: selectedCustomPresetID) { _, selectedID in
+                    guard let selectedID else { return }
+                    onApplyCustomPreset(selectedID)
+                }
+            }
+
+            Button {
+                customPresetName = ""
+                showingSaveDialog = true
+            } label: {
+                Label("現在の設定をプリセット保存", systemImage: "square.and.arrow.down")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .disabled(!canSaveCurrentAsCustomPreset)
+            .alert("プリセット保存", isPresented: $showingSaveDialog) {
+                TextField("プリセット名", text: $customPresetName)
+                Button("保存") {
+                    let trimmed = customPresetName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !trimmed.isEmpty else { return }
+                    onSaveCurrentAsCustomPreset(trimmed)
+                }
+                Button("キャンセル", role: .cancel) {}
+            } message: {
+                Text("現在のポリシー組み合わせを保存します。")
             }
 
             HStack(spacing: 12) {
@@ -133,8 +181,12 @@ struct StackSettingsStepView: View {
                 Label("スタック開始", systemImage: "sparkles")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
             .disabled(isProcessing || sourceImageCount < 2)
+
+            // ボタンの少し下までスライドしやすくするための余白。
+            Color.clear.frame(height: 18)
         }
     }
 }
