@@ -184,9 +184,6 @@ struct StackSettingsStepView: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .disabled(isProcessing || sourceImageCount < 2)
-
-            // ボタンの少し下までスライドしやすくするための余白。
-            Color.clear.frame(height: 18)
         }
     }
 }

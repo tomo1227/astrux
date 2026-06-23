@@ -199,6 +199,10 @@ struct ContentView: View {
         currentStep == 1 && showStarOverview
     }
 
+    private var canShowBeforeAfterPreview: Bool {
+        (3...4).contains(currentStep) && showBeforeAfter && stackedImage != nil && baseImage != nil
+    }
+
     private var canOpenStep2OrLater: Bool {
         !sourceImages.isEmpty
     }
@@ -559,7 +563,7 @@ struct ContentView: View {
     private var previewArea: some View {
         if let stacked = stackedImage,
            let original = baseImage,
-           showBeforeAfter {
+           canShowBeforeAfterPreview {
             transformedPreview {
                 BeforeAfterSplitView(
                     beforeImage: original,
@@ -635,19 +639,20 @@ struct ContentView: View {
     }
 
     private func singleFingerDragHandler() -> ((CGPoint, CGSize) -> Void)? {
-        if stackedImage != nil && baseImage != nil && showBeforeAfter {
+        if canShowBeforeAfterPreview {
             return { location, canvasSize in
+                let adjustedLocation = locationInPreviewContent(from: location, canvasSize: canvasSize)
                 guard let image = previewImageForDisplay else { return }
                 let usesHorizontalDivider = image.size.height > image.size.width
                 if usesHorizontalDivider {
                     guard canvasSize.height > 0 else { return }
-                    let normalized = location.y / canvasSize.height
+                    let normalized = adjustedLocation.y / canvasSize.height
                     beforeAfterSplit = min(max(normalized, 0), 1)
                     return
                 }
 
                 guard canvasSize.width > 0 else { return }
-                let normalized = location.x / canvasSize.width
+                let normalized = adjustedLocation.x / canvasSize.width
                 beforeAfterSplit = min(max(normalized, 0), 1)
             }
         }
@@ -894,12 +899,13 @@ struct ContentView: View {
 
     private func applyBrush(at location: CGPoint, in size: CGSize) {
         guard size.width > 0, size.height > 0 else { return }
-        guard let imageRect = previewImageRect(in: size), imageRect.contains(location) else { return }
+        let adjustedLocation = locationInPreviewContent(from: location, canvasSize: size)
+        guard let imageRect = previewImageRect(in: size), imageRect.contains(adjustedLocation) else { return }
         beginBrushStrokeIfNeeded()
 
         let resolution = Self.brushMaskResolution
-        let normalizedX = min(max((location.x - imageRect.minX) / imageRect.width, 0), 1)
-        let normalizedY = min(max((location.y - imageRect.minY) / imageRect.height, 0), 1)
+        let normalizedX = min(max((adjustedLocation.x - imageRect.minX) / imageRect.width, 0), 1)
+        let normalizedY = min(max((adjustedLocation.y - imageRect.minY) / imageRect.height, 0), 1)
         let px = normalizedX * CGFloat(resolution - 1)
         let py = normalizedY * CGFloat(resolution - 1)
 
@@ -1038,6 +1044,16 @@ struct ContentView: View {
         return CGRect(x: originX, y: originY, width: fittedWidth, height: fittedHeight)
     }
 
+    private func locationInPreviewContent(from location: CGPoint, canvasSize: CGSize) -> CGPoint {
+        let scale = effectivePreviewScale
+        guard scale > 1.001 || previewBaseOffset != .zero else { return location }
+
+        let center = CGPoint(x: canvasSize.width * 0.5, y: canvasSize.height * 0.5)
+        let x = (location.x - center.x - previewBaseOffset.width) / scale + center.x
+        let y = (location.y - center.y - previewBaseOffset.height) / scale + center.y
+        return CGPoint(x: x, y: y)
+    }
+
     private var groundOverlay: some View {
         GeometryReader { proxy in
             ZStack {
@@ -1157,6 +1173,9 @@ struct ContentView: View {
                     if stackedImage != nil, baseImage != nil {
                         Toggle("Before / After プレビュー", isOn: $showBeforeAfter)
                     }
+
+                    // Step3コンテンツ最下部に余白を置く。
+                    Color.clear.frame(height: 18)
                 }
             }
             .tag(3)
