@@ -23,72 +23,59 @@ struct ImageStackProcessor {
         )
     }()
 
-    nonisolated static func detectStarsDoG(from image: UIImage, maxCount: Int, sensitivity: Double) -> [StarPoint] {
+    nonisolated static func detectStarsDoG(from image: UIImage, maxDimension: Int) -> [StarPoint] {
         guard let ciImage = normalizedCIImage(from: image) else { return [] }
 
         let context = sharedCIContext
         let extent = ciImage.extent.integral
         guard extent.width > 0, extent.height > 0 else { return [] }
 
+        // Rust CLIの --max-dimension 相当で検出解像度を制御する。
         let maxSide = max(extent.width, extent.height)
-        let downScale = maxSide > 1200 ? (1200 / maxSide) : 1
+        let clampedMaxDimension = max(512, min(maxDimension, 4096))
+        let downScale = maxSide > CGFloat(clampedMaxDimension) ? (CGFloat(clampedMaxDimension) / maxSide) : 1
         let scaled = ciImage.transformed(by: CGAffineTransform(scaleX: downScale, y: downScale))
         let scaledExtent = scaled.extent.integral
 
+        // Rust実装に寄せるため、追加のcontrast/gammaは適用せず輝度化のみで検出する。
         let gray = CIFilter.colorControls()
         gray.inputImage = scaled
         gray.saturation = 0
-        gray.contrast = 1.12
 
-        let normalized = CIFilter.gammaAdjust()
-        normalized.inputImage = gray.outputImage
-        normalized.power = 0.92
-
-        let prepared = (normalized.outputImage ?? gray.outputImage ?? scaled).cropped(to: scaledExtent)
+        let prepared = (gray.outputImage ?? scaled).cropped(to: scaledExtent)
 
         guard let grayImage = makeGrayImage(from: prepared, extent: scaledExtent, context: context) else {
             return []
         }
 
-        let clampedSensitivity = Float(min(max(sensitivity, 0.20), 0.95))
-        let t = (clampedSensitivity - 0.20) / 0.75
-
         var detectorConfig = NativeDoGStarDetector.Configuration()
-        // 閾値の厳しさ。大きいほど検出数は減る（ノイズは減る）。
-        detectorConfig.thresholdSigma = 3.0 - (t * 1.8)
-        // DoGの小さいぼかし。小さいほど細かな星を拾いやすい。
-        detectorConfig.sigmaSmall = 1.1 + (1 - t) * 0.15
-        // DoGの大きいぼかし。大きいほど背景むらを打ち消しやすい。
-        detectorConfig.sigmaLarge = 2.7 + (1 - t) * 0.35
-        // 面積フィルタ（px）。小さすぎ/大きすぎるブロブを除外。
-        detectorConfig.minArea = 1
-        detectorConfig.maxArea = 120
-        // 形状フィルタ。1に近いほど円形。小さいほど線状/面状ノイズを通しやすい。
-        detectorConfig.minCircularity = 0.45
-        // ブロブ内のピーク強度比。小さいほど淡い星を拾いやすい。
-        detectorConfig.minPeakToMeanRatio = 1.12
-        // 点像サイズの許容範囲。小さいほどシャープな点、上限を上げると太めの星も通す。
-        detectorConfig.minFWHM = 0.45
-        detectorConfig.maxFWHM = 8.0
-        // 1ブロブ内の局所最大数上限。大きいほど天の川密集部を通しやすい。
-        detectorConfig.maxLocalMaximumCount = 6
-        // 画像下部（地上になりやすい領域）を除外する割合。0で無効。
-        detectorConfig.bottomExclusionRatio = 0.08
+        // Rust版 detect_stars_dog の既定値へ合わせる。
+        detectorConfig.useRustLikeDetector = true
+        detectorConfig.sigmaSmall = 1.0
+        detectorConfig.sigmaLarge = 2.2
+        detectorConfig.absoluteThreshold = 0.03
+        detectorConfig.edgeRatioMax = 8.0
+        detectorConfig.prominenceFactor = 0.6
+        detectorConfig.minDistance = 4.0
+        detectorConfig.localStdRadius = 3
+        detectorConfig.minSNR = 2.8
+        // 0以下で候補数上限を無効化。
+        detectorConfig.maxCandidateCount = 0
+        // Rust CLI最新に合わせ、下部除外は既定で無効化する。
+        detectorConfig.bottomExclusionRatio = 0
 
         let detector = NativeDoGStarDetector(config: detectorConfig)
         guard let detected = try? detector.detectStars(in: grayImage), !detected.isEmpty else {
             return []
         }
 
-        return detected
-            .prefix(maxCount)
-            .map { star in
-                StarPoint(
-                    x: Float(star.x / Double(downScale)),
-                    y: Float(star.y / Double(downScale)),
-                    brightness: star.brightness
-                )
-            }
+        return detected.map { star in
+            StarPoint(
+                x: Float(star.x / Double(downScale)),
+                y: Float(star.y / Double(downScale)),
+                brightness: star.brightness
+            )
+        }
     }
 
     private static func makeGrayImage(from image: CIImage, extent: CGRect, context: CIContext) -> GrayImage? {
@@ -135,7 +122,10 @@ struct ImageStackProcessor {
         vDSP_vsmul(b, 1, &wb, &rg, 1, vDSP_Length(count))
         vDSP_vadd(gray, 1, rg, 1, &gray, 1, vDSP_Length(count))
 
-        return try? GrayImage(width: width, height: height, pixels32: gray, maxValue: 255)
+        var inv255: Float = 1 / 255
+        vDSP_vsmul(gray, 1, &inv255, &gray, 1, vDSP_Length(count))
+
+        return try? GrayImage(width: width, height: height, pixels32: gray, maxValue: 1)
     }
 
     private static func dogPercentileThreshold(_ values: [Float], maxValue: Float, percentile: Float) -> Float {
@@ -1253,7 +1243,7 @@ struct ImageStackProcessor {
         } else {
             guard let cg = context.createCGImage(reference, from: extent) else { return nil }
             let referenceImage = UIImage(cgImage: cg)
-            let stars = detectStarsDoG(from: referenceImage, maxCount: 1400, sensitivity: 0.62)
+            let stars = detectStarsDoG(from: referenceImage, maxDimension: 1536)
             guard !stars.isEmpty else { return nil }
 
             let scaleX = Double(maskWidth) / Double(max(referenceImage.size.width, 1))
@@ -1437,6 +1427,22 @@ final class NativeDoGStarDetector: StarDetector {
         var maxFWHM: Float = 3.8
         // 1ブロブ内で許容する局所最大数の上限。
         var maxLocalMaximumCount: Int = 4
+        // Hessian行列の主曲率比に基づくエッジ除外（Rust版相当）。
+        var edgeRatioMax: Float = 8.0
+        // 近傍平均との差分の最小係数（thresholdとの比）。
+        var prominenceFactor: Float = 0.6
+        // 最終NMSの最小距離(px)。
+        var minDistance: Float = 4.0
+        // Rust準拠の軽量ピーク検出パスを使う。
+        var useRustLikeDetector: Bool = false
+        // Rust版detect_stars_dogの固定閾値（0..1想定）。
+        var absoluteThreshold: Float = 0.03
+        // 局所標準偏差を計算する半径（Rust: 3）。
+        var localStdRadius: Int = 3
+        // SNR下限（Rust: 2.8）。
+        var minSNR: Float = 2.8
+        // NMS前に保持する候補数の上限。
+        var maxCandidateCount: Int = 12000
         // 画像下部を除外する割合(0...1)。
         var bottomExclusionRatio: Float = 0.08
     }
@@ -1448,6 +1454,10 @@ final class NativeDoGStarDetector: StarDetector {
     }
 
     func detectStars(in image: GrayImage) throws -> [Star] {
+        if config.useRustLikeDetector {
+            return try detectStarsRustLike(in: image)
+        }
+
         let blurredSmall = try gaussianBlur(image, sigma: config.sigmaSmall)
         let blurredLarge = try gaussianBlur(image, sigma: config.sigmaLarge)
         let dog = subtract(blurredSmall, blurredLarge)
@@ -1485,6 +1495,130 @@ final class NativeDoGStarDetector: StarDetector {
         }
 
         return []
+    }
+
+    private func detectStarsRustLike(in image: GrayImage) throws -> [Star] {
+        let width = image.width
+        let height = image.height
+        guard width >= 3, height >= 3 else { return [] }
+
+        let blurredSmall = try gaussianBlur(image, sigma: config.sigmaSmall)
+        let blurredLarge = try gaussianBlur(image, sigma: config.sigmaLarge)
+        let dog = subtractRaw(blurredSmall, blurredLarge)
+        let localStd = localStdMap(
+            data: dog,
+            width: width,
+            height: height,
+            radius: max(config.localStdRadius, 1)
+        )
+        let threshold = max(1e-6, config.absoluteThreshold * image.maxValue)
+
+        var candidates: [Star] = []
+        candidates.reserveCapacity((width * height) / 64)
+
+        for y in 1..<(height - 1) {
+            for x in 1..<(width - 1) {
+                let idx = y * width + x
+                let value = dog[idx]
+                if value < threshold { continue }
+
+                let snr = value / (localStd[idx] + 1e-6)
+                if snr < config.minSNR { continue }
+
+                if !passesEdgeRejection(dog: dog, width: width, x: x, y: y, ratioMax: config.edgeRatioMax) { continue }
+                if localProminence(dog: dog, width: width, x: x, y: y) < threshold * config.prominenceFactor { continue }
+
+                var isLocalMax = true
+                for oy in -1...1 {
+                    for ox in -1...1 where !(ox == 0 && oy == 0) {
+                        let n = (y + oy) * width + (x + ox)
+                        if dog[n] >= value {
+                            isLocalMax = false
+                            break
+                        }
+                    }
+                    if !isLocalMax { break }
+                }
+                if !isLocalMax { continue }
+
+                let yNorm = Float(y) / Float(max(height - 1, 1))
+                if config.bottomExclusionRatio > 0, yNorm > (1 - config.bottomExclusionRatio) {
+                    continue
+                }
+
+                candidates.append(
+                    Star(
+                        x: Double(x),
+                        y: Double(y),
+                        brightness: value,
+                        area: 1,
+                        fwhm: 0,
+                        circularity: 1
+                    )
+                )
+            }
+        }
+
+        let sorted = candidates.sorted { $0.brightness > $1.brightness }
+        if config.maxCandidateCount > 0 {
+            return nonMaximumSuppression(
+                stars: sorted.prefix(max(config.maxCandidateCount, 2000)),
+                minDistance: config.minDistance
+            )
+        }
+        return nonMaximumSuppression(stars: sorted, minDistance: config.minDistance)
+    }
+
+    private func localStdMap(data: [Float], width: Int, height: Int, radius: Int) -> [Float] {
+        let iw = width + 1
+        var integral = [Double](repeating: 0, count: (height + 1) * (width + 1))
+        var integralSq = [Double](repeating: 0, count: (height + 1) * (width + 1))
+
+        for y in 0..<height {
+            var rowSum = 0.0
+            var rowSumSq = 0.0
+            for x in 0..<width {
+                let v = Double(data[y * width + x])
+                rowSum += v
+                rowSumSq += v * v
+
+                let above = integral[y * iw + (x + 1)]
+                let aboveSq = integralSq[y * iw + (x + 1)]
+                integral[(y + 1) * iw + (x + 1)] = above + rowSum
+                integralSq[(y + 1) * iw + (x + 1)] = aboveSq + rowSumSq
+            }
+        }
+
+        var out = [Float](repeating: 0, count: data.count)
+        let r = max(radius, 1)
+
+        for y in 0..<height {
+            let y0 = max(0, y - r)
+            let y1 = min(height - 1, y + r)
+
+            for x in 0..<width {
+                let x0 = max(0, x - r)
+                let x1 = min(width - 1, x + r)
+
+                let area = Double((x1 - x0 + 1) * (y1 - y0 + 1))
+                let sum = boxSum(integral, stride: iw, x0: x0, y0: y0, x1: x1, y1: y1)
+                let sumSq = boxSum(integralSq, stride: iw, x0: x0, y0: y0, x1: x1, y1: y1)
+
+                let mean = sum / area
+                let variance = max(0, (sumSq / area) - mean * mean)
+                out[y * width + x] = Float(sqrt(variance))
+            }
+        }
+
+        return out
+    }
+
+    private func boxSum(_ integral: [Double], stride: Int, x0: Int, y0: Int, x1: Int, y1: Int) -> Double {
+        let a = integral[y0 * stride + x0]
+        let b = integral[y0 * stride + (x1 + 1)]
+        let c = integral[(y1 + 1) * stride + x0]
+        let d = integral[(y1 + 1) * stride + (x1 + 1)]
+        return d - b - c + a
     }
 
     private func gaussianBlur(_ image: GrayImage, sigma: Float) throws -> [Float] {
@@ -1592,6 +1726,12 @@ final class NativeDoGStarDetector: StarDetector {
         return out
     }
 
+    private func subtractRaw(_ a: [Float], _ b: [Float]) -> [Float] {
+        var out = [Float](repeating: 0, count: a.count)
+        vDSP_vsub(b, 1, a, 1, &out, 1, vDSP_Length(a.count))
+        return out
+    }
+
     private func meanAndStd(_ values: [Float]) -> (Float, Float) {
         guard !values.isEmpty else { return (0, 0) }
         var mean: Float = 0
@@ -1623,6 +1763,8 @@ final class NativeDoGStarDetector: StarDetector {
                 let value = dog[idx]
                 if value < threshold { continue }
                 if isHotPixel(x: x, y: y, image: image, hotThreshold: hotThreshold) { continue }
+                if !passesEdgeRejection(dog: dog, width: width, x: x, y: y, ratioMax: config.edgeRatioMax) { continue }
+                if localProminence(dog: dog, width: width, x: x, y: y) < threshold * config.prominenceFactor { continue }
                 binary[idx] = 1
             }
         }
@@ -1650,6 +1792,43 @@ final class NativeDoGStarDetector: StarDetector {
         let isFarAboveNeighbors = center > neighborMean * 4.0
         let isVeryBright = center > hotThreshold * 1.3
         return isIsolatedSpike && isFarAboveNeighbors && isVeryBright
+    }
+
+    private func passesEdgeRejection(dog: [Float], width: Int, x: Int, y: Int, ratioMax: Float) -> Bool {
+        let idx = { (xx: Int, yy: Int) in yy * width + xx }
+
+        let c = dog[idx(x, y)]
+        let dxx = dog[idx(x + 1, y)] - 2 * c + dog[idx(x - 1, y)]
+        let dyy = dog[idx(x, y + 1)] - 2 * c + dog[idx(x, y - 1)]
+        let dxy = (dog[idx(x + 1, y + 1)]
+            - dog[idx(x + 1, y - 1)]
+            - dog[idx(x - 1, y + 1)]
+            + dog[idx(x - 1, y - 1)]) * 0.25
+
+        let tr = dxx + dyy
+        let det = dxx * dyy - dxy * dxy
+        if det <= 1e-12 { return false }
+
+        let score = (tr * tr) / det
+        let maxScore = ((ratioMax + 1) * (ratioMax + 1)) / ratioMax
+        return score <= maxScore
+    }
+
+    private func localProminence(dog: [Float], width: Int, x: Int, y: Int) -> Float {
+        let idx = { (xx: Int, yy: Int) in yy * width + xx }
+        let center = dog[idx(x, y)]
+
+        var sum: Float = 0
+        var count: Float = 0
+        for oy in -1...1 {
+            for ox in -1...1 where !(ox == 0 && oy == 0) {
+                sum += dog[idx(x + ox, y + oy)]
+                count += 1
+            }
+        }
+
+        guard count > 0 else { return 0 }
+        return center - (sum / count)
     }
 
     private func localMaximaMask(dog: [Float], threshold: Float, width: Int, height: Int) -> [UInt8] {
@@ -1865,6 +2044,26 @@ final class NativeDoGStarDetector: StarDetector {
             )
         }
 
-        return stars.sorted { $0.brightness > $1.brightness }
+        let sorted = stars.sorted { $0.brightness > $1.brightness }
+        return nonMaximumSuppression(stars: sorted, minDistance: config.minDistance)
+    }
+
+    private func nonMaximumSuppression<S: Sequence>(stars: S, minDistance: Float) -> [Star] where S.Element == Star {
+        let minD2 = Double(max(minDistance, 0.5) * max(minDistance, 0.5))
+        var selected: [Star] = []
+        selected.reserveCapacity(2048)
+
+        candidateLoop: for candidate in stars {
+            for existing in selected {
+                let dx = candidate.x - existing.x
+                let dy = candidate.y - existing.y
+                if (dx * dx + dy * dy) <= minD2 {
+                    continue candidateLoop
+                }
+            }
+            selected.append(candidate)
+        }
+
+        return selected
     }
 }

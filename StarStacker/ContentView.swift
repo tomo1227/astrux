@@ -94,7 +94,7 @@ struct ContentView: View {
     @State private var showStarOverview = true
     @State private var currentStep = 0
     @State private var isDetectingStars = false
-    @State private var starDetectionSensitivity = 0.55
+    @State private var starDetectionMaxDimension = 1536.0
     @State private var detectedStars: [DetectedStarState] = []
     @State private var starSelectionUndoHistory: [[DetectedStarState]] = []
     @State private var starSelectionRedoHistory: [[DetectedStarState]] = []
@@ -403,7 +403,7 @@ struct ContentView: View {
             .onChange(of: brushSize) { _, _ in persistProjectState() }
             .onChange(of: brushStrength) { _, _ in persistProjectState() }
             .onChange(of: showStarOverview) { _, _ in persistProjectState() }
-            .onChange(of: starDetectionSensitivity) { _, _ in persistProjectState() }
+            .onChange(of: starDetectionMaxDimension) { _, _ in persistProjectState() }
             .onChange(of: percentileValue) { _, _ in persistProjectState() }
             .onChange(of: sigmaClipSigma) { _, _ in persistProjectState() }
             .onChange(of: weightedStarBoost) { _, _ in persistProjectState() }
@@ -864,6 +864,8 @@ struct ContentView: View {
 
     @MainActor
     private func runStarDetectionIfNeeded(force: Bool) async {
+        if isDetectingStars { return }
+
         guard let image = baseImage else {
             detectedStars = []
             clearStarSelectionHistory()
@@ -876,11 +878,11 @@ struct ContentView: View {
         }
 
         isDetectingStars = true
-        let sensitivity = starDetectionSensitivity
+        defer { isDetectingStars = false }
+        let maxDimension = Int(starDetectionMaxDimension.rounded())
         let points = await Task.detached(priority: .userInitiated) {
-            ImageStackProcessor.detectStarsDoG(from: image, maxCount: 5000, sensitivity: sensitivity)
+            ImageStackProcessor.detectStarsDoG(from: image, maxDimension: maxDimension)
         }.value
-        isDetectingStars = false
 
         let width = max(image.size.width, 1)
         let height = max(image.size.height, 1)
@@ -1092,7 +1094,7 @@ struct ContentView: View {
 
             stepPage(height: stepHeight(for: 1)) {
                 StarDetectionStepView(
-                    starDetectionSensitivity: $starDetectionSensitivity,
+                    starDetectionMaxDimension: $starDetectionMaxDimension,
                     showStarOverview: $showStarOverview,
                     isDetectingStars: isDetectingStars,
                     detectedCount: detectedStars.count,
@@ -1111,7 +1113,7 @@ struct ContentView: View {
                     onClearSelection: {
                         clearDetectedStarSelection()
                     }
-                )
+                ).padding(.trailing, 8)
             }
             .tag(1)
 
@@ -1320,7 +1322,13 @@ struct ContentView: View {
             cachedImageFileNames = state.cachedImageFileNames
             detectedStars = state.detectedStars
             clearStarSelectionHistory()
-            starDetectionSensitivity = state.starDetectionSensitivity
+            let restoredSensitivity = state.starDetectionSensitivity
+            if restoredSensitivity < 128 {
+                // 旧バージョン(0.20...0.95)保存値は新UIの既定へフォールバック。
+                starDetectionMaxDimension = 1536
+            } else {
+                starDetectionMaxDimension = min(max(restoredSensitivity, 512), 4096)
+            }
             showStarOverview = state.showStarOverview
             stackMode = state.stackMode
             groundStackMode = state.groundStackMode ?? project.settings.defaultGroundStackMode ?? .median
@@ -1382,7 +1390,7 @@ struct ContentView: View {
             useAutoGroundDetection = project.settings.defaultUseAutoGroundDetection
             showOverview = true
             showStarOverview = true
-            starDetectionSensitivity = 0.55
+            starDetectionMaxDimension = 1536
             detectedStars = []
             clearStarSelectionHistory()
             selectedAssetIdentifiers = []
@@ -1434,7 +1442,7 @@ struct ContentView: View {
         state.cachedImageFileNames = cachedImageFileNames
         state.sourceImageNames = sourceImageNames
         state.detectedStars = detectedStars
-        state.starDetectionSensitivity = starDetectionSensitivity
+        state.starDetectionSensitivity = starDetectionMaxDimension
         state.showStarOverview = showStarOverview
         state.stackMode = stackMode
         state.groundStackMode = groundStackMode

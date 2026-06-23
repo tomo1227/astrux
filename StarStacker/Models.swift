@@ -293,7 +293,8 @@ struct ProjectEditorState: Codable {
     var cachedImageFileNames: [String] = []
     var sourceImageNames: [String] = []
     var detectedStars: [DetectedStarState] = []
-    var starDetectionSensitivity: Double = 0.55
+    // 現在は --max-dimension 相当の値を保存する。
+    var starDetectionSensitivity: Double = 1536
     var showStarOverview: Bool = true
     var stackMode: StackMode = .mean
     var groundStackMode: StackMode? = .median

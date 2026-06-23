@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct StarDetectionStepView: View {
-    @Binding var starDetectionSensitivity: Double
+    @Binding var starDetectionMaxDimension: Double
     @Binding var showStarOverview: Bool
     let isDetectingStars: Bool
     let detectedCount: Int
@@ -24,8 +24,8 @@ struct StarDetectionStepView: View {
         VStack(alignment: .leading, spacing: 12) {
             Toggle("overview表示", isOn: $showStarOverview)
 
-            Text("検出感度: \(Int(starDetectionSensitivity * 100))%")
-            Slider(value: $starDetectionSensitivity, in: 0.20...0.95)
+            Text("検出解像度: \(Int(starDetectionMaxDimension.rounded()))")
+            Slider(value: $starDetectionMaxDimension, in: 512...4096, step: 64)
 
             if isDetectingStars {
                 ProgressView("DoGで星を検出中...")
