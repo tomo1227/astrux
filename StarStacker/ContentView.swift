@@ -428,7 +428,7 @@ struct ContentView: View {
                     } label: {
                         Label("横向き", systemImage: "rotate.right")
                     }
-                    .disabled(sourceImages.isEmpty && stackedImage == nil)
+                    .disabled((sourceImages.isEmpty && stackedImage == nil) || isProcessing || isEstimatingGround)
                 }
             }
     }
@@ -636,6 +636,15 @@ struct ContentView: View {
     private func singleFingerDragHandler() -> ((CGPoint, CGSize) -> Void)? {
         if stackedImage != nil && baseImage != nil && showBeforeAfter {
             return { location, canvasSize in
+                guard let image = previewImageForDisplay else { return }
+                let usesHorizontalDivider = image.size.height > image.size.width
+                if usesHorizontalDivider {
+                    guard canvasSize.height > 0 else { return }
+                    let normalized = location.y / canvasSize.height
+                    beforeAfterSplit = min(max(normalized, 0), 1)
+                    return
+                }
+
                 guard canvasSize.width > 0 else { return }
                 let normalized = location.x / canvasSize.width
                 beforeAfterSplit = min(max(normalized, 0), 1)
@@ -1972,9 +1981,12 @@ struct ContentView: View {
 
     private func rotateImagesClockwise() {
         guard !sourceImages.isEmpty || stackedImage != nil else { return }
+        guard !isProcessing, !isEstimatingGround else { return }
 
         if !sourceImages.isEmpty {
-            sourceImages = sourceImages.map { Self.rotatedClockwise($0) }
+            for index in sourceImages.indices {
+                sourceImages[index] = autoreleasepool { Self.rotatedClockwise(sourceImages[index]) }
+            }
             detectedStars = []
             clearStarSelectionHistory()
             autoGroundPoints = nil
@@ -1987,7 +1999,7 @@ struct ContentView: View {
         }
 
         if let stackedImage {
-            self.stackedImage = Self.rotatedClockwise(stackedImage)
+            self.stackedImage = autoreleasepool { Self.rotatedClockwise(stackedImage) }
         }
 
         resetPreviewZoom()
@@ -2000,6 +2012,19 @@ struct ContentView: View {
     }
 
     private static func rotatedClockwise(_ image: UIImage) -> UIImage {
+        if let cgImage = image.cgImage {
+            switch image.imageOrientation {
+            case .up, .right, .down, .left:
+                return UIImage(
+                    cgImage: cgImage,
+                    scale: image.scale,
+                    orientation: rotatedClockwiseOrientation(image.imageOrientation)
+                )
+            default:
+                break
+            }
+        }
+
         let targetSize = CGSize(width: image.size.height, height: image.size.width)
         let renderer = UIGraphicsImageRenderer(size: targetSize)
         return renderer.image { context in
@@ -2007,6 +2032,21 @@ struct ContentView: View {
             cg.translateBy(x: targetSize.width / 2, y: targetSize.height / 2)
             cg.rotate(by: .pi / 2)
             image.draw(in: CGRect(x: -image.size.width / 2, y: -image.size.height / 2, width: image.size.width, height: image.size.height))
+        }
+    }
+
+    private static func rotatedClockwiseOrientation(_ orientation: UIImage.Orientation) -> UIImage.Orientation {
+        switch orientation {
+        case .up:
+            return .right
+        case .right:
+            return .down
+        case .down:
+            return .left
+        case .left:
+            return .up
+        default:
+            return .right
         }
     }
 

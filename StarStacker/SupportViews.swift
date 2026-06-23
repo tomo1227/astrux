@@ -17,13 +17,19 @@ struct BeforeAfterSplitView: View {
     let afterImage: UIImage
     @Binding var split: Double
 
+    private var usesHorizontalDivider: Bool {
+        beforeImage.size.height > beforeImage.size.width
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let width = max(proxy.size.width, 1)
+            let height = max(proxy.size.height, 1)
             let clampedSplit = min(max(split, 0), 1)
             let splitX = width * clampedSplit
+            let splitY = height * clampedSplit
 
-            ZStack(alignment: .leading) {
+            ZStack(alignment: usesHorizontalDivider ? .top : .leading) {
                 Image(uiImage: afterImage)
                     .resizable()
                     .scaledToFit()
@@ -33,21 +39,25 @@ struct BeforeAfterSplitView: View {
                     .resizable()
                     .scaledToFit()
                     .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)
-                    .mask(alignment: .leading) {
-                        Rectangle().frame(width: splitX)
+                    .mask(alignment: usesHorizontalDivider ? .top : .leading) {
+                        if usesHorizontalDivider {
+                            Rectangle().frame(height: splitY)
+                        } else {
+                            Rectangle().frame(width: splitX)
+                        }
                     }
 
                 Rectangle()
                     .fill(.white.opacity(0.9))
-                    .frame(width: 2)
-                    .position(x: splitX, y: proxy.size.height / 2)
+                    .frame(width: usesHorizontalDivider ? width : 2, height: usesHorizontalDivider ? 2 : height)
+                    .position(x: usesHorizontalDivider ? width / 2 : splitX, y: usesHorizontalDivider ? splitY : height / 2)
                     .shadow(radius: 1)
             }
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
-                        let normalized = value.location.x / width
+                        let normalized = usesHorizontalDivider ? (value.location.y / height) : (value.location.x / width)
                         split = min(max(normalized, 0), 1)
                     }
             )
