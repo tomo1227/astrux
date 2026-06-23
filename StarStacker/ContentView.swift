@@ -96,6 +96,8 @@ struct ContentView: View {
     @State private var isDetectingStars = false
     @State private var starDetectionSensitivity = 0.55
     @State private var detectedStars: [DetectedStarState] = []
+    @State private var starSelectionUndoHistory: [[DetectedStarState]] = []
+    @State private var starSelectionRedoHistory: [[DetectedStarState]] = []
     @State private var brushMode: GroundBrushMode = .paintGround
     @State private var brushSize = 0.06
     @State private var brushStrength = 0.9
@@ -801,25 +803,62 @@ struct ContentView: View {
 
     private func toggleDetectedStarSelection(id: UUID) {
         guard let index = detectedStars.firstIndex(where: { $0.id == id }) else { return }
+        pushStarSelectionUndoSnapshotIfNeeded()
         detectedStars[index].isSelected.toggle()
         persistProjectState()
     }
 
     private func clearDetectedStarSelection() {
+        guard detectedStars.contains(where: \.isSelected) else { return }
+        pushStarSelectionUndoSnapshotIfNeeded()
         for i in detectedStars.indices {
             detectedStars[i].isSelected = false
         }
         persistProjectState()
     }
 
+    private func pushStarSelectionUndoSnapshotIfNeeded() {
+        starSelectionUndoHistory.append(detectedStars)
+        if starSelectionUndoHistory.count > Self.brushHistoryLimit {
+            starSelectionUndoHistory.removeFirst(starSelectionUndoHistory.count - Self.brushHistoryLimit)
+        }
+        starSelectionRedoHistory.removeAll(keepingCapacity: true)
+    }
+
+    private func undoStarSelection() {
+        guard let previous = starSelectionUndoHistory.popLast() else { return }
+        starSelectionRedoHistory.append(detectedStars)
+        detectedStars = previous
+        persistProjectState(clampCurrentStep: false)
+    }
+
+    private func redoStarSelection() {
+        guard let next = starSelectionRedoHistory.popLast() else { return }
+        starSelectionUndoHistory.append(detectedStars)
+        if starSelectionUndoHistory.count > Self.brushHistoryLimit {
+            starSelectionUndoHistory.removeFirst(starSelectionUndoHistory.count - Self.brushHistoryLimit)
+        }
+        detectedStars = next
+        persistProjectState(clampCurrentStep: false)
+    }
+
+    private func clearStarSelectionHistory() {
+        starSelectionUndoHistory.removeAll(keepingCapacity: true)
+        starSelectionRedoHistory.removeAll(keepingCapacity: true)
+    }
+
     @MainActor
     private func runStarDetectionIfNeeded(force: Bool) async {
         guard let image = baseImage else {
             detectedStars = []
+            clearStarSelectionHistory()
             return
         }
 
         if !force, !detectedStars.isEmpty { return }
+        if force, !detectedStars.isEmpty {
+            pushStarSelectionUndoSnapshotIfNeeded()
+        }
 
         isDetectingStars = true
         let sensitivity = starDetectionSensitivity
@@ -1032,8 +1071,16 @@ struct ContentView: View {
                     isDetectingStars: isDetectingStars,
                     detectedCount: detectedStars.count,
                     selectedCount: selectedDetectedStarCount,
+                    canUndoSelection: !starSelectionUndoHistory.isEmpty,
+                    canRedoSelection: !starSelectionRedoHistory.isEmpty,
                     onRedetect: {
                         Task { await runStarDetectionIfNeeded(force: true) }
+                    },
+                    onUndoSelection: {
+                        undoStarSelection()
+                    },
+                    onRedoSelection: {
+                        redoStarSelection()
                     },
                     onClearSelection: {
                         clearDetectedStarSelection()
@@ -1207,6 +1254,7 @@ struct ContentView: View {
         sourceExifSummaries = loadedExifSummaries
         sourceImageProperties = loadedProperties
         detectedStars = []
+        clearStarSelectionHistory()
         baseImageIndex = 0
         verticalAdjustment = 0
         manualGroundPoints = Array(repeating: 0.62, count: Self.groundPointCount)
@@ -1241,6 +1289,7 @@ struct ContentView: View {
             selectedAssetIdentifiers = state.selectedAssetIdentifiers
             cachedImageFileNames = state.cachedImageFileNames
             detectedStars = state.detectedStars
+            clearStarSelectionHistory()
             starDetectionSensitivity = state.starDetectionSensitivity
             showStarOverview = state.showStarOverview
             stackMode = state.stackMode
@@ -1305,6 +1354,7 @@ struct ContentView: View {
             showStarOverview = true
             starDetectionSensitivity = 0.55
             detectedStars = []
+            clearStarSelectionHistory()
             selectedAssetIdentifiers = []
             groundBrushMask = Array(repeating: 0, count: Self.brushMaskResolution * Self.brushMaskResolution)
             clearBrushHistory()
@@ -1924,6 +1974,7 @@ struct ContentView: View {
         if !sourceImages.isEmpty {
             sourceImages = sourceImages.map { Self.rotatedClockwise($0) }
             detectedStars = []
+            clearStarSelectionHistory()
             autoGroundPoints = nil
             manualGroundPoints = Array(repeating: 0.62, count: Self.groundPointCount)
             verticalAdjustment = 0
