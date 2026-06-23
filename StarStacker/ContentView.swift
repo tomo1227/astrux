@@ -124,6 +124,7 @@ struct ContentView: View {
     @State private var didRestoreProjectState = false
     @State private var isHydratingProjectState = false
     @State private var didAutoSaveNewProject = false
+    @State private var hasAppliedSingleRotation = false
     @State private var previewBaseScale: CGFloat = 1
     @State private var previewBaseOffset: CGSize = .zero
     @State private var previewPanStartOffset: CGSize = .zero
@@ -1262,6 +1263,7 @@ struct ContentView: View {
         sourceImageNames = loadedNames
         sourceExifSummaries = loadedExifSummaries
         sourceImageProperties = loadedProperties
+        hasAppliedSingleRotation = false
         detectedStars = []
         clearStarSelectionHistory()
         baseImageIndex = 0
@@ -1535,6 +1537,7 @@ struct ContentView: View {
         sourceImageNames = loadedNames.isEmpty ? project.editorState.sourceImageNames : loadedNames
         sourceExifSummaries = loadedExifSummaries
         sourceImageProperties = loadedProperties
+        hasAppliedSingleRotation = false
 
         if !sourceImages.isEmpty {
             baseImageIndex = min(max(project.editorState.baseImageIndex, 0), sourceImages.count - 1)
@@ -1606,6 +1609,7 @@ struct ContentView: View {
         sourceImageNames = loadedNames
         sourceExifSummaries = loadedExifSummaries
         sourceImageProperties = loadedProperties
+        hasAppliedSingleRotation = false
 
         if !sourceImages.isEmpty {
             baseImageIndex = min(max(project.editorState.baseImageIndex, 0), sourceImages.count - 1)
@@ -1983,31 +1987,55 @@ struct ContentView: View {
         guard !sourceImages.isEmpty || stackedImage != nil else { return }
         guard !isProcessing, !isEstimatingGround else { return }
 
+        let shouldRotateBack = hasAppliedSingleRotation
+
+        var didRotateAnyImage = false
+
         if !sourceImages.isEmpty {
             for index in sourceImages.indices {
-                sourceImages[index] = autoreleasepool { Self.rotatedClockwise(sourceImages[index]) }
+                sourceImages[index] = autoreleasepool {
+                    shouldRotateBack
+                        ? Self.rotatedCounterClockwise(sourceImages[index])
+                        : Self.rotatedClockwise(sourceImages[index])
+                }
+                didRotateAnyImage = true
             }
-            detectedStars = []
-            clearStarSelectionHistory()
-            autoGroundPoints = nil
-            manualGroundPoints = Array(repeating: 0.62, count: Self.groundPointCount)
-            verticalAdjustment = 0
 
-            groundBrushMask = Array(repeating: 0, count: Self.brushMaskResolution * Self.brushMaskResolution)
-            clearBrushHistory()
-            refreshBrushOverlayImage()
+            if didRotateAnyImage {
+                detectedStars = []
+                clearStarSelectionHistory()
+                autoGroundPoints = nil
+                manualGroundPoints = Array(repeating: 0.62, count: Self.groundPointCount)
+                verticalAdjustment = 0
+
+                groundBrushMask = Array(repeating: 0, count: Self.brushMaskResolution * Self.brushMaskResolution)
+                clearBrushHistory()
+                refreshBrushOverlayImage()
+            }
         }
 
         if let stackedImage {
-            self.stackedImage = autoreleasepool { Self.rotatedClockwise(stackedImage) }
+            self.stackedImage = autoreleasepool {
+                shouldRotateBack
+                    ? Self.rotatedCounterClockwise(stackedImage)
+                    : Self.rotatedClockwise(stackedImage)
+            }
+            didRotateAnyImage = true
         }
 
-        resetPreviewZoom()
-        statusMessage = "画像を横向きに回転しました。"
-        persistProjectState(clampCurrentStep: false)
+        if didRotateAnyImage {
+            hasAppliedSingleRotation.toggle()
+            resetPreviewZoom()
+            statusMessage = shouldRotateBack
+                ? "画像の角度を元に戻しました。"
+                : "全画像を90度回転しました。"
+            persistProjectState(clampCurrentStep: false)
 
-        if useAutoGroundDetection {
-            Task { await updateGroundEstimateIfNeeded(force: true) }
+            if useAutoGroundDetection {
+                Task { await updateGroundEstimateIfNeeded(force: true) }
+            }
+        } else {
+            statusMessage = "回転対象がありません。"
         }
     }
 
@@ -2035,6 +2063,30 @@ struct ContentView: View {
         }
     }
 
+    private static func rotatedCounterClockwise(_ image: UIImage) -> UIImage {
+        if let cgImage = image.cgImage {
+            switch image.imageOrientation {
+            case .up, .right, .down, .left:
+                return UIImage(
+                    cgImage: cgImage,
+                    scale: image.scale,
+                    orientation: rotatedCounterClockwiseOrientation(image.imageOrientation)
+                )
+            default:
+                break
+            }
+        }
+
+        let targetSize = CGSize(width: image.size.height, height: image.size.width)
+        let renderer = UIGraphicsImageRenderer(size: targetSize)
+        return renderer.image { context in
+            let cg = context.cgContext
+            cg.translateBy(x: targetSize.width / 2, y: targetSize.height / 2)
+            cg.rotate(by: -.pi / 2)
+            image.draw(in: CGRect(x: -image.size.width / 2, y: -image.size.height / 2, width: image.size.width, height: image.size.height))
+        }
+    }
+
     private static func rotatedClockwiseOrientation(_ orientation: UIImage.Orientation) -> UIImage.Orientation {
         switch orientation {
         case .up:
@@ -2047,6 +2099,21 @@ struct ContentView: View {
             return .up
         default:
             return .right
+        }
+    }
+
+    private static func rotatedCounterClockwiseOrientation(_ orientation: UIImage.Orientation) -> UIImage.Orientation {
+        switch orientation {
+        case .up:
+            return .left
+        case .left:
+            return .down
+        case .down:
+            return .right
+        case .right:
+            return .up
+        default:
+            return .left
         }
     }
 
