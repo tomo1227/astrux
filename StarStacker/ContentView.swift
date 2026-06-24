@@ -179,6 +179,10 @@ struct ContentView: View {
         detectedStars.filter(\.isSelected).count
     }
 
+    private var defaultStarDetectionMaxDimension: Double {
+        min(max(appSettings.defaultStarDetectionMaxDimension, 512), 4096)
+    }
+
     private var canShowBrushEditingOverlay: Bool {
         currentStep == 2
     }
@@ -357,10 +361,6 @@ struct ContentView: View {
 
                 if currentStep == 2, !showOverview {
                     showOverview = true
-                }
-
-                if currentStep == 1 {
-                    Task { await runStarDetectionIfNeeded(force: false) }
                 }
                 persistProjectState()
             }
@@ -606,11 +606,11 @@ struct ContentView: View {
 
     @ViewBuilder
     private var previewProcessingOverlay: some View {
-        if isProcessing {
+        if isProcessing || isDetectingStars {
             VStack(spacing: 8) {
                 ProgressView()
                     .progressViewStyle(.circular)
-                Text("スタック処理中...")
+                Text(isProcessing ? "スタック処理中..." : "DoGで星を検出中...")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -1306,7 +1306,7 @@ struct ContentView: View {
             let restoredSensitivity = state.starDetectionSensitivity
             if restoredSensitivity < 128 {
                 // 旧バージョン(0.20...0.95)保存値は新UIの既定へフォールバック。
-                starDetectionMaxDimension = 1536
+                starDetectionMaxDimension = defaultStarDetectionMaxDimension
             } else {
                 starDetectionMaxDimension = min(max(restoredSensitivity, 512), 4096)
             }
@@ -1369,7 +1369,7 @@ struct ContentView: View {
             protectForeground = true
             showOverview = true
             showStarOverview = true
-            starDetectionMaxDimension = 1536
+            starDetectionMaxDimension = defaultStarDetectionMaxDimension
             detectedStars = []
             clearStarSelectionHistory()
             selectedAssetIdentifiers = []
@@ -1970,12 +1970,18 @@ struct ContentView: View {
             }
 
             if didRotateAnyImage {
-                detectedStars = []
+                // 星検出stepのoverviewを維持するため、検出座標も同方向へ回転する。
+                detectedStars = shouldRotateBack
+                    ? Self.rotatedDetectedStarsCounterClockwise(detectedStars)
+                    : Self.rotatedDetectedStarsClockwise(detectedStars)
                 clearStarSelectionHistory()
                 manualGroundPoints = Array(repeating: 0.62, count: Self.groundPointCount)
                 verticalAdjustment = 0
 
-                groundBrushMask = Array(repeating: 0, count: Self.brushMaskResolution * Self.brushMaskResolution)
+                // 回転時もoverviewが消えないようにブラシマスクを画像と同方向へ回す。
+                groundBrushMask = shouldRotateBack
+                    ? Self.rotatedBrushMaskCounterClockwise(groundBrushMask, resolution: Self.brushMaskResolution)
+                    : Self.rotatedBrushMaskClockwise(groundBrushMask, resolution: Self.brushMaskResolution)
                 clearBrushHistory()
                 refreshBrushOverlayImage()
             }
@@ -2077,6 +2083,52 @@ struct ContentView: View {
             return .up
         default:
             return .left
+        }
+    }
+
+    private static func rotatedBrushMaskClockwise(_ mask: [UInt8], resolution: Int) -> [UInt8] {
+        guard resolution > 0, mask.count == resolution * resolution else { return mask }
+        var out = [UInt8](repeating: 0, count: mask.count)
+        for y in 0..<resolution {
+            for x in 0..<resolution {
+                let src = y * resolution + x
+                let nx = resolution - 1 - y
+                let ny = x
+                out[ny * resolution + nx] = mask[src]
+            }
+        }
+        return out
+    }
+
+    private static func rotatedBrushMaskCounterClockwise(_ mask: [UInt8], resolution: Int) -> [UInt8] {
+        guard resolution > 0, mask.count == resolution * resolution else { return mask }
+        var out = [UInt8](repeating: 0, count: mask.count)
+        for y in 0..<resolution {
+            for x in 0..<resolution {
+                let src = y * resolution + x
+                let nx = y
+                let ny = resolution - 1 - x
+                out[ny * resolution + nx] = mask[src]
+            }
+        }
+        return out
+    }
+
+    private static func rotatedDetectedStarsClockwise(_ stars: [DetectedStarState]) -> [DetectedStarState] {
+        stars.map { star in
+            var rotated = star
+            rotated.x = min(max(1 - star.y, 0), 1)
+            rotated.y = min(max(star.x, 0), 1)
+            return rotated
+        }
+    }
+
+    private static func rotatedDetectedStarsCounterClockwise(_ stars: [DetectedStarState]) -> [DetectedStarState] {
+        stars.map { star in
+            var rotated = star
+            rotated.x = min(max(star.y, 0), 1)
+            rotated.y = min(max(1 - star.x, 0), 1)
+            return rotated
         }
     }
 

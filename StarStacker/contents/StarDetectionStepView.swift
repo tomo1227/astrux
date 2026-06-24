@@ -27,11 +27,6 @@ struct StarDetectionStepView: View {
             Text("検出解像度: \(Int(starDetectionMaxDimension.rounded()))")
             Slider(value: $starDetectionMaxDimension, in: 512...4096, step: 64)
 
-            if isDetectingStars {
-                ProgressView("DoGで星を検出中...")
-                    .font(.caption)
-            }
-
             HStack(spacing: 12) {
                 Button(action: onRedetect) {
                     Label("再検出", systemImage: "sparkles")

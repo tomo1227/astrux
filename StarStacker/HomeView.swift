@@ -300,6 +300,10 @@ struct AppSettingsView: View {
                         Text("最大選択枚数: \(appSettings.maxImportSelectionCount)枚")
                     }
 
+                    Stepper(value: $appSettings.defaultStarDetectionMaxDimension, in: 512...4096, step: 64) {
+                        Text("星検出の既定解像度: \(Int(appSettings.defaultStarDetectionMaxDimension.rounded()))")
+                    }
+
                     Toggle("詳細メトリクスを表示", isOn: $appSettings.showAdvancedMetrics)
                     Toggle("ステータスメッセージを表示", isOn: $appSettings.showStatusMessageInEditor)
                 }

@@ -276,6 +276,8 @@ struct ProjectSettings: Codable {
 
 struct AppSettings: Codable {
     var maxImportSelectionCount: Int = 100
+    // 星検出DoGの既定max-dimension（Rust CLIの --max-dimension 相当）。
+    var defaultStarDetectionMaxDimension: Double = 1536
     var showAdvancedMetrics: Bool = true
     var showStatusMessageInEditor: Bool = true
     var defaultProjectNamePrefix: String = "プロジェクト"
