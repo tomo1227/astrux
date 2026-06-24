@@ -235,7 +235,6 @@ struct ProjectSettingsView: View {
                     }
 
                     Toggle("地上保護を初期ON", isOn: $project.settings.defaultProtectForeground)
-                    Toggle("地上自動検出を初期ON", isOn: $project.settings.defaultUseAutoGroundDetection)
 
                     Picker("既定の書き出し形式", selection: $project.settings.defaultExportFormat) {
                         ForEach(ExportFormat.allCases) { format in

@@ -271,7 +271,6 @@ struct ProjectSettings: Codable {
     var defaultBlendPolicy: BlendPolicy? = .alphaBlend
     var defaultBeginnerPreset: BeginnerPreset? = .astroBalanced
     var defaultProtectForeground: Bool = true
-    var defaultUseAutoGroundDetection: Bool = true
     var defaultExportFormat: ExportFormat = .heif
 }
 
@@ -308,7 +307,6 @@ struct ProjectEditorState: Codable {
     var exposureCompensation: Double? = 0.35
     var baseImageIndex: Int = 0
     var protectForeground: Bool = true
-    var useAutoGroundDetection: Bool = true
     var showOverview: Bool = true
     var currentStep: Int = 0
     var brushMode: GroundBrushMode = .paintGround

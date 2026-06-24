@@ -30,21 +30,14 @@ struct ImageStackProcessor {
         let extent = ciImage.extent.integral
         guard extent.width > 0, extent.height > 0 else { return [] }
 
+        guard let cgImage = context.createCGImage(ciImage, from: extent) else { return [] }
+
         // Rust CLIの --max-dimension 相当で検出解像度を制御する。
-        let maxSide = max(extent.width, extent.height)
         let clampedMaxDimension = max(512, min(maxDimension, 4096))
-        let downScale = maxSide > CGFloat(clampedMaxDimension) ? (CGFloat(clampedMaxDimension) / maxSide) : 1
-        let scaled = ciImage.transformed(by: CGAffineTransform(scaleX: downScale, y: downScale))
-        let scaledExtent = scaled.extent.integral
-
-        // Rust実装に寄せるため、追加のcontrast/gammaは適用せず輝度化のみで検出する。
-        let gray = CIFilter.colorControls()
-        gray.inputImage = scaled
-        gray.saturation = 0
-
-        let prepared = (gray.outputImage ?? scaled).cropped(to: scaledExtent)
-
-        guard let grayImage = makeGrayImage(from: prepared, extent: scaledExtent, context: context) else {
+        guard let (grayImage, downScale) = makeGrayImage(
+            from: cgImage,
+            detectMaxSide: CGFloat(clampedMaxDimension)
+        ) else {
             return []
         }
 
@@ -78,30 +71,34 @@ struct ImageStackProcessor {
         }
     }
 
-    private static func makeGrayImage(from image: CIImage, extent: CGRect, context: CIContext) -> GrayImage? {
-        guard let cg = context.createCGImage(image, from: extent) else { return nil }
-
-        let width = cg.width
-        let height = cg.height
+        private static func makeGrayImage(from cgImage: CGImage, detectMaxSide: CGFloat) -> (GrayImage, CGFloat)? {
+                let width = cgImage.width
+                let height = cgImage.height
         guard width > 0, height > 0 else { return nil }
 
-        var rgba = [UInt8](repeating: 0, count: width * height * 4)
+                let maxSide = CGFloat(max(width, height))
+                let downScale: CGFloat = maxSide > detectMaxSide ? (detectMaxSide / maxSide) : 1
+                let dw = max(1, Int((CGFloat(width) * downScale).rounded()))
+                let dh = max(1, Int((CGFloat(height) * downScale).rounded()))
+
+                var rgba = [UInt8](repeating: 0, count: dw * dh * 4)
         guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
               let bitmap = CGContext(
                 data: &rgba,
-                width: width,
-                height: height,
+                                width: dw,
+                                height: dh,
                 bitsPerComponent: 8,
-                bytesPerRow: width * 4,
+                                bytesPerRow: dw * 4,
                 space: colorSpace,
                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
               ) else {
             return nil
         }
 
-        bitmap.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+                bitmap.interpolationQuality = .high
+                bitmap.draw(cgImage, in: CGRect(x: 0, y: 0, width: dw, height: dh))
 
-        let count = width * height
+                let count = dw * dh
         var r = [Float](repeating: 0, count: count)
         var g = [Float](repeating: 0, count: count)
         var b = [Float](repeating: 0, count: count)
@@ -111,9 +108,10 @@ struct ImageStackProcessor {
         vDSP_vfltu8(Array(rgba.dropFirst()), 4, &g, 1, vDSP_Length(count))
         vDSP_vfltu8(Array(rgba.dropFirst(2)), 4, &b, 1, vDSP_Length(count))
 
-        var wr: Float = 0.2126
-        var wg: Float = 0.7152
-        var wb: Float = 0.0722
+        // Rust image crate の to_luma8() と同等の BT.601 係数。
+        var wr: Float = 0.299
+        var wg: Float = 0.587
+        var wb: Float = 0.114
         var rg = [Float](repeating: 0, count: count)
 
         vDSP_vsmul(r, 1, &wr, &gray, 1, vDSP_Length(count))
@@ -125,7 +123,10 @@ struct ImageStackProcessor {
         var inv255: Float = 1 / 255
         vDSP_vsmul(gray, 1, &inv255, &gray, 1, vDSP_Length(count))
 
-        return try? GrayImage(width: width, height: height, pixels32: gray, maxValue: 1)
+        guard let grayImage = try? GrayImage(width: dw, height: dh, pixels32: gray, maxValue: 1) else {
+            return nil
+        }
+        return (grayImage, downScale)
     }
 
     private static func dogPercentileThreshold(_ values: [Float], maxValue: Float, percentile: Float) -> Float {
@@ -197,12 +198,8 @@ struct ImageStackProcessor {
             brushMaskResolution: brushMaskResolution
         )
         let skyMask = groundMask.map { invertMask($0, extent: targetExtent) }
-        let starMask = makeStarRegionMask(
-            reference: alignedImages[0],
-            selectedDetectedStars: selectedDetectedStars,
-            extent: targetExtent,
-            context: context
-        )
+        // 検出点ベースの星保護マスクは点状アーティファクトを誘発しやすいため無効化。
+        let starMask: CIImage? = nil
         let normalizedAligned = normalizeExposure(
             alignedImages,
             mask: skyMask,

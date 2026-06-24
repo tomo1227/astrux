@@ -73,7 +73,6 @@ struct ContentView: View {
     @State private var stackedImage: UIImage?
 
     @State private var isProcessing = false
-    @State private var isEstimatingGround = false
     @State private var statusMessage = ""
 
     @State private var stackMode: StackMode = .mean
@@ -89,7 +88,6 @@ struct ContentView: View {
     @State private var baseImageIndex = 0
 
     @State private var protectForeground = true
-    @State private var useAutoGroundDetection = true
     @State private var showOverview = true
     @State private var showStarOverview = true
     @State private var currentStep = 0
@@ -109,7 +107,6 @@ struct ContentView: View {
     @State private var strokeStartMask: [UInt8]?
 
     @State private var manualGroundPoints = Array(repeating: 0.62, count: groundPointCount)
-    @State private var autoGroundPoints: [Double]?
 
     @State private var verticalAdjustment = 0.00
 
@@ -117,7 +114,6 @@ struct ContentView: View {
     @State private var beforeAfterSplit = 0.5
 
     @State private var shareItem: ExportShareItem?
-    @State private var redetectCount = 0
     @State private var lastBrushOverlayRefresh = Date.distantPast
     @State private var isStepPanelCollapsed = false
     @State private var isBannerHidden = false
@@ -196,7 +192,7 @@ struct ContentView: View {
     }
 
     private var canShowStarOverviewOverlay: Bool {
-        currentStep == 1 && showStarOverview
+        currentStep == 1 && showStarOverview && stackedImage == nil
     }
 
     private var canShowBeforeAfterPreview: Bool {
@@ -347,21 +343,9 @@ struct ContentView: View {
                     self.selectedCustomPresetID = nil
                 }
             }
-            .onChange(of: useAutoGroundDetection) { _, enabled in
-                project.settings.defaultUseAutoGroundDetection = enabled
-                persistProjectState()
-
-                if enabled {
-                    Task { await updateGroundEstimateIfNeeded(force: true) }
-                }
-            }
             .onChange(of: protectForeground) { _, enabled in
                 project.settings.defaultProtectForeground = true
                 persistProjectState()
-
-                if useAutoGroundDetection {
-                    Task { await updateGroundEstimateIfNeeded(force: true) }
-                }
             }
             .onChange(of: currentStep) { _, newStep in
                 let clampedStep = min(newStep, maxAllowedStep)
@@ -386,7 +370,6 @@ struct ContentView: View {
                 if currentStep == 1 {
                     Task { await runStarDetectionIfNeeded(force: true) }
                 }
-                Task { await updateGroundEstimateIfNeeded(force: true) }
             }
             .onChange(of: showOverview) { _, enabled in
                 persistProjectState()
@@ -433,7 +416,7 @@ struct ContentView: View {
                     } label: {
                         Label("横向き", systemImage: "rotate.right")
                     }
-                    .disabled((sourceImages.isEmpty && stackedImage == nil) || isProcessing || isEstimatingGround)
+                    .disabled((sourceImages.isEmpty && stackedImage == nil) || isProcessing)
                 }
             }
     }
@@ -623,11 +606,11 @@ struct ContentView: View {
 
     @ViewBuilder
     private var previewProcessingOverlay: some View {
-        if isProcessing || isEstimatingGround {
+        if isProcessing {
             VStack(spacing: 8) {
                 ProgressView()
                     .progressViewStyle(.circular)
-                Text(isProcessing ? "スタック処理中..." : "地上推定中...")
+                Text("スタック処理中...")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -1290,7 +1273,6 @@ struct ContentView: View {
         baseImageIndex = 0
         verticalAdjustment = 0
         manualGroundPoints = Array(repeating: 0.62, count: Self.groundPointCount)
-        autoGroundPoints = nil
         groundBrushMask = Array(repeating: 0, count: Self.brushMaskResolution * Self.brushMaskResolution)
         clearBrushHistory()
         cachedImageFileNames = cacheSelectedImageData(loadedData)
@@ -1304,7 +1286,6 @@ struct ContentView: View {
         if currentStep == 1 {
             await runStarDetectionIfNeeded(force: true)
         }
-        await updateGroundEstimateIfNeeded(force: true)
     }
 
     @MainActor
@@ -1347,7 +1328,6 @@ struct ContentView: View {
             exposureCompensation = state.exposureCompensation ?? 0.35
             baseImageIndex = max(0, state.baseImageIndex)
             protectForeground = true
-            useAutoGroundDetection = state.useAutoGroundDetection
             showOverview = state.showOverview
             currentStep = max(0, state.currentStep)
             brushMode = state.brushMode
@@ -1387,7 +1367,6 @@ struct ContentView: View {
             }
 
             protectForeground = true
-            useAutoGroundDetection = project.settings.defaultUseAutoGroundDetection
             showOverview = true
             showStarOverview = true
             starDetectionMaxDimension = 1536
@@ -1456,7 +1435,6 @@ struct ContentView: View {
         state.exposureCompensation = exposureCompensation
         state.baseImageIndex = savedBaseImageIndex
         state.protectForeground = true
-        state.useAutoGroundDetection = useAutoGroundDetection
         state.showOverview = showOverview
         state.currentStep = savedStep
         state.brushMode = brushMode
@@ -1796,47 +1774,10 @@ struct ContentView: View {
     }
 
     @MainActor
-    private func updateGroundEstimateIfNeeded(force: Bool = false) async {
-        guard useAutoGroundDetection else { return }
-        guard let image = baseImage else { return }
-
-        if !force, autoGroundPoints != nil { return }
-
-        isEstimatingGround = true
-        let variant = redetectCount
-        let estimate = await Task.detached(priority: .userInitiated) {
-            GroundEstimator.estimateGroundBoundary(
-                from: image,
-                pointCount: Self.groundPointCount,
-                variant: variant
-            )
-        }.value
-        isEstimatingGround = false
-
-        if let estimate {
-            autoGroundPoints = estimate.points
-            let profileName: String
-            switch redetectCount % 3 {
-            case 1: profileName = "空優先"
-            case 2: profileName = "地上優先"
-            default: profileName = "標準"
-            }
-            statusMessage = "AI推定を更新しました（\(profileName)）。必要なら手動でライン編集できます。"
-        } else {
-            autoGroundPoints = manualGroundPoints
-            statusMessage = "AI推定が弱かったため、現在の手動ラインを代用しています。"
-        }
-    }
-
-    @MainActor
     private func stackSelectedImages() async {
         guard sourceImages.count >= 2 else {
             statusMessage = "2枚以上の写真を選んでください"
             return
-        }
-
-        if useAutoGroundDetection {
-            await updateGroundEstimateIfNeeded()
         }
 
         isProcessing = true
@@ -2012,7 +1953,7 @@ struct ContentView: View {
 
     private func rotateImagesClockwise() {
         guard !sourceImages.isEmpty || stackedImage != nil else { return }
-        guard !isProcessing, !isEstimatingGround else { return }
+        guard !isProcessing else { return }
 
         let shouldRotateBack = hasAppliedSingleRotation
 
@@ -2031,7 +1972,6 @@ struct ContentView: View {
             if didRotateAnyImage {
                 detectedStars = []
                 clearStarSelectionHistory()
-                autoGroundPoints = nil
                 manualGroundPoints = Array(repeating: 0.62, count: Self.groundPointCount)
                 verticalAdjustment = 0
 
@@ -2057,10 +1997,6 @@ struct ContentView: View {
                 ? "画像の角度を元に戻しました。"
                 : "全画像を90度回転しました。"
             persistProjectState(clampCurrentStep: false)
-
-            if useAutoGroundDetection {
-                Task { await updateGroundEstimateIfNeeded(force: true) }
-            }
         } else {
             statusMessage = "回転対象がありません。"
         }
