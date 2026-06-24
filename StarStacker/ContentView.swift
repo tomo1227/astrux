@@ -55,6 +55,11 @@ struct ContentView: View {
         }
     }
 
+    private struct StarSelectionSnapshot {
+        let stars: [DetectedStarState]
+        let detectedMaxDimension: Double?
+    }
+
     nonisolated private static let groundPointCount = 9
     // Internal mask resolution only. Preview size is determined by the image view layout.
     nonisolated private static let brushMaskResolution = 128
@@ -93,9 +98,10 @@ struct ContentView: View {
     @State private var currentStep = 0
     @State private var isDetectingStars = false
     @State private var starDetectionMaxDimension = 1536.0
+    @State private var lastDetectedStarMaxDimension: Double?
     @State private var detectedStars: [DetectedStarState] = []
-    @State private var starSelectionUndoHistory: [[DetectedStarState]] = []
-    @State private var starSelectionRedoHistory: [[DetectedStarState]] = []
+    @State private var starSelectionUndoHistory: [StarSelectionSnapshot] = []
+    @State private var starSelectionRedoHistory: [StarSelectionSnapshot] = []
     @State private var brushMode: GroundBrushMode = .paintGround
     @State private var brushSize = 0.06
     @State private var brushStrength = 0.9
@@ -813,7 +819,12 @@ struct ContentView: View {
     }
 
     private func pushStarSelectionUndoSnapshotIfNeeded() {
-        starSelectionUndoHistory.append(detectedStars)
+        starSelectionUndoHistory.append(
+            StarSelectionSnapshot(
+                stars: detectedStars,
+                detectedMaxDimension: lastDetectedStarMaxDimension
+            )
+        )
         if starSelectionUndoHistory.count > Self.brushHistoryLimit {
             starSelectionUndoHistory.removeFirst(starSelectionUndoHistory.count - Self.brushHistoryLimit)
         }
@@ -822,18 +833,30 @@ struct ContentView: View {
 
     private func undoStarSelection() {
         guard let previous = starSelectionUndoHistory.popLast() else { return }
-        starSelectionRedoHistory.append(detectedStars)
-        detectedStars = previous
+        starSelectionRedoHistory.append(
+            StarSelectionSnapshot(
+                stars: detectedStars,
+                detectedMaxDimension: lastDetectedStarMaxDimension
+            )
+        )
+        detectedStars = previous.stars
+        lastDetectedStarMaxDimension = previous.detectedMaxDimension
         persistProjectState(clampCurrentStep: false)
     }
 
     private func redoStarSelection() {
         guard let next = starSelectionRedoHistory.popLast() else { return }
-        starSelectionUndoHistory.append(detectedStars)
+        starSelectionUndoHistory.append(
+            StarSelectionSnapshot(
+                stars: detectedStars,
+                detectedMaxDimension: lastDetectedStarMaxDimension
+            )
+        )
         if starSelectionUndoHistory.count > Self.brushHistoryLimit {
             starSelectionUndoHistory.removeFirst(starSelectionUndoHistory.count - Self.brushHistoryLimit)
         }
-        detectedStars = next
+        detectedStars = next.stars
+        lastDetectedStarMaxDimension = next.detectedMaxDimension
         persistProjectState(clampCurrentStep: false)
     }
 
@@ -848,6 +871,7 @@ struct ContentView: View {
 
         guard let image = baseImage else {
             detectedStars = []
+            lastDetectedStarMaxDimension = nil
             clearStarSelectionHistory()
             return
         }
@@ -863,6 +887,7 @@ struct ContentView: View {
         let points = await Task.detached(priority: .userInitiated) {
             ImageStackProcessor.detectStarsDoG(from: image, maxDimension: maxDimension)
         }.value
+        lastDetectedStarMaxDimension = Double(maxDimension)
 
         let width = max(image.size.width, 1)
         let height = max(image.size.height, 1)
@@ -1075,6 +1100,7 @@ struct ContentView: View {
             stepPage(height: stepHeight(for: 1)) {
                 StarDetectionStepView(
                     starDetectionMaxDimension: $starDetectionMaxDimension,
+                    lastDetectedStarMaxDimension: lastDetectedStarMaxDimension,
                     showStarOverview: $showStarOverview,
                     isDetectingStars: isDetectingStars,
                     detectedCount: detectedStars.count,
@@ -1295,6 +1321,7 @@ struct ContentView: View {
             selectedAssetIdentifiers = state.selectedAssetIdentifiers
             cachedImageFileNames = state.cachedImageFileNames
             detectedStars = state.detectedStars
+            lastDetectedStarMaxDimension = state.lastDetectedStarMaxDimension
             clearStarSelectionHistory()
             let restoredSensitivity = state.starDetectionSensitivity
             if restoredSensitivity < 128 {
@@ -1364,6 +1391,7 @@ struct ContentView: View {
             showStarOverview = true
             starDetectionMaxDimension = defaultStarDetectionMaxDimension
             detectedStars = []
+            lastDetectedStarMaxDimension = nil
             clearStarSelectionHistory()
             selectedAssetIdentifiers = []
             groundBrushMask = Array(repeating: 0, count: Self.brushMaskResolution * Self.brushMaskResolution)
@@ -1409,6 +1437,7 @@ struct ContentView: View {
         state.sourceImageNames = sourceImageNames
         state.detectedStars = detectedStars
         state.starDetectionSensitivity = starDetectionMaxDimension
+        state.lastDetectedStarMaxDimension = lastDetectedStarMaxDimension
         state.showStarOverview = showStarOverview
         state.stackMode = stackMode
         state.groundStackMode = groundStackMode

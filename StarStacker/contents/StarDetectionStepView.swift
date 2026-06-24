@@ -2,6 +2,7 @@ import SwiftUI
 
 struct StarDetectionStepView: View {
     @Binding var starDetectionMaxDimension: Double
+    let lastDetectedStarMaxDimension: Double?
     @Binding var showStarOverview: Bool
     let isDetectingStars: Bool
     let detectedCount: Int
@@ -13,7 +14,10 @@ struct StarDetectionStepView: View {
     let onClearSelection: () -> Void
 
     private var countText: String {
-        "検出数: \(detectedCount)"
+        if let lastDetectedStarMaxDimension {
+            return "検出数: \(detectedCount)  (解像度: \(Int(lastDetectedStarMaxDimension.rounded())))"
+        }
+        return "検出数: \(detectedCount)"
     }
 
     var body: some View {

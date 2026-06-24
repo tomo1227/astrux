@@ -296,6 +296,8 @@ struct ProjectEditorState: Codable {
     var detectedStars: [DetectedStarState] = []
     // 現在は --max-dimension 相当の値を保存する。
     var starDetectionSensitivity: Double = 1536
+    // 最後に星検出を実行したときの解像度。
+    var lastDetectedStarMaxDimension: Double?
     var showStarOverview: Bool = true
     var stackMode: StackMode = .mean
     var groundStackMode: StackMode? = .median
