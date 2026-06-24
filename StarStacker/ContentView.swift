@@ -686,25 +686,56 @@ struct ContentView: View {
         GeometryReader { proxy in
             ZStack {
                 if let imageRect = previewImageRect(in: proxy.size) {
-                    ForEach(detectedStars.filter(\.isSelected)) { star in
-                        let x = imageRect.minX + CGFloat(star.x) * imageRect.width
-                        let y = imageRect.minY + CGFloat(star.y) * imageRect.height
-                        let color: Color = .yellow
-                        let diameter: CGFloat = 1
-
-                        Circle()
-                            .fill(color)
-                            .frame(width: diameter, height: diameter)
-                            .position(x: x, y: y)
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                toggleDetectedStarSelection(id: star.id)
-                            }
+                    Canvas { context, _ in
+                        var dots = Path()
+                        for star in detectedStars where star.isSelected {
+                            let x = imageRect.minX + CGFloat(star.x) * imageRect.width
+                            let y = imageRect.minY + CGFloat(star.y) * imageRect.height
+                            dots.addRect(CGRect(x: x, y: y, width: 1, height: 1))
+                        }
+                        context.fill(dots, with: .color(.yellow))
                     }
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onEnded { value in
+                                toggleNearestDetectedStar(
+                                    at: value.location,
+                                    canvasSize: proxy.size,
+                                    maxDistance: 12
+                                )
+                            }
+                    )
                 }
             }
         }
         .allowsHitTesting(true)
+    }
+
+    private func toggleNearestDetectedStar(at location: CGPoint, canvasSize: CGSize, maxDistance: CGFloat) {
+        guard !detectedStars.isEmpty else { return }
+        guard let imageRect = previewImageRect(in: canvasSize) else { return }
+
+        let adjusted = locationInPreviewContent(from: location, canvasSize: canvasSize)
+        let maxDistance2 = maxDistance * maxDistance
+
+        var nearestIndex: Int?
+        var nearestDistance2 = CGFloat.greatestFiniteMagnitude
+
+        for index in detectedStars.indices where detectedStars[index].isSelected {
+            let star = detectedStars[index]
+            let x = imageRect.minX + CGFloat(star.x) * imageRect.width
+            let y = imageRect.minY + CGFloat(star.y) * imageRect.height
+            let dx = adjusted.x - x
+            let dy = adjusted.y - y
+            let distance2 = dx * dx + dy * dy
+            if distance2 < nearestDistance2 {
+                nearestDistance2 = distance2
+                nearestIndex = index
+            }
+        }
+
+        guard let nearestIndex, nearestDistance2 <= maxDistance2 else { return }
+        toggleDetectedStarSelection(id: detectedStars[nearestIndex].id)
     }
 
     private var previewSwipeGesture: some Gesture {
