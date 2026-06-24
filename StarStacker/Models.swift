@@ -257,6 +257,22 @@ struct GroundEstimate {
     let points: [Double]
 }
 
+enum StarTapSelectionMode: String, CaseIterable, Identifiable, Codable {
+    case select
+    case deselect
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .select:
+            return "選択"
+        case .deselect:
+            return "削除"
+        }
+    }
+}
+
 enum GroundBrushMode: String, CaseIterable, Identifiable, Codable {
     case paintGround = "地上を塗る"
     case erase = "消しゴム"
@@ -278,6 +294,8 @@ struct AppSettings: Codable {
     var maxImportSelectionCount: Int = 100
     // 星検出DoGの既定max-dimension（Rust CLIの --max-dimension 相当）。
     var defaultStarDetectionMaxDimension: Double = 1536
+    // Step2で星オーバーレイを手動編集する機能。
+    var enableStarOverviewTapSelection: Bool = false
     var showAdvancedMetrics: Bool = true
     var showStatusMessageInEditor: Bool = true
     var defaultProjectNamePrefix: String = "プロジェクト"
@@ -298,6 +316,9 @@ struct ProjectEditorState: Codable {
     var starDetectionSensitivity: Double = 1536
     // 最後に星検出を実行したときの解像度。
     var lastDetectedStarMaxDimension: Double?
+    // Step1(星検出) のタップ適用モードと半径。
+    var starTapSelectionMode: StarTapSelectionMode = .deselect
+    var starTapSelectionRadius: Double = 12
     var showStarOverview: Bool = true
     var stackMode: StackMode = .mean
     var groundStackMode: StackMode? = .median

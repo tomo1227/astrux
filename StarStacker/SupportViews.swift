@@ -218,19 +218,27 @@ struct TwoFingerPanOverlay: UIViewRepresentable {
     let onPan: (CGSize, CGSize, TwoFingerPanPhase) -> Void
     let onSingleFingerDrag: ((CGPoint, CGSize) -> Void)?
     let onSingleFingerDragEnd: (() -> Void)?
+    let onSingleFingerTap: ((CGPoint, CGSize) -> Void)?
 
     init(
         onPan: @escaping (CGSize, CGSize, TwoFingerPanPhase) -> Void,
         onSingleFingerDrag: ((CGPoint, CGSize) -> Void)? = nil,
-        onSingleFingerDragEnd: (() -> Void)? = nil
+        onSingleFingerDragEnd: (() -> Void)? = nil,
+        onSingleFingerTap: ((CGPoint, CGSize) -> Void)? = nil
     ) {
         self.onPan = onPan
         self.onSingleFingerDrag = onSingleFingerDrag
         self.onSingleFingerDragEnd = onSingleFingerDragEnd
+        self.onSingleFingerTap = onSingleFingerTap
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onPan: onPan, onSingleFingerDrag: onSingleFingerDrag, onSingleFingerDragEnd: onSingleFingerDragEnd)
+        Coordinator(
+            onPan: onPan,
+            onSingleFingerDrag: onSingleFingerDrag,
+            onSingleFingerDragEnd: onSingleFingerDragEnd,
+            onSingleFingerTap: onSingleFingerTap
+        )
     }
 
     func makeUIView(context: Context) -> UIView {
@@ -252,6 +260,12 @@ struct TwoFingerPanOverlay: UIViewRepresentable {
         singleFingerRecognizer.delegate = context.coordinator
         view.addGestureRecognizer(singleFingerRecognizer)
 
+        let singleFingerTapRecognizer = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleSingleFingerTap(_:)))
+        singleFingerTapRecognizer.numberOfTouchesRequired = 1
+        singleFingerTapRecognizer.cancelsTouchesInView = false
+        singleFingerTapRecognizer.delegate = context.coordinator
+        view.addGestureRecognizer(singleFingerTapRecognizer)
+
         context.coordinator.hostView = view
         return view
     }
@@ -260,22 +274,26 @@ struct TwoFingerPanOverlay: UIViewRepresentable {
         context.coordinator.hostView = uiView
         context.coordinator.onSingleFingerDrag = onSingleFingerDrag
         context.coordinator.onSingleFingerDragEnd = onSingleFingerDragEnd
+        context.coordinator.onSingleFingerTap = onSingleFingerTap
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var onPan: (CGSize, CGSize, TwoFingerPanPhase) -> Void
         var onSingleFingerDrag: ((CGPoint, CGSize) -> Void)?
         var onSingleFingerDragEnd: (() -> Void)?
+        var onSingleFingerTap: ((CGPoint, CGSize) -> Void)?
         weak var hostView: UIView?
 
         init(
             onPan: @escaping (CGSize, CGSize, TwoFingerPanPhase) -> Void,
             onSingleFingerDrag: ((CGPoint, CGSize) -> Void)?,
-            onSingleFingerDragEnd: (() -> Void)?
+            onSingleFingerDragEnd: (() -> Void)?,
+            onSingleFingerTap: ((CGPoint, CGSize) -> Void)?
         ) {
             self.onPan = onPan
             self.onSingleFingerDrag = onSingleFingerDrag
             self.onSingleFingerDragEnd = onSingleFingerDragEnd
+            self.onSingleFingerTap = onSingleFingerTap
         }
 
         @objc func handlePan(_ recognizer: UIPanGestureRecognizer) {
@@ -310,6 +328,14 @@ struct TwoFingerPanOverlay: UIViewRepresentable {
             default:
                 break
             }
+        }
+
+        @objc func handleSingleFingerTap(_ recognizer: UITapGestureRecognizer) {
+            guard let view = hostView else { return }
+            guard recognizer.state == .ended else { return }
+            guard let onSingleFingerTap else { return }
+            let location = recognizer.location(in: view)
+            onSingleFingerTap(location, view.bounds.size)
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {

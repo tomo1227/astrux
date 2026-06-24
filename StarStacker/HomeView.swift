@@ -304,6 +304,8 @@ struct AppSettingsView: View {
                         Text("星検出の既定解像度: \(Int(appSettings.defaultStarDetectionMaxDimension.rounded()))")
                     }
 
+                    Toggle("手動編集", isOn: $appSettings.enableStarOverviewTapSelection)
+
                     Toggle("詳細メトリクスを表示", isOn: $appSettings.showAdvancedMetrics)
                     Toggle("ステータスメッセージを表示", isOn: $appSettings.showStatusMessageInEditor)
                 }
@@ -339,7 +341,7 @@ struct AppSettingsView: View {
                     }
 
                     if appSettings.customStackPresets.isEmpty {
-                        Text("カスタムプリセットはありません。編集画面のStep3から現在設定を保存できます。")
+                        Text("カスタムプリセットはありません。編集画面のStep4から現在設定を保存できます。")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else {

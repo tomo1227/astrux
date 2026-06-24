@@ -98,6 +98,8 @@ struct ContentView: View {
     @State private var currentStep = 0
     @State private var isDetectingStars = false
     @State private var starDetectionMaxDimension = 1536.0
+    @State private var starTapSelectionMode: StarTapSelectionMode = .deselect
+    @State private var starTapSelectionRadius = 12.0
     @State private var lastDetectedStarMaxDimension: Double?
     @State private var detectedStars: [DetectedStarState] = []
     @State private var starSelectionUndoHistory: [StarSelectionSnapshot] = []
@@ -130,6 +132,9 @@ struct ContentView: View {
     @State private var previewBaseScale: CGFloat = 1
     @State private var previewBaseOffset: CGSize = .zero
     @State private var previewPanStartOffset: CGSize = .zero
+    @State private var isStarSelectionStrokeActive = false
+    @State private var hasRecordedUndoInStarSelectionStroke = false
+    @State private var hasChangedInStarSelectionStroke = false
     @GestureState private var previewPinchScale: CGFloat = 1
 
     private var baseImage: UIImage? {
@@ -390,6 +395,8 @@ struct ContentView: View {
             .onChange(of: brushStrength) { _, _ in persistProjectState() }
             .onChange(of: showStarOverview) { _, _ in persistProjectState() }
             .onChange(of: starDetectionMaxDimension) { _, _ in persistProjectState() }
+            .onChange(of: starTapSelectionMode) { _, _ in persistProjectState() }
+            .onChange(of: starTapSelectionRadius) { _, _ in persistProjectState() }
             .onChange(of: percentileValue) { _, _ in persistProjectState() }
             .onChange(of: sigmaClipSigma) { _, _ in persistProjectState() }
             .onChange(of: weightedStarBoost) { _, _ in persistProjectState() }
@@ -596,8 +603,25 @@ struct ContentView: View {
                     },
                     onSingleFingerDrag: singleFingerDragHandler(),
                     onSingleFingerDragEnd: {
-                        guard canShowBrushEditingOverlay else { return }
-                        finishBrushStroke()
+                        if canShowBrushEditingOverlay {
+                            finishBrushStroke()
+                            return
+                        }
+                        if canShowStarOverviewOverlay, appSettings.enableStarOverviewTapSelection {
+                            finishStarSelectionStroke()
+                        }
+                    },
+                    onSingleFingerTap: { location, canvasSize in
+                        guard canShowStarOverviewOverlay,
+                              appSettings.enableStarOverviewTapSelection else {
+                            return
+                        }
+                        applyStarSelectionAroundTap(
+                            at: location,
+                            canvasSize: canvasSize,
+                            radius: CGFloat(starTapSelectionRadius),
+                            mode: starTapSelectionMode
+                        )
                     }
                 )
             }
@@ -649,6 +673,12 @@ struct ContentView: View {
             }
         }
 
+        if canShowStarOverviewOverlay, appSettings.enableStarOverviewTapSelection {
+            return { location, size in
+                applyStarSelectionBrush(at: location, canvasSize: size)
+            }
+        }
+
         return nil
     }
 
@@ -695,14 +725,17 @@ struct ContentView: View {
                         }
                         context.fill(dots, with: .color(.yellow))
                     }
+                    .allowsHitTesting(appSettings.enableStarOverviewTapSelection)
                     .gesture(
                         DragGesture(minimumDistance: 0)
+                            .onChanged { value in
+                                guard appSettings.enableStarOverviewTapSelection else { return }
+                                applyStarSelectionBrush(at: value.location, canvasSize: proxy.size)
+                            }
                             .onEnded { value in
-                                toggleNearestDetectedStar(
-                                    at: value.location,
-                                    canvasSize: proxy.size,
-                                    maxDistance: 12
-                                )
+                                guard appSettings.enableStarOverviewTapSelection else { return }
+                                applyStarSelectionBrush(at: value.location, canvasSize: proxy.size)
+                                finishStarSelectionStroke()
                             }
                     )
                 }
@@ -711,31 +744,101 @@ struct ContentView: View {
         .allowsHitTesting(true)
     }
 
-    private func toggleNearestDetectedStar(at location: CGPoint, canvasSize: CGSize, maxDistance: CGFloat) {
+    private func applyStarSelectionBrush(at location: CGPoint, canvasSize: CGSize) {
         guard !detectedStars.isEmpty else { return }
-        guard let imageRect = previewImageRect(in: canvasSize) else { return }
+        guard canvasSize.width > 0, canvasSize.height > 0 else { return }
+
+        if !isStarSelectionStrokeActive {
+            isStarSelectionStrokeActive = true
+            hasRecordedUndoInStarSelectionStroke = false
+            hasChangedInStarSelectionStroke = false
+        }
+
+        let didChange = applyStarSelectionAroundTap(
+            at: location,
+            canvasSize: canvasSize,
+            radius: CGFloat(starTapSelectionRadius),
+            mode: starTapSelectionMode,
+            recordUndoSnapshot: !hasRecordedUndoInStarSelectionStroke,
+            persistImmediately: false
+        )
+
+        if didChange {
+            hasChangedInStarSelectionStroke = true
+            hasRecordedUndoInStarSelectionStroke = true
+        }
+    }
+
+    private func finishStarSelectionStroke() {
+        guard isStarSelectionStrokeActive else { return }
+        isStarSelectionStrokeActive = false
+
+        if hasChangedInStarSelectionStroke {
+            persistProjectState(clampCurrentStep: false)
+        }
+
+        hasRecordedUndoInStarSelectionStroke = false
+        hasChangedInStarSelectionStroke = false
+    }
+
+    @discardableResult
+    private func applyStarSelectionAroundTap(
+        at location: CGPoint,
+        canvasSize: CGSize,
+        radius: CGFloat,
+        mode: StarTapSelectionMode,
+        recordUndoSnapshot: Bool = true,
+        persistImmediately: Bool = true
+    ) -> Bool {
+        guard !detectedStars.isEmpty else { return false }
+        guard let imageRect = previewImageRect(in: canvasSize) else { return false }
 
         let adjusted = locationInPreviewContent(from: location, canvasSize: canvasSize)
-        let maxDistance2 = maxDistance * maxDistance
+        let clampedRadius = max(4, radius)
+        let radius2 = clampedRadius * clampedRadius
 
-        var nearestIndex: Int?
-        var nearestDistance2 = CGFloat.greatestFiniteMagnitude
+        var touchedIndices: [Int] = []
+        touchedIndices.reserveCapacity(64)
 
-        for index in detectedStars.indices where detectedStars[index].isSelected {
+        for index in detectedStars.indices {
             let star = detectedStars[index]
             let x = imageRect.minX + CGFloat(star.x) * imageRect.width
             let y = imageRect.minY + CGFloat(star.y) * imageRect.height
             let dx = adjusted.x - x
             let dy = adjusted.y - y
             let distance2 = dx * dx + dy * dy
-            if distance2 < nearestDistance2 {
-                nearestDistance2 = distance2
-                nearestIndex = index
+            if distance2 <= radius2 {
+                touchedIndices.append(index)
             }
         }
 
-        guard let nearestIndex, nearestDistance2 <= maxDistance2 else { return }
-        toggleDetectedStarSelection(id: detectedStars[nearestIndex].id)
+        guard !touchedIndices.isEmpty else { return false }
+
+        var didChange = false
+        switch mode {
+        case .select:
+            for index in touchedIndices where !detectedStars[index].isSelected {
+                if !didChange, recordUndoSnapshot {
+                    pushStarSelectionUndoSnapshotIfNeeded()
+                }
+                didChange = true
+                detectedStars[index].isSelected = true
+            }
+        case .deselect:
+            for index in touchedIndices where detectedStars[index].isSelected {
+                if !didChange, recordUndoSnapshot {
+                    pushStarSelectionUndoSnapshotIfNeeded()
+                }
+                didChange = true
+                detectedStars[index].isSelected = false
+            }
+        }
+
+        if didChange, persistImmediately {
+            persistProjectState(clampCurrentStep: false)
+        }
+
+        return didChange
     }
 
     private var previewSwipeGesture: some Gesture {
@@ -1131,6 +1234,9 @@ struct ContentView: View {
             stepPage(height: stepHeight(for: 1)) {
                 StarDetectionStepView(
                     starDetectionMaxDimension: $starDetectionMaxDimension,
+                    enableStarOverviewTapSelection: $appSettings.enableStarOverviewTapSelection,
+                    starTapSelectionMode: $starTapSelectionMode,
+                    starTapSelectionRadius: $starTapSelectionRadius,
                     lastDetectedStarMaxDimension: lastDetectedStarMaxDimension,
                     showStarOverview: $showStarOverview,
                     isDetectingStars: isDetectingStars,
@@ -1212,7 +1318,7 @@ struct ContentView: View {
                         Toggle("Before / After プレビュー", isOn: $showBeforeAfter)
                     }
 
-                    // Step3コンテンツ最下部に余白を置く。
+                    // Step4コンテンツ最下部に余白を置く。
                     Color.clear.frame(height: 18)
                 }
             }
@@ -1353,6 +1459,8 @@ struct ContentView: View {
             cachedImageFileNames = state.cachedImageFileNames
             detectedStars = state.detectedStars
             lastDetectedStarMaxDimension = state.lastDetectedStarMaxDimension
+            starTapSelectionMode = state.starTapSelectionMode
+            starTapSelectionRadius = min(max(state.starTapSelectionRadius, 4), 48)
             clearStarSelectionHistory()
             let restoredSensitivity = state.starDetectionSensitivity
             if restoredSensitivity < 128 {
@@ -1421,6 +1529,8 @@ struct ContentView: View {
             showOverview = true
             showStarOverview = true
             starDetectionMaxDimension = defaultStarDetectionMaxDimension
+            starTapSelectionMode = .deselect
+            starTapSelectionRadius = 12
             detectedStars = []
             lastDetectedStarMaxDimension = nil
             clearStarSelectionHistory()
@@ -1469,6 +1579,8 @@ struct ContentView: View {
         state.detectedStars = detectedStars
         state.starDetectionSensitivity = starDetectionMaxDimension
         state.lastDetectedStarMaxDimension = lastDetectedStarMaxDimension
+        state.starTapSelectionMode = starTapSelectionMode
+        state.starTapSelectionRadius = starTapSelectionRadius
         state.showStarOverview = showStarOverview
         state.stackMode = stackMode
         state.groundStackMode = groundStackMode
