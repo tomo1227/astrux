@@ -5,7 +5,6 @@ struct StarDetectionStepView: View {
     @Binding var showStarOverview: Bool
     let isDetectingStars: Bool
     let detectedCount: Int
-    let selectedCount: Int
     let canUndoSelection: Bool
     let canRedoSelection: Bool
     let onRedetect: () -> Void
@@ -14,10 +13,7 @@ struct StarDetectionStepView: View {
     let onClearSelection: () -> Void
 
     private var countText: String {
-        if detectedCount == selectedCount {
-            return "検出数: \(detectedCount)"
-        }
-        return "検出数: \(detectedCount) / 有効数: \(selectedCount)"
+        "検出数: \(detectedCount)"
     }
 
     var body: some View {

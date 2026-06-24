@@ -367,9 +367,6 @@ struct ContentView: View {
             .onChange(of: baseImageIndex) { _, _ in
                 persistProjectState()
                 resetPreviewZoom()
-                if currentStep == 1 {
-                    Task { await runStarDetectionIfNeeded(force: true) }
-                }
             }
             .onChange(of: showOverview) { _, enabled in
                 persistProjectState()
@@ -1081,7 +1078,6 @@ struct ContentView: View {
                     showStarOverview: $showStarOverview,
                     isDetectingStars: isDetectingStars,
                     detectedCount: detectedStars.count,
-                    selectedCount: selectedDetectedStarCount,
                     canUndoSelection: !starSelectionUndoHistory.isEmpty,
                     canRedoSelection: !starSelectionRedoHistory.isEmpty,
                     onRedetect: {
@@ -1283,9 +1279,6 @@ struct ContentView: View {
         statusMessage = "\(loaded.count)枚を読み込みました。スタックできます。"
         syncNewProjectIfNeeded(hasLoadedImages: !loaded.isEmpty)
         persistProjectState()
-        if currentStep == 1 {
-            await runStarDetectionIfNeeded(force: true)
-        }
     }
 
     @MainActor
@@ -1382,18 +1375,12 @@ struct ContentView: View {
         if !selectedAssetIdentifiers.isEmpty {
             await loadImagesFromSavedAssets(selectedAssetIdentifiers)
             if !sourceImages.isEmpty {
-                if currentStep == 1, detectedStars.isEmpty {
-                    await runStarDetectionIfNeeded(force: true)
-                }
                 return
             }
         }
 
         guard !cachedImageFileNames.isEmpty else { return }
         loadImagesFromCacheIfNeeded(cachedImageFileNames)
-        if currentStep == 1, detectedStars.isEmpty {
-            await runStarDetectionIfNeeded(force: true)
-        }
     }
 
     @MainActor
