@@ -12,17 +12,6 @@ import Accelerate
 struct ImageStackProcessor {
     nonisolated private static let sharedCIContext = CIContext()
 
-    nonisolated private static let dogKernel: CIColorKernel? = {
-        CIColorKernel(source:
-            """
-            kernel vec4 dogKernel(__sample small, __sample large) {
-                vec3 value = max(small.rgb - large.rgb, vec3(0.0));
-                return vec4(value, 1.0);
-            }
-            """
-        )
-    }()
-
     nonisolated static func detectStarsDoG(from image: UIImage, maxDimension: Int) -> [StarPoint] {
         guard let ciImage = normalizedCIImage(from: image) else { return [] }
 

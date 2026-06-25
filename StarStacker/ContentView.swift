@@ -135,6 +135,12 @@ struct ContentView: View {
     @State private var isStarSelectionStrokeActive = false
     @State private var hasRecordedUndoInStarSelectionStroke = false
     @State private var hasChangedInStarSelectionStroke = false
+    @State private var isShowingStarSelectionRadiusPreview = false
+    @State private var starSelectionPreviewNormalizedLocation = CGPoint(x: 0.5, y: 0.5)
+    @State private var starSelectionPreviewHideTask: Task<Void, Never>?
+    @State private var isShowingGroundBrushSizePreview = false
+    @State private var groundBrushPreviewNormalizedLocation = CGPoint(x: 0.5, y: 0.5)
+    @State private var groundBrushPreviewHideTask: Task<Void, Never>?
     @GestureState private var previewPinchScale: CGFloat = 1
 
     private var baseImage: UIImage? {
@@ -391,12 +397,20 @@ struct ContentView: View {
     private func withPersistenceObservers<Content: View>(_ view: Content) -> some View {
         view
             .onChange(of: brushMode) { _, _ in persistProjectState() }
-            .onChange(of: brushSize) { _, _ in persistProjectState() }
+            .onChange(of: brushSize) { _, _ in
+                persistProjectState()
+                guard canShowBrushEditingOverlay, showOverview else { return }
+                showGroundBrushSizePreview()
+            }
             .onChange(of: brushStrength) { _, _ in persistProjectState() }
             .onChange(of: showStarOverview) { _, _ in persistProjectState() }
             .onChange(of: starDetectionMaxDimension) { _, _ in persistProjectState() }
             .onChange(of: starTapSelectionMode) { _, _ in persistProjectState() }
-            .onChange(of: starTapSelectionRadius) { _, _ in persistProjectState() }
+            .onChange(of: starTapSelectionRadius) { _, _ in
+                persistProjectState()
+                guard canShowStarOverviewOverlay, appSettings.enableStarOverviewTapSelection else { return }
+                showStarSelectionRadiusPreview()
+            }
             .onChange(of: percentileValue) { _, _ in persistProjectState() }
             .onChange(of: sigmaClipSigma) { _, _ in persistProjectState() }
             .onChange(of: weightedStarBoost) { _, _ in persistProjectState() }
@@ -724,6 +738,31 @@ struct ContentView: View {
                             dots.addRect(CGRect(x: x, y: y, width: 1, height: 1))
                         }
                         context.fill(dots, with: .color(.yellow))
+
+                        if isShowingStarSelectionRadiusPreview {
+                            let nx = min(max(starSelectionPreviewNormalizedLocation.x, 0), 1)
+                            let ny = min(max(starSelectionPreviewNormalizedLocation.y, 0), 1)
+                            let center = CGPoint(
+                                x: imageRect.minX + nx * imageRect.width,
+                                y: imageRect.minY + ny * imageRect.height
+                            )
+                            let ringRadius = max(4, CGFloat(starTapSelectionRadius))
+
+                            var ring = Path()
+                            ring.addEllipse(
+                                in: CGRect(
+                                    x: center.x - ringRadius,
+                                    y: center.y - ringRadius,
+                                    width: ringRadius * 2,
+                                    height: ringRadius * 2
+                                )
+                            )
+                            context.stroke(ring, with: .color(.yellow.opacity(0.95)), lineWidth: 2)
+
+                            var centerDot = Path()
+                            centerDot.addEllipse(in: CGRect(x: center.x - 2, y: center.y - 2, width: 4, height: 4))
+                            context.fill(centerDot, with: .color(.yellow.opacity(0.95)))
+                        }
                     }
                     .allowsHitTesting(appSettings.enableStarOverviewTapSelection)
                     .gesture(
@@ -793,6 +832,8 @@ struct ContentView: View {
         guard !detectedStars.isEmpty else { return false }
         guard let imageRect = previewImageRect(in: canvasSize) else { return false }
 
+        showStarSelectionRadiusPreview(at: location, canvasSize: canvasSize)
+
         let adjusted = locationInPreviewContent(from: location, canvasSize: canvasSize)
         let clampedRadius = max(4, radius)
         let radius2 = clampedRadius * clampedRadius
@@ -839,6 +880,31 @@ struct ContentView: View {
         }
 
         return didChange
+    }
+
+    private func showStarSelectionRadiusPreview(at location: CGPoint? = nil, canvasSize: CGSize? = nil) {
+        if let location, let canvasSize {
+            updateStarSelectionPreviewLocation(at: location, canvasSize: canvasSize)
+        }
+
+        isShowingStarSelectionRadiusPreview = true
+        starSelectionPreviewHideTask?.cancel()
+        starSelectionPreviewHideTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 900_000_000)
+            guard !Task.isCancelled else { return }
+            isShowingStarSelectionRadiusPreview = false
+        }
+    }
+
+    private func updateStarSelectionPreviewLocation(at location: CGPoint, canvasSize: CGSize) {
+        guard let imageRect = previewImageRect(in: canvasSize), imageRect.width > 0, imageRect.height > 0 else {
+            return
+        }
+
+        let adjusted = locationInPreviewContent(from: location, canvasSize: canvasSize)
+        let nx = min(max((adjusted.x - imageRect.minX) / imageRect.width, 0), 1)
+        let ny = min(max((adjusted.y - imageRect.minY) / imageRect.height, 0), 1)
+        starSelectionPreviewNormalizedLocation = CGPoint(x: nx, y: ny)
     }
 
     private var previewSwipeGesture: some Gesture {
@@ -1043,6 +1109,7 @@ struct ContentView: View {
         let adjustedLocation = locationInPreviewContent(from: location, canvasSize: size)
         guard let imageRect = previewImageRect(in: size), imageRect.contains(adjustedLocation) else { return }
         beginBrushStrokeIfNeeded()
+        showGroundBrushSizePreview(at: location, canvasSize: size)
 
         let resolution = Self.brushMaskResolution
         let normalizedX = min(max((adjustedLocation.x - imageRect.minX) / imageRect.width, 0), 1)
@@ -1199,19 +1266,67 @@ struct ContentView: View {
         GeometryReader { proxy in
             ZStack {
                 if canShowOverviewOverlay,
-                   let brushOverlay = groundBrushOverlayImage,
                    let imageRect = previewImageRect(in: proxy.size) {
-                    Image(uiImage: brushOverlay)
-                        .resizable()
-                        .interpolation(.none)
-                        .antialiased(false)
-                        .frame(width: imageRect.width, height: imageRect.height)
-                        .position(x: imageRect.midX, y: imageRect.midY)
-                        .allowsHitTesting(false)
+                    if let brushOverlay = groundBrushOverlayImage {
+                        Image(uiImage: brushOverlay)
+                            .resizable()
+                            .interpolation(.none)
+                            .antialiased(false)
+                            .frame(width: imageRect.width, height: imageRect.height)
+                            .position(x: imageRect.midX, y: imageRect.midY)
+                            .allowsHitTesting(false)
+                    }
+
+                    if isShowingGroundBrushSizePreview {
+                        let nx = min(max(groundBrushPreviewNormalizedLocation.x, 0), 1)
+                        let ny = min(max(groundBrushPreviewNormalizedLocation.y, 0), 1)
+                        let center = CGPoint(
+                            x: imageRect.minX + nx * imageRect.width,
+                            y: imageRect.minY + ny * imageRect.height
+                        )
+                        let ringRadius = max(4, imageRect.width * CGFloat(brushSize))
+
+                        Circle()
+                            .stroke(.white.opacity(0.98), lineWidth: 2)
+                            .frame(width: ringRadius * 2, height: ringRadius * 2)
+                            .position(center)
+                            .allowsHitTesting(false)
+
+                        Circle()
+                            .fill(.white.opacity(0.98))
+                            .frame(width: 4, height: 4)
+                            .position(center)
+                            .allowsHitTesting(false)
+                    }
                 }
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func showGroundBrushSizePreview(at location: CGPoint? = nil, canvasSize: CGSize? = nil) {
+        if let location, let canvasSize {
+            updateGroundBrushPreviewLocation(at: location, canvasSize: canvasSize)
+        }
+
+        isShowingGroundBrushSizePreview = true
+        groundBrushPreviewHideTask?.cancel()
+        groundBrushPreviewHideTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 900_000_000)
+            guard !Task.isCancelled else { return }
+            isShowingGroundBrushSizePreview = false
+        }
+    }
+
+    private func updateGroundBrushPreviewLocation(at location: CGPoint, canvasSize: CGSize) {
+        guard let imageRect = previewImageRect(in: canvasSize), imageRect.width > 0, imageRect.height > 0 else {
+            return
+        }
+
+        let adjusted = locationInPreviewContent(from: location, canvasSize: canvasSize)
+        let nx = min(max((adjusted.x - imageRect.minX) / imageRect.width, 0), 1)
+        let ny = min(max((adjusted.y - imageRect.minY) / imageRect.height, 0), 1)
+        groundBrushPreviewNormalizedLocation = CGPoint(x: nx, y: ny)
     }
 
     private var stepPager: some View {

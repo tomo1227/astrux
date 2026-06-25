@@ -304,8 +304,6 @@ struct AppSettingsView: View {
                         Text("星検出の既定解像度: \(Int(appSettings.defaultStarDetectionMaxDimension.rounded()))")
                     }
 
-                    Toggle("手動編集", isOn: $appSettings.enableStarOverviewTapSelection)
-
                     Toggle("詳細メトリクスを表示", isOn: $appSettings.showAdvancedMetrics)
                     Toggle("ステータスメッセージを表示", isOn: $appSettings.showStatusMessageInEditor)
                 }
