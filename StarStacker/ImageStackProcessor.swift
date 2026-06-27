@@ -753,7 +753,11 @@ struct ImageStackProcessor {
             let stars = detectStars(in: image, context: context, extent: extent)
             let movingTop = Array(stars.prefix(80))
             guard movingTop.count >= 8 else { continue }
-            guard let transform = estimateTransform(moving: movingTop, reference: referenceTop) else { continue }
+
+            let transform =
+                estimateTransform(moving: movingTop, reference: referenceTop)
+                ?? estimateTranslationTransform(moving: movingTop, reference: referenceTop)
+            guard let transform else { continue }
 
             // 誤った変換を通すと星が線状に流れるため、品質閾値を満たすフレームのみ採用する。
             let metrics = evaluateTransform(transform: transform, moving: movingTop, reference: referenceTop)
@@ -950,6 +954,35 @@ struct ImageStackProcessor {
         return refineTransform(transform, moving: movingTop, reference: referenceTop)
     }
 
+    private static func estimateTranslationTransform(moving: [StarPoint], reference: [StarPoint]) -> Transform? {
+        let movingTop = Array(moving.prefix(60))
+        let referenceTop = Array(reference.prefix(60))
+        guard movingTop.count >= 8, referenceTop.count >= 8 else { return nil }
+
+        var bestTransform: Transform?
+        var bestInlierCount = 0
+        var bestMeanError = Float.greatestFiniteMagnitude
+
+        // 回転差が小さいケース向けに、平行移動のみで合わせるフォールバック。
+        for m in movingTop {
+            for r in referenceTop {
+                let candidate = Transform(dx: r.x - m.x, dy: r.y - m.y, rotation: 0)
+                let evaluation = evaluateTransform(transform: candidate, moving: movingTop, reference: referenceTop)
+                let inliers = evaluation.inliers
+                let meanError = evaluation.meanSquaredError
+                if inliers > bestInlierCount || (inliers == bestInlierCount && meanError < bestMeanError) {
+                    bestInlierCount = inliers
+                    bestMeanError = meanError
+                    bestTransform = candidate
+                }
+            }
+        }
+
+        let minRequiredInliers = max(8, Int(Float(movingTop.count) * 0.18))
+        guard let transform = bestTransform, bestInlierCount >= minRequiredInliers else { return nil }
+        return refineTransform(transform, moving: movingTop, reference: referenceTop)
+    }
+
     private static func evaluateTransform(
         transform: Transform,
         moving: [StarPoint],
@@ -1084,7 +1117,16 @@ struct ImageStackProcessor {
         let sy = target.height / image.extent.height
         let scale = max(sx, sy)
 
-        let scaled = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let scaled: CIImage
+        if abs(scale - 1) < 0.001 {
+            scaled = image
+        } else {
+            let lanczos = CIFilter.lanczosScaleTransform()
+            lanczos.inputImage = image
+            lanczos.scale = Float(scale)
+            lanczos.aspectRatio = 1
+            scaled = (lanczos.outputImage ?? image.transformed(by: CGAffineTransform(scaleX: scale, y: scale)))
+        }
 
         let tx = target.midX - scaled.extent.midX
         let ty = target.midY - scaled.extent.midY
