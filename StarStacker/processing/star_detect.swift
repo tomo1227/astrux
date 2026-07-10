@@ -36,8 +36,8 @@ struct StarDetectProcessor {
         let params = DogParams()
         let clampedMaxDimension = UInt32(max(512, min(maxDimension, 4096)))
 
-        guard let (grayImage, downScale) = makeGrayImage(from: cgImage, detectMaxSide: clampedMaxDimension),
-              let detections = try? detectStarsDoG(in: grayImage, params: params) else {
+          guard let (grayImage, downScale) = makeGrayImage(from: cgImage, detectMaxSide: clampedMaxDimension),
+              let detections = detectStarsDoG(in: grayImage, params: params) else {
             return []
         }
 
@@ -96,7 +96,7 @@ struct StarDetectProcessor {
         return (GrayImageF32(width: UInt32(dw), height: UInt32(dh), data: luma), downScale)
     }
 
-    private static func detectStarsDoG(in image: GrayImageF32, params: DogParams) throws -> [StarDetection] {
+    private static func detectStarsDoG(in image: GrayImageF32, params: DogParams) -> [StarDetection]? {
         let width = image.width
         let height = image.height
         if width < 3 || height < 3 { return [] }
@@ -109,10 +109,12 @@ struct StarDetectProcessor {
         let minNeighborStars = 3
         let minFilteredKeep = 3
 
-        let blurredSmall = try gaussianBlur(image, sigma: params.sigmaSmall)
-        let blurredLarge = try gaussianBlur(image, sigma: params.sigmaLarge)
+                guard let blurredSmall = gaussianBlur(image, sigma: params.sigmaSmall),
+                            let blurredLarge = gaussianBlur(image, sigma: params.sigmaLarge) else {
+                        return nil
+                }
         let dog = zip(blurredSmall, blurredLarge).map { $0 - $1 }
-        let localStd = try localStdMap(dog, width: width, height: height, radius: localStdRadius)
+                let localStd = localStdMap(dog, width: width, height: height, radius: localStdRadius)
 
         var candidates: [StarDetection] = []
         candidates.reserveCapacity(Int(width * height) / 64)
@@ -184,44 +186,82 @@ struct StarDetectProcessor {
         return kernel
     }
 
-    private static func gaussianBlur(_ image: GrayImageF32, sigma: Float) throws -> [Float] {
+    private static func gaussianBlur(_ image: GrayImageF32, sigma: Float) -> [Float]? {
         if sigma <= 0 {
             return image.data
         }
 
         let kernel = gaussianKernel1D(sigma)
-        let radius = Int32(kernel.count / 2)
+        let width = Int(image.width)
+        let height = Int(image.height)
+        let count = width * height
 
-        var temp = [Float](repeating: 0, count: image.data.count)
-        var out = [Float](repeating: 0, count: image.data.count)
+        var input = image.data
+        var temp = [Float](repeating: 0, count: count)
+        var output = [Float](repeating: 0, count: count)
 
-        for y in 0..<image.height {
-            for x in 0..<image.width {
-                var sum: Float = 0
-                for (kIdx, k) in kernel.enumerated() {
-                    let dx = Int32(kIdx) - radius
-                    sum += image.getClamped(Int32(x) + dx, Int32(y)) * k
-                }
-                temp[image.index(x, y)] = sum
-            }
+        guard let inPtr = input.withUnsafeMutableBufferPointer({ $0.baseAddress }),
+              let tempPtr = temp.withUnsafeMutableBufferPointer({ $0.baseAddress }),
+              let outPtr = output.withUnsafeMutableBufferPointer({ $0.baseAddress }) else {
+            return nil
         }
 
-        for y in 0..<image.height {
-            for x in 0..<image.width {
-                var sum: Float = 0
-                for (kIdx, k) in kernel.enumerated() {
-                    let dy = Int32(kIdx) - radius
-                    let sy = UInt32(Swift.max(0, Swift.min(Int32(image.height) - 1, Int32(y) + dy)))
-                    sum += temp[image.index(x, sy)] * k
-                }
-                out[image.index(x, y)] = sum
-            }
+        var src = vImage_Buffer(
+            data: inPtr,
+            height: vImagePixelCount(height),
+            width: vImagePixelCount(width),
+            rowBytes: width * MemoryLayout<Float>.size
+        )
+        var dstH = vImage_Buffer(
+            data: tempPtr,
+            height: vImagePixelCount(height),
+            width: vImagePixelCount(width),
+            rowBytes: width * MemoryLayout<Float>.size
+        )
+        var dstV = vImage_Buffer(
+            data: outPtr,
+            height: vImagePixelCount(height),
+            width: vImagePixelCount(width),
+            rowBytes: width * MemoryLayout<Float>.size
+        )
+
+        var kernelBuffer = kernel
+        let horizontalErr = vImageConvolve_PlanarF(
+            &src,
+            &dstH,
+            nil,
+            0,
+            0,
+            &kernelBuffer,
+            1,
+            UInt32(kernel.count),
+            0,
+            vImage_Flags(kvImageEdgeExtend)
+        )
+        guard horizontalErr == kvImageNoError else {
+            return nil
         }
 
-        return out
+        let verticalErr = vImageConvolve_PlanarF(
+            &dstH,
+            &dstV,
+            nil,
+            0,
+            0,
+            &kernelBuffer,
+            UInt32(kernel.count),
+            1,
+            0,
+            vImage_Flags(kvImageEdgeExtend)
+        )
+        guard verticalErr == kvImageNoError else {
+            return nil
+        }
+
+        return output
     }
 
-    private static func localStdMap(_ dog: [Float], width: UInt32, height: UInt32, radius: UInt32) throws -> [Float] {
+    private static func localStdMap(_ dog: [Float], width: UInt32, height: UInt32, radius: UInt32) -> [Float] {
         let w = Int(width)
         let h = Int(height)
         guard w > 0, h > 0, dog.count == w * h else { return [] }
@@ -325,22 +365,38 @@ struct StarDetectProcessor {
     private static func nonMaximumSuppression(_ candidates: [StarDetection], minDistance: UInt32) -> [StarDetection] {
         let sorted = candidates.sorted { $0.response > $1.response }
         let minD2 = Int64(minDistance) * Int64(minDistance)
+        let cellSize = max(1, Int(minDistance))
+
         var selected: [StarDetection] = []
         selected.reserveCapacity(sorted.count)
+        var buckets: [Int64: [Int]] = [:]
 
         candidateLoop: for c in sorted {
-            for s in selected {
-                let cx = Int64(c.x.rounded())
-                let cy = Int64(c.y.rounded())
-                let sx = Int64(s.x.rounded())
-                let sy = Int64(s.y.rounded())
-                let dx = cx - sx
-                let dy = cy - sy
-                if dx * dx + dy * dy <= minD2 {
-                    continue candidateLoop
+            let cx = Int64(c.x.rounded())
+            let cy = Int64(c.y.rounded())
+            let cellX = Int(cx) / cellSize
+            let cellY = Int(cy) / cellSize
+
+            for ny in (cellY - 1)...(cellY + 1) {
+                for nx in (cellX - 1)...(cellX + 1) {
+                    let key = spatialKey(x: nx, y: ny)
+                    guard let ids = buckets[key] else { continue }
+                    for idx in ids {
+                        let s = selected[idx]
+                        let sx = Int64(s.x.rounded())
+                        let sy = Int64(s.y.rounded())
+                        let dx = cx - sx
+                        let dy = cy - sy
+                        if dx * dx + dy * dy <= minD2 {
+                            continue candidateLoop
+                        }
+                    }
                 }
             }
+
             selected.append(c)
+            let insertKey = spatialKey(x: cellX, y: cellY)
+            buckets[insertKey, default: []].append(selected.count - 1)
         }
 
         return selected
@@ -355,23 +411,45 @@ struct StarDetectProcessor {
             return detections
         }
 
-        let r2 = Int64(isolationRadius) * Int64(isolationRadius)
+        let radius = Int(max(1, isolationRadius))
+        let r2 = Int64(radius * radius)
+        let searchRange = max(1, (radius + radius - 1) / radius)
+
+        var buckets: [Int64: [Int]] = [:]
+        buckets.reserveCapacity(detections.count)
+
+        for (idx, star) in detections.enumerated() {
+            let x = Int(star.x.rounded())
+            let y = Int(star.y.rounded())
+            let key = spatialKey(x: x / radius, y: y / radius)
+            buckets[key, default: []].append(idx)
+        }
+
         var keep = [Bool](repeating: false, count: detections.count)
 
-        for i in 0..<detections.count {
+        for i in detections.indices {
+            let ix = Int(detections[i].x.rounded())
+            let iy = Int(detections[i].y.rounded())
+            let cellX = ix / radius
+            let cellY = iy / radius
+
             var neighbors = 0
-            for j in 0..<detections.count where i != j {
-                let ix = Int64(detections[i].x.rounded())
-                let iy = Int64(detections[i].y.rounded())
-                let jx = Int64(detections[j].x.rounded())
-                let jy = Int64(detections[j].y.rounded())
-                let dx = ix - jx
-                let dy = iy - jy
-                if dx * dx + dy * dy <= r2 {
-                    neighbors += 1
-                    if neighbors >= minNeighborStars {
-                        keep[i] = true
-                        break
+            outer: for ny in (cellY - searchRange)...(cellY + searchRange) {
+                for nx in (cellX - searchRange)...(cellX + searchRange) {
+                    let key = spatialKey(x: nx, y: ny)
+                    guard let ids = buckets[key] else { continue }
+                    for j in ids where j != i {
+                        let jx = Int(detections[j].x.rounded())
+                        let jy = Int(detections[j].y.rounded())
+                        let dx = Int64(ix - jx)
+                        let dy = Int64(iy - jy)
+                        if dx * dx + dy * dy <= r2 {
+                            neighbors += 1
+                            if neighbors >= minNeighborStars {
+                                keep[i] = true
+                                break outer
+                            }
+                        }
                     }
                 }
             }
@@ -380,5 +458,10 @@ struct StarDetectProcessor {
         return detections.enumerated().compactMap { index, detection in
             keep[index] ? detection : nil
         }
+    }
+
+    @inline(__always)
+    private static func spatialKey(x: Int, y: Int) -> Int64 {
+        (Int64(x) << 32) ^ Int64(UInt32(bitPattern: Int32(y)))
     }
 }
