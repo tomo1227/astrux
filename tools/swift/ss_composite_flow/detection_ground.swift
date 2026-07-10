@@ -77,8 +77,8 @@ func parseArgs() -> (String, String, Options) {
         exit(1)
     }
 
-    var input = args[0]
-    var output = args[1]
+    let input = args[0]
+    let output = args[1]
     var opts = Options()
 
     var i = 2
