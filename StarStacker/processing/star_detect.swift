@@ -1,8 +1,23 @@
 import UIKit
 import CoreGraphics
 import Accelerate
+import Foundation
 
 struct StarDetectProcessor {
+    private struct StarDetectionJson: Codable {
+        let x: Float
+        let y: Float
+        let response: Float
+    }
+
+    private struct StarDetectionsFile: Codable {
+        let width: Int
+        let height: Int
+        let maxDimension: Int
+        let savedAt: TimeInterval
+        let stars: [StarDetectionJson]
+    }
+
     private struct DogParams {
         var sigmaSmall: Float = 1.0
         var sigmaLarge: Float = 2.2
@@ -32,6 +47,15 @@ struct StarDetectProcessor {
         let response: Float
     }
 
+    nonisolated static func latestDetectionsJSONURL() -> URL {
+        let baseDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return baseDirectory
+            .appendingPathComponent("StarStacker", isDirectory: true)
+            .appendingPathComponent("detection", isDirectory: true)
+            .appendingPathComponent("latest_stars.json", isDirectory: false)
+    }
+
     nonisolated static func detectStarsDoG(from cgImage: CGImage, maxDimension: Int) -> [StarPoint] {
         let params = DogParams()
         let clampedMaxDimension = UInt32(max(512, min(maxDimension, 4096)))
@@ -44,10 +68,45 @@ struct StarDetectProcessor {
         let maxX = Float(max(0, cgImage.width - 1))
         let maxY = Float(max(0, cgImage.height - 1))
 
-        return detections.map { star in
+        let mapped = detections.map { star in
             let mappedX = min(max((star.x / downScale).rounded(), 0), maxX)
             let mappedY = min(max((star.y / downScale).rounded(), 0), maxY)
             return StarPoint(x: mappedX, y: mappedY, brightness: star.response)
+        }
+
+        saveDetectionsJSON(
+            stars: mapped,
+            width: cgImage.width,
+            height: cgImage.height,
+            maxDimension: Int(clampedMaxDimension)
+        )
+
+        return mapped
+    }
+
+    private static func saveDetectionsJSON(stars: [StarPoint], width: Int, height: Int, maxDimension: Int) {
+        let payload = StarDetectionsFile(
+            width: width,
+            height: height,
+            maxDimension: maxDimension,
+            savedAt: Date().timeIntervalSince1970,
+            stars: stars.map { StarDetectionJson(x: $0.x, y: $0.y, response: $0.brightness) }
+        )
+
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+
+        guard let data = try? encoder.encode(payload) else {
+            return
+        }
+
+        let outputURL = latestDetectionsJSONURL()
+        let outputDirectory = outputURL.deletingLastPathComponent()
+        do {
+            try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
+            try data.write(to: outputURL, options: .atomic)
+        } catch {
+            // 検出失敗扱いにしないため、保存エラーは握りつぶす。
         }
     }
 
