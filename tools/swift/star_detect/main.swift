@@ -6,16 +6,26 @@ import ImageIO
 import UniformTypeIdentifiers
 
 struct DogParams {
+	// 小さい方のガウシアンの標準偏差
 	var sigmaSmall: Float = 1.0
+	// 大きい方のガウシアンの標準偏差
 	var sigmaLarge: Float = 2.2
+	// 星として採用するDoG応答の閾値
 	var threshold: Float = 0.03
+	// 検出点同士の最小距離（近い点は1つにまとめる）
 	var minDistance: UInt32 = 4
 }
 
 struct Cli {
+	// 入力画像のパス（単一画像）
 	let input: String
+	// 出力画像のパス
 	let output: String
+	// 検出結果をJSONで保存するパス（任意）
+	let outputJson: String?
+	// 出力画像に描画する点の半径
 	let dotRadius: UInt32
+	// 検出時のみ画像を縮小する最大サイズ（描画は元画像に対して行う）
 	let maxDimension: UInt32?
 	let dog: DogParams
 }
@@ -62,6 +72,7 @@ enum StarDetectError: Error, LocalizedError {
 	case imageLoadFailed(String)
 	case imageDecodeFailed(String)
 	case imageSaveFailed(String)
+	case jsonSaveFailed(String)
 	case notImplemented(String)
 
 	var errorDescription: String? {
@@ -74,6 +85,8 @@ enum StarDetectError: Error, LocalizedError {
 			return "Failed to decode image: \(path)"
 		case .imageSaveFailed(let path):
 			return "Failed to save image: \(path)"
+		case .jsonSaveFailed(let path):
+			return "Failed to save detections json: \(path)"
 		case .notImplemented(let symbol):
 			return "not implemented: \(symbol)"
 		}
@@ -98,6 +111,7 @@ enum CliParser {
 
 		var dotRadius: UInt32 = 2
 		var maxDimension: UInt32?
+		var outputJson: String?
 		var dog = DogParams()
 
 		var i = 0
@@ -117,6 +131,13 @@ enum CliParser {
 					throw StarDetectError.invalidArguments("--max-dimension must be positive UInt32")
 				}
 				maxDimension = parsed
+
+			case "--output-json":
+				let value = try valueAfter(flag: arg, args: args, index: &i)
+				guard !value.isEmpty else {
+					throw StarDetectError.invalidArguments("--output-json must be non-empty path")
+				}
+				outputJson = value
 
 			case "--sigma-small":
 				let value = try valueAfter(flag: arg, args: args, index: &i)
@@ -152,7 +173,14 @@ enum CliParser {
 			i += 1
 		}
 
-		return Cli(input: input, output: output, dotRadius: dotRadius, maxDimension: maxDimension, dog: dog)
+		return Cli(
+			input: input,
+			output: output,
+			outputJson: outputJson,
+			dotRadius: dotRadius,
+			maxDimension: maxDimension,
+			dog: dog
+		)
 	}
 
 	private static func valueAfter(flag: String, args: [String], index: inout Int) throws -> String {
@@ -172,6 +200,7 @@ enum CliParser {
 		Options:
 		  --dot-radius <u32>     出力画像に描画する点の半径 (default: 2)
 		  --max-dimension <u32>  検出時のみ画像を縮小する最大サイズ
+		  --output-json <path>   検出結果をJSONで保存するパス
 		  --sigma-small <f32>    小さい方のガウシアンの標準偏差 (default: 1.0)
 		  --sigma-large <f32>    大きい方のガウシアンの標準偏差 (default: 2.2)
 		  --threshold <f32>      星として採用するDoG応答の閾値 (default: 0.03)
@@ -305,6 +334,33 @@ func saveImage(_ cg: CGImage, to outputPath: String) throws {
 	CGImageDestinationAddImage(dest, cg, nil)
 	if !CGImageDestinationFinalize(dest) {
 		throw StarDetectError.imageSaveFailed(outputPath)
+	}
+}
+
+struct StarDetectionJson: Codable {
+	let x: Float
+	let y: Float
+	let response: Float
+}
+
+struct StarDetectionsFile: Codable {
+	let stars: [StarDetectionJson]
+}
+
+func saveDetectionsJSON(path: String, detections: [StarDetection]) throws {
+	let stars = detections.map {
+		StarDetectionJson(x: $0.x, y: $0.y, response: $0.response)
+	}
+
+	let payload = StarDetectionsFile(stars: stars)
+	let encoder = JSONEncoder()
+	encoder.outputFormatting = [.prettyPrinted]
+	let data = try encoder.encode(payload)
+
+	do {
+		try data.write(to: URL(fileURLWithPath: path))
+	} catch {
+		throw StarDetectError.jsonSaveFailed(path)
 	}
 }
 
@@ -765,6 +821,11 @@ func run() {
 
 		let outputCG = try rgbImageToCGImage(outputImage)
 		try saveImage(outputCG, to: cli.output)
+
+		if let path = cli.outputJson {
+			try saveDetectionsJSON(path: path, detections: detections)
+			print("Saved detections json to \(path)")
+		}
 
 		print("Detected \(detections.count) stars")
 		print("Saved output to \(cli.output)")
