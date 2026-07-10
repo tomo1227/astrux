@@ -63,6 +63,7 @@ struct ContentView: View {
     nonisolated private static let groundPointCount = 9
     // Internal mask resolution only. Preview size is determined by the image view layout.
     nonisolated private static let brushMaskResolution = 128
+    nonisolated private static let groundMaskFileName = "ground_mask.png"
     nonisolated private static let brushOverlayRefreshInterval: TimeInterval = 0.16
     nonisolated private static let brushHistoryLimit = 24
     nonisolated private static let stepBlockMaxHeight: CGFloat = 320
@@ -1179,6 +1180,7 @@ struct ContentView: View {
         }
 
         refreshBrushOverlayImage()
+        saveGroundMaskPNG()
         persistProjectState()
     }
 
@@ -1199,6 +1201,7 @@ struct ContentView: View {
         groundBrushMask = mask
         stackedImage = nil
         refreshBrushOverlayImage()
+        saveGroundMaskPNG()
         persistProjectState(clampCurrentStep: false)
     }
 
@@ -1209,6 +1212,7 @@ struct ContentView: View {
         groundBrushMask = previous
         stackedImage = nil
         refreshBrushOverlayImage()
+        saveGroundMaskPNG()
         persistProjectState(clampCurrentStep: false)
     }
 
@@ -1222,6 +1226,7 @@ struct ContentView: View {
         groundBrushMask = next
         stackedImage = nil
         refreshBrushOverlayImage()
+        saveGroundMaskPNG()
         persistProjectState(clampCurrentStep: false)
     }
 
@@ -1551,6 +1556,7 @@ struct ContentView: View {
         clearBrushHistory()
         cachedImageFileNames = cacheSelectedImageData(loadedData)
         refreshBrushOverlayImage()
+        saveGroundMaskPNG()
 
         isProcessing = false
 
@@ -1655,6 +1661,11 @@ struct ContentView: View {
         }
 
         refreshBrushOverlayImage()
+        if sourceImages.isEmpty {
+            clearGroundMaskPNGIfNeeded()
+        } else {
+            saveGroundMaskPNG()
+        }
 
         if !selectedAssetIdentifiers.isEmpty {
             await loadImagesFromSavedAssets(selectedAssetIdentifiers)
@@ -1911,6 +1922,72 @@ struct ContentView: View {
             .appendingPathComponent(project.id.uuidString, isDirectory: true)
     }
 
+    private func groundMaskPNGURL() -> URL {
+        projectCacheDirectoryURL().appendingPathComponent(Self.groundMaskFileName, isDirectory: false)
+    }
+
+    private func saveGroundMaskPNG() {
+        let resolution = Self.brushMaskResolution
+        guard groundBrushMask.count == resolution * resolution else { return }
+
+        let directory = projectCacheDirectoryURL()
+        let fileURL = groundMaskPNGURL()
+        let fm = FileManager.default
+
+        do {
+            try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        } catch {
+            print("[ContentView] Failed to create ground mask directory: \(error)")
+            return
+        }
+
+        let grayData = Data(groundBrushMask)
+        guard let provider = CGDataProvider(data: grayData as CFData) else {
+            print("[ContentView] Failed to create ground mask provider")
+            return
+        }
+
+        guard let cgImage = CGImage(
+            width: resolution,
+            height: resolution,
+            bitsPerComponent: 8,
+            bitsPerPixel: 8,
+            bytesPerRow: resolution,
+            space: CGColorSpaceCreateDeviceGray(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+            provider: provider,
+            decode: nil,
+            shouldInterpolate: false,
+            intent: .defaultIntent
+        ) else {
+            print("[ContentView] Failed to create ground mask image")
+            return
+        }
+
+        guard let png = UIImage(cgImage: cgImage).pngData() else {
+            print("[ContentView] Failed to encode ground mask PNG")
+            return
+        }
+
+        do {
+            try png.write(to: fileURL, options: .atomic)
+        } catch {
+            print("[ContentView] Failed to write ground mask PNG: \(error)")
+        }
+    }
+
+    private func clearGroundMaskPNGIfNeeded() {
+        let fileURL = groundMaskPNGURL()
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: fileURL.path) else { return }
+
+        do {
+            try fm.removeItem(at: fileURL)
+        } catch {
+            print("[ContentView] Failed to clear ground mask PNG: \(error)")
+        }
+    }
+
     @MainActor
     private func requestReadWritePhotoPermissionIfNeeded() async -> PHAuthorizationStatus {
         let current = PHPhotoLibrary.authorizationStatus(for: .readWrite)
@@ -2053,6 +2130,8 @@ struct ContentView: View {
             statusMessage = "2枚以上の写真を選んでください"
             return
         }
+
+        saveGroundMaskPNG()
 
         isProcessing = true
         statusMessage = "解析→星位置合わせ→スタック処理中..."
@@ -2258,6 +2337,7 @@ struct ContentView: View {
                     : Self.rotatedBrushMaskClockwise(groundBrushMask, resolution: Self.brushMaskResolution)
                 clearBrushHistory()
                 refreshBrushOverlayImage()
+                saveGroundMaskPNG()
             }
         }
 
