@@ -9,6 +9,8 @@ import PhotosUI
 import UniformTypeIdentifiers
 
 enum StackMode: String, CaseIterable, Identifiable, Codable {
+    case average
+    case sigmaClip
     case mean
     case median
     case max
@@ -20,6 +22,8 @@ enum StackMode: String, CaseIterable, Identifiable, Codable {
 
     var displayName: String {
         switch self {
+        case .average: return "average"
+        case .sigmaClip: return "sigma_clip"
         case .mean: return "mean"
         case .median: return "median"
         case .max: return "max"
@@ -31,6 +35,10 @@ enum StackMode: String, CaseIterable, Identifiable, Codable {
 
     var featureSummary: String {
         switch self {
+        case .average:
+            return "単純平均でランダムノイズを低減。"
+        case .sigmaClip:
+            return "画素ごとのσクリップ平均で外れ値を除去。"
         case .mean:
             return "平均化でランダムノイズを減らす基本手法。"
         case .median:
@@ -48,6 +56,10 @@ enum StackMode: String, CaseIterable, Identifiable, Codable {
 
     var pseudoFormula: String {
         switch self {
+        case .average:
+            return "I = (1/N) * Σ F_i"
+        case .sigmaClip:
+            return "I = mean(clip(F_i, kσ))"
         case .mean:
             return "I = (1/N) * Σ F_i"
         case .median:

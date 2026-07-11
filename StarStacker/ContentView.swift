@@ -1926,12 +1926,22 @@ struct ContentView: View {
         projectCacheDirectoryURL().appendingPathComponent(Self.groundMaskFileName, isDirectory: false)
     }
 
+    private func latestGroundMaskPNGURL() -> URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return base
+            .appendingPathComponent("StarStacker", isDirectory: true)
+            .appendingPathComponent("detection", isDirectory: true)
+            .appendingPathComponent("latest_ground_mask.png", isDirectory: false)
+    }
+
     private func saveGroundMaskPNG() {
         let resolution = Self.brushMaskResolution
         guard groundBrushMask.count == resolution * resolution else { return }
 
         let directory = projectCacheDirectoryURL()
         let fileURL = groundMaskPNGURL()
+        let latestURL = latestGroundMaskPNGURL()
         let fm = FileManager.default
 
         do {
@@ -1971,20 +1981,33 @@ struct ContentView: View {
 
         do {
             try png.write(to: fileURL, options: .atomic)
+            let latestDirectory = latestURL.deletingLastPathComponent()
+            try fm.createDirectory(at: latestDirectory, withIntermediateDirectories: true)
+            try png.write(to: latestURL, options: .atomic)
         } catch {
             print("[ContentView] Failed to write ground mask PNG: \(error)")
         }
     }
 
     private func clearGroundMaskPNGIfNeeded() {
-        let fileURL = groundMaskPNGURL()
+        let projectURL = groundMaskPNGURL()
+        let latestURL = latestGroundMaskPNGURL()
         let fm = FileManager.default
-        guard fm.fileExists(atPath: fileURL.path) else { return }
 
-        do {
-            try fm.removeItem(at: fileURL)
-        } catch {
-            print("[ContentView] Failed to clear ground mask PNG: \(error)")
+        if fm.fileExists(atPath: projectURL.path) {
+            do {
+                try fm.removeItem(at: projectURL)
+            } catch {
+                print("[ContentView] Failed to clear project ground mask PNG: \(error)")
+            }
+        }
+
+        if fm.fileExists(atPath: latestURL.path) {
+            do {
+                try fm.removeItem(at: latestURL)
+            } catch {
+                print("[ContentView] Failed to clear latest ground mask PNG: \(error)")
+            }
         }
     }
 
@@ -2246,7 +2269,7 @@ struct ContentView: View {
     private func makeImageData(from image: UIImage, format: ExportFormat, metadata: [CFString: Any]?) -> Data? {
         switch format {
         case .jpeg:
-            return encodeImage(image, utType: .jpeg, quality: 0.95, metadata: metadata)
+            return encodeImage(image, utType: .jpeg, quality: 0.75, metadata: metadata)
         case .heif:
             return encodeImage(image, utType: .heic, quality: 0.92, metadata: metadata)
         case .tiff:

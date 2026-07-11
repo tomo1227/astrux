@@ -8,8 +8,44 @@ import CoreImage
 import CoreImage.CIFilterBuiltins
 import CoreGraphics
 import Accelerate
+import Foundation
 
 struct StarStackProcessor {
+    private struct StarDetectionJson: Codable {
+        let x: Float
+        let y: Float
+        let response: Float
+    }
+
+    private struct StarDetectionsFile: Codable {
+        let width: Int
+        let height: Int
+        let stars: [StarDetectionJson]
+    }
+
+    private struct FrameMetric {
+        let index: Int
+        let score: Float
+        let starScore: Float
+    }
+
+    private struct SimilarityTransform {
+        var a: Float
+        var b: Float
+        var tx: Float
+        var ty: Float
+
+        static var identity: SimilarityTransform {
+            SimilarityTransform(a: 1, b: 0, tx: 0, ty: 0)
+        }
+    }
+
+    private nonisolated static let rustTrimRatio: Float = 0.10
+    private nonisolated static let rustMiddleRatio: Float = 0.50
+    private nonisolated static let rustSigmaClipIterations = 2
+    private nonisolated static let rustSigmaScoreK: Float = 2.5
+    private nonisolated static let rustWeightBeta: Float = 2.0
+
     nonisolated private static let sharedCIContext = CIContext()
 
     nonisolated static func detectStarsDoG(from image: UIImage, maxDimension: Int) -> [StarPoint] {
@@ -77,24 +113,49 @@ struct StarStackProcessor {
         let context = CIContext()
         let targetExtent = firstCI.extent.integral
 
-        let preparedImages = uiImages.compactMap { image -> CIImage? in
+        var preparedImages: [CIImage] = []
+        preparedImages.reserveCapacity(uiImages.count)
+        for image in uiImages {
             guard let ci = normalizedCIImage(from: image) else { return nil }
-            return fitToExtent(ci, target: targetExtent)
+            let extent = ci.extent.integral
+            guard abs(extent.width - targetExtent.width) < 0.5,
+                  abs(extent.height - targetExtent.height) < 0.5 else {
+                // Rust版と同様に、寸法不一致はスタック対象外ではなく失敗扱いにする。
+                return nil
+            }
+
+            let alignedToTarget = ci
+                .transformed(by: CGAffineTransform(
+                    translationX: targetExtent.minX - extent.minX,
+                    y: targetExtent.minY - extent.minY
+                ))
+                .cropped(to: targetExtent)
+            preparedImages.append(alignedToTarget)
         }
 
         guard preparedImages.count >= 2 else { return nil }
 
-        let alignedImages = alignImages(preparedImages, context: context, extent: targetExtent)
+        let persistedStars = loadDetectedStarsFromJSON()
+        let starsForMask = selectedDetectedStars.isEmpty ? persistedStars : selectedDetectedStars
+
+        let alignedImages = alignWithReferenceStars(
+            images: preparedImages,
+            referenceStars: starsForMask,
+            extent: targetExtent,
+            context: context
+        )
         guard !alignedImages.isEmpty else { return nil }
 
-        let groundMask = makeGroundMask(
+        let starMask = makeStarRegionMask(
+            reference: alignedImages[0],
+            selectedDetectedStars: starsForMask,
             extent: targetExtent,
-            groundBrushMask: groundBrushMask,
-            brushMaskResolution: brushMaskResolution
+            context: context
         )
+
+        let groundMask = loadGroundMaskPNG(extent: targetExtent)
         let skyMask = groundMask.map { invertMask($0, extent: targetExtent) }
-        // 検出点ベースの星保護マスクは点状アーティファクトを誘発しやすいため無効化。
-        let starMask: CIImage? = nil
+
         let normalizedAligned = normalizeExposure(
             alignedImages,
             mask: skyMask,
@@ -197,48 +258,498 @@ struct StarStackProcessor {
         starMask: CIImage?
     ) -> CIImage? {
         guard !images.isEmpty else { return nil }
-        let luminanceScores = maskedLuminanceScores(images: images, mask: skyMask, extent: extent, context: context)
+        let metrics = frameMetrics(
+            images: images,
+            scoreMask: skyMask,
+            starMask: starMask,
+            extent: extent,
+            context: context
+        )
 
         switch mode {
+        case .average:
+            return meanComposite(images, extent: extent)
+        case .sigmaClip:
+            return sigmaClipComposite(
+                images: images,
+                sigmaK: Float(max(sigmaClipSigma, 0.1)),
+                iterations: rustSigmaClipIterations,
+                extent: extent,
+                context: context
+            )
         case .mean:
-            let candidates = trimmedImages(images: images, scores: luminanceScores, lower: 0.12, upper: 0.12)
+            let selected = trimmedIndices(metrics: metrics, trimRatio: rustTrimRatio)
+            let candidates = selected.isEmpty ? images : selected.map { images[$0] }
             return meanComposite(candidates, extent: extent)
         case .max:
             return maximumComposite(images, extent: extent)
         case .percentile:
-            let candidates = trimmedImages(images: images, scores: luminanceScores, lower: 0.10, upper: 0.20)
+            let selected = trimmedIndices(metrics: metrics, trimRatio: rustTrimRatio)
+            let candidates = selected.isEmpty ? images : selected.map { images[$0] }
             guard let meanImage = meanComposite(candidates, extent: extent),
                   let maxImage = maximumComposite(images, extent: extent) else {
                 return nil
             }
             let p = min(max(percentile, 0.5), 0.98)
             let t = (p - 0.5) / 0.48
-            // max成分は白飛びを作りやすいので、上限を抑える。
             return mixImages(base: meanImage, accent: maxImage, factor: min(t, 0.35), extent: extent)
         case .median:
-            let sorted = luminanceScores.sorted(by: { $0.score < $1.score })
-            let radius = max(1, sorted.count / 4)
-            let center = sorted.count / 2
-            let low = max(0, center - radius)
-            let high = min(sorted.count - 1, center + radius)
-            let selected = Array(sorted[low...high]).map(\.index)
+            let selected = middleBandIndices(metrics: metrics, middleRatio: rustMiddleRatio)
             let candidates = selected.isEmpty ? images : selected.map { images[$0] }
             return meanComposite(candidates, extent: extent)
         case .sigmaClipMean:
-            let keep = sigmaClipIndices(scores: luminanceScores, sigma: Float(max(sigmaClipSigma, 0.1)))
+            let keep = sigmaScoreIndices(metrics: metrics, k: rustSigmaScoreK)
             let candidates = keep.isEmpty ? images : keep.map { images[$0] }
             return meanComposite(candidates, extent: extent)
         case .weightedMean:
-            let weights = normalizedWeights(
-                scores: luminanceScores,
-                starMask: starMask,
-                images: images,
-                extent: extent,
-                context: context,
-                starBoost: Float(max(weightedStarBoost, 1.0))
-            )
+            let gamma = Float(max(weightedStarBoost - 1.0, 0.0))
+            let weights = normalizedRustWeights(metrics: metrics, beta: rustWeightBeta, gamma: gamma)
             return weightedMeanComposite(images: images, weights: weights, extent: extent)
         }
+    }
+
+    private static func frameMetrics(
+        images: [CIImage],
+        scoreMask: CIImage?,
+        starMask: CIImage?,
+        extent: CGRect,
+        context: CIContext
+    ) -> [FrameMetric] {
+        let scores = maskedLuminanceScores(images: images, mask: scoreMask, extent: extent, context: context)
+        let starScores = maskedLuminanceScores(images: images, mask: starMask, extent: extent, context: context)
+        let starMap = Dictionary(uniqueKeysWithValues: starScores.map { ($0.index, $0.score) })
+
+        return scores.map { s in
+            FrameMetric(index: s.index, score: s.score, starScore: starMap[s.index] ?? 0)
+        }
+    }
+
+    private static func trimmedIndices(metrics: [FrameMetric], trimRatio: Float) -> [Int] {
+        guard !metrics.isEmpty else { return [] }
+        let sorted = metrics.sorted(by: { $0.score < $1.score })
+        let n = sorted.count
+        let trim = Int(floor(Float(n) * min(max(trimRatio, 0), 0.45)))
+        let start = min(trim, max(0, n - 1))
+        let endExclusive = max(start + 1, n - trim)
+        return Array(sorted[start..<endExclusive].map(\.index))
+    }
+
+    private static func middleBandIndices(metrics: [FrameMetric], middleRatio: Float) -> [Int] {
+        guard !metrics.isEmpty else { return [] }
+        let sorted = metrics.sorted(by: { $0.score < $1.score })
+        let n = sorted.count
+        let ratio = min(max(middleRatio, 0.1), 1.0)
+        let band = min(max(1, Int((Float(n) * ratio).rounded())), n)
+        let start = max(0, (n - band) / 2)
+        return Array(sorted[start..<(start + band)].map(\.index))
+    }
+
+    private static func sigmaScoreIndices(metrics: [FrameMetric], k: Float) -> [Int] {
+        guard !metrics.isEmpty else { return [] }
+        let values = metrics.map(\.score)
+        let mean = values.reduce(0, +) / Float(values.count)
+        let variance = values.reduce(Float(0)) { partial, value in
+            let d = value - mean
+            return partial + d * d
+        } / Float(values.count)
+        let std = sqrt(max(variance, 0))
+        if std <= 1e-6 {
+            return metrics.map(\.index)
+        }
+
+        return metrics
+            .filter { abs($0.score - mean) <= max(k, 0.1) * std }
+            .map(\.index)
+    }
+
+    private static func normalizedRustWeights(metrics: [FrameMetric], beta: Float, gamma: Float) -> [Float] {
+        guard !metrics.isEmpty else { return [] }
+        let sortedScores = metrics.map(\.score).sorted()
+        let medianScore = max(sortedScores[sortedScores.count / 2], 1e-6)
+        let maxStarScore = max(metrics.map(\.starScore).max() ?? 0, 1e-6)
+
+        let raw = metrics.map { metric -> Float in
+            let termS = 1 / (1 + beta * abs(metric.score - medianScore) / medianScore)
+            let termB = 1 + gamma * min(metric.starScore / maxStarScore, 1)
+            return min(max(termS * termB, 0), 4)
+        }
+
+        let sum = max(raw.reduce(0, +), 0.0001)
+        return raw.map { max($0 / sum, 0.0001) }
+    }
+
+    private static func sigmaClipComposite(
+        images: [CIImage],
+        sigmaK: Float,
+        iterations: Int,
+        extent: CGRect,
+        context: CIContext
+    ) -> CIImage? {
+        let width = Int(extent.width)
+        let height = Int(extent.height)
+        guard width > 1, height > 1 else { return nil }
+
+        var renderedFrames: [[UInt8]] = []
+        renderedFrames.reserveCapacity(images.count)
+
+        for image in images {
+            var rgba = [UInt8](repeating: 0, count: width * height * 4)
+            context.render(
+                image,
+                toBitmap: &rgba,
+                rowBytes: width * 4,
+                bounds: extent,
+                format: .RGBA8,
+                colorSpace: CGColorSpace(name: CGColorSpace.sRGB)
+            )
+            renderedFrames.append(rgba)
+        }
+
+        var output = [UInt8](repeating: 0, count: width * height * 4)
+        var workR = [Float](repeating: 0, count: renderedFrames.count)
+        var workG = [Float](repeating: 0, count: renderedFrames.count)
+        var workB = [Float](repeating: 0, count: renderedFrames.count)
+
+        for pixel in 0..<(width * height) {
+            for (frameIndex, frame) in renderedFrames.enumerated() {
+                let base = pixel * 4
+                workR[frameIndex] = Float(frame[base])
+                workG[frameIndex] = Float(frame[base + 1])
+                workB[frameIndex] = Float(frame[base + 2])
+            }
+
+            let r = sigmaClipMean(workR, sigmaK: sigmaK, iterations: iterations) ?? 0
+            let g = sigmaClipMean(workG, sigmaK: sigmaK, iterations: iterations) ?? 0
+            let b = sigmaClipMean(workB, sigmaK: sigmaK, iterations: iterations) ?? 0
+
+            let outBase = pixel * 4
+            output[outBase] = UInt8(min(max(Int(r.rounded()), 0), 255))
+            output[outBase + 1] = UInt8(min(max(Int(g.rounded()), 0), 255))
+            output[outBase + 2] = UInt8(min(max(Int(b.rounded()), 0), 255))
+            output[outBase + 3] = 255
+        }
+
+        guard let provider = CGDataProvider(data: Data(output) as CFData),
+              let cg = CGImage(
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bitsPerPixel: 32,
+                bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                provider: provider,
+                decode: nil,
+                shouldInterpolate: true,
+                intent: .defaultIntent
+              ) else {
+            return nil
+        }
+
+        return CIImage(cgImage: cg).cropped(to: extent)
+    }
+
+    private static func sigmaClipMean(_ values: [Float], sigmaK: Float, iterations: Int) -> Float? {
+        guard !values.isEmpty else { return nil }
+        var working = values
+
+        for _ in 0..<max(iterations, 0) {
+            if working.count < 2 { break }
+            let n = Float(working.count)
+            let mean = working.reduce(0, +) / n
+            let variance = working.reduce(Float(0)) { partial, value in
+                let d = value - mean
+                return partial + d * d
+            } / n
+            let std = sqrt(max(variance, 0))
+            if std <= 1e-6 { break }
+
+            let limit = max(sigmaK, 0.1) * std
+            let filtered = working.filter { abs($0 - mean) <= limit }
+            if filtered.isEmpty || filtered.count == working.count {
+                break
+            }
+            working = filtered
+        }
+
+        guard !working.isEmpty else { return nil }
+        return working.reduce(0, +) / Float(working.count)
+    }
+
+    private static func alignWithReferenceStars(
+        images: [CIImage],
+        referenceStars: [DetectedStarState],
+        extent: CGRect,
+        context: CIContext
+    ) -> [CIImage] {
+        guard let reference = images.first else { return [] }
+        guard referenceStars.count >= 3 else { return images }
+
+        guard let referenceLuma = renderLuma(reference, extent: extent, context: context) else {
+            return images
+        }
+
+        let width = Int(extent.width)
+        let height = Int(extent.height)
+        guard width > 2, height > 2 else { return images }
+
+        let referencePoints = referenceStars.map { star -> (tx: Float, ty: Float) in
+            let px = Float(min(max(star.x, 0), 1) * Double(width - 1))
+            let py = Float(min(max(star.y, 0), 1) * Double(height - 1))
+            return (px, py)
+        }
+
+        var output: [CIImage] = [reference]
+        output.reserveCapacity(images.count)
+
+        var prior = SimilarityTransform.identity
+        for image in images.dropFirst() {
+            guard let currentLuma = renderLuma(image, extent: extent, context: context) else {
+                output.append(image)
+                continue
+            }
+
+            let estimated = estimateSimilarityFromReferenceStars(
+                referenceLuma: referenceLuma,
+                currentLuma: currentLuma,
+                referencePoints: referencePoints,
+                width: width,
+                height: height,
+                initial: prior,
+                searchRadius: 14,
+                minPeak: 0.15
+            )
+            prior = estimated
+
+            let affine = CGAffineTransform(
+                a: CGFloat(estimated.a),
+                b: CGFloat(estimated.b),
+                c: CGFloat(-estimated.b),
+                d: CGFloat(estimated.a),
+                tx: CGFloat(estimated.tx),
+                ty: CGFloat(estimated.ty)
+            )
+            output.append(image.transformed(by: affine).cropped(to: extent))
+        }
+
+        return output
+    }
+
+    private static func renderLuma(_ image: CIImage, extent: CGRect, context: CIContext) -> [Float]? {
+        let width = Int(extent.width)
+        let height = Int(extent.height)
+        guard width > 0, height > 0 else { return nil }
+
+        var rgba = [UInt8](repeating: 0, count: width * height * 4)
+        context.render(
+            image,
+            toBitmap: &rgba,
+            rowBytes: width * 4,
+            bounds: extent,
+            format: .RGBA8,
+            colorSpace: CGColorSpace(name: CGColorSpace.sRGB)
+        )
+
+        var luma = [Float](repeating: 0, count: width * height)
+        for i in 0..<(width * height) {
+            let b = i * 4
+            let r = Float(rgba[b]) / 255
+            let g = Float(rgba[b + 1]) / 255
+            let bl = Float(rgba[b + 2]) / 255
+            luma[i] = 0.299 * r + 0.587 * g + 0.114 * bl
+        }
+        return luma
+    }
+
+    private static func estimateSimilarityFromReferenceStars(
+        referenceLuma: [Float],
+        currentLuma: [Float],
+        referencePoints: [(tx: Float, ty: Float)],
+        width: Int,
+        height: Int,
+        initial: SimilarityTransform,
+        searchRadius: Int,
+        minPeak: Float
+    ) -> SimilarityTransform {
+        var model = initial
+        for _ in 0..<3 {
+            let pairs = matchReferenceStarsToImage(
+                referenceLuma: referenceLuma,
+                currentLuma: currentLuma,
+                referencePoints: referencePoints,
+                width: width,
+                height: height,
+                model: model,
+                searchRadius: searchRadius,
+                minPeak: minPeak
+            )
+            guard pairs.count >= 3 else { break }
+            if let solved = solveSimilarity(pairs) {
+                model = solved
+            }
+        }
+        return model
+    }
+
+    private static func matchReferenceStarsToImage(
+        referenceLuma: [Float],
+        currentLuma: [Float],
+        referencePoints: [(tx: Float, ty: Float)],
+        width: Int,
+        height: Int,
+        model: SimilarityTransform,
+        searchRadius: Int,
+        minPeak: Float
+    ) -> [(sx: Float, sy: Float, tx: Float, ty: Float)] {
+        var pairs: [(sx: Float, sy: Float, tx: Float, ty: Float)] = []
+        pairs.reserveCapacity(min(referencePoints.count, 2500))
+
+        let minContrast = max(minPeak * 0.18, 0.02)
+        let maxCount = min(referencePoints.count, 2500)
+
+        for idx in 0..<maxCount {
+            let target = referencePoints[idx]
+            let predicted = inverseTransformPoint(model, tx: target.tx, ty: target.ty)
+            let cx = Int(round(predicted.sx))
+            let cy = Int(round(predicted.sy))
+            if cx < 1 || cy < 1 || cx >= width - 1 || cy >= height - 1 { continue }
+
+            let x0 = max(1, cx - searchRadius)
+            let x1 = min(width - 2, cx + searchRadius)
+            let y0 = max(1, cy - searchRadius)
+            let y1 = min(height - 2, cy + searchRadius)
+
+            var bestContrast: Float = -.greatestFiniteMagnitude
+            var bestX = -1
+            var bestY = -1
+
+            for yy in y0...y1 {
+                for xx in x0...x1 {
+                    let center = currentLuma[yy * width + xx]
+                    if center < minPeak { continue }
+
+                    var ring: Float = 0
+                    var ringN: Float = 0
+                    for ny in (yy - 1)...(yy + 1) {
+                        for nx in (xx - 1)...(xx + 1) {
+                            if nx == xx && ny == yy { continue }
+                            ring += currentLuma[ny * width + nx]
+                            ringN += 1
+                        }
+                    }
+
+                    let contrast = center - ring / max(ringN, 1)
+                    if contrast > bestContrast {
+                        bestContrast = contrast
+                        bestX = xx
+                        bestY = yy
+                    }
+                }
+            }
+
+            if bestContrast < minContrast || bestX < 0 || bestY < 0 { continue }
+
+            let refX = Int(min(max(round(target.tx), 0), Float(width - 1)))
+            let refY = Int(min(max(round(target.ty), 0), Float(height - 1)))
+            let refValue = referenceLuma[refY * width + refX]
+            if refValue < minPeak * 0.5 { continue }
+
+            let refined = refinePeakSubpixel(currentLuma: currentLuma, width: width, height: height, x: bestX, y: bestY)
+            pairs.append((sx: refined.sx, sy: refined.sy, tx: target.tx, ty: target.ty))
+        }
+
+        return pairs
+    }
+
+    private static func refinePeakSubpixel(
+        currentLuma: [Float],
+        width: Int,
+        height: Int,
+        x: Int,
+        y: Int
+    ) -> (sx: Float, sy: Float) {
+        guard x > 0, y > 0, x < width - 1, y < height - 1 else {
+            return (Float(x), Float(y))
+        }
+
+        var minValue: Float = 1
+        for ny in (y - 1)...(y + 1) {
+            for nx in (x - 1)...(x + 1) {
+                minValue = min(minValue, currentLuma[ny * width + nx])
+            }
+        }
+
+        var weightSum: Float = 0
+        var sumX: Float = 0
+        var sumY: Float = 0
+
+        for ny in (y - 1)...(y + 1) {
+            for nx in (x - 1)...(x + 1) {
+                let value = currentLuma[ny * width + nx]
+                let weight = max(value - minValue, 0)
+                weightSum += weight
+                sumX += weight * Float(nx)
+                sumY += weight * Float(ny)
+            }
+        }
+
+        if weightSum <= 1e-8 {
+            return (Float(x), Float(y))
+        }
+        return (sumX / weightSum, sumY / weightSum)
+    }
+
+    private static func solveSimilarity(_ pairs: [(sx: Float, sy: Float, tx: Float, ty: Float)]) -> SimilarityTransform? {
+        guard pairs.count >= 3 else { return nil }
+
+        let n = Float(pairs.count)
+        var mx: Float = 0
+        var my: Float = 0
+        var mu: Float = 0
+        var mv: Float = 0
+        for pair in pairs {
+            mx += pair.sx
+            my += pair.sy
+            mu += pair.tx
+            mv += pair.ty
+        }
+        mx /= n
+        my /= n
+        mu /= n
+        mv /= n
+
+        var sxx: Float = 0
+        var sxy: Float = 0
+        var denom: Float = 0
+        for pair in pairs {
+            let xc = pair.sx - mx
+            let yc = pair.sy - my
+            let uc = pair.tx - mu
+            let vc = pair.ty - mv
+            sxx += xc * uc + yc * vc
+            sxy += xc * vc - yc * uc
+            denom += xc * xc + yc * yc
+        }
+        if denom <= 1e-6 { return nil }
+
+        let a = sxx / denom
+        let b = sxy / denom
+        let tx = mu - (a * mx - b * my)
+        let ty = mv - (b * mx + a * my)
+        return SimilarityTransform(a: a, b: b, tx: tx, ty: ty)
+    }
+
+    private static func inverseTransformPoint(_ transform: SimilarityTransform, tx: Float, ty: Float) -> (sx: Float, sy: Float) {
+        let det = transform.a * transform.a + transform.b * transform.b
+        if det <= 1e-8 {
+            return (tx, ty)
+        }
+
+        let vx = tx - transform.tx
+        let vy = ty - transform.ty
+        let sx = (transform.a * vx + transform.b * vy) / det
+        let sy = (-transform.b * vx + transform.a * vy) / det
+        return (sx, sy)
     }
 
     private static func meanComposite(_ images: [CIImage], extent: CGRect) -> CIImage? {
@@ -588,6 +1099,10 @@ struct StarStackProcessor {
 
         let modeFactor: Double
         switch mode {
+        case .average:
+            modeFactor = 0.14
+        case .sigmaClip:
+            modeFactor = 0.16
         case .max:
             modeFactor = 0.46
         case .percentile:
@@ -1065,20 +1580,11 @@ struct StarStackProcessor {
             return (blend.outputImage ?? sky).cropped(to: extent)
 
         case .alphaBlend:
-            let softened = softenedMask(skyMask, radius: 2.5, extent: extent)
-            let blend = CIFilter.blendWithMask()
-            blend.inputImage = sky
-            blend.backgroundImage = ground
-            blend.maskImage = softened
-            return (blend.outputImage ?? sky).cropped(to: extent)
+            return rustStyleComposite(sky: sky, ground: ground, groundMask: groundMask, featherRadius: 2, extent: extent)
 
         case .featherBlend:
-            let soft = softenedMask(skyMask, radius: featherPixels, extent: extent)
-            let blend = CIFilter.blendWithMask()
-            blend.inputImage = sky
-            blend.backgroundImage = ground
-            blend.maskImage = soft
-            return (blend.outputImage ?? sky).cropped(to: extent)
+            let radius = max(1, Int(featherPixels.rounded()))
+            return rustStyleComposite(sky: sky, ground: ground, groundMask: groundMask, featherRadius: radius, extent: extent)
 
         case .exposureMerge:
             let ev = CGFloat(-0.4 + min(max(exposureCompensation, 0), 1) * 1.2)
@@ -1126,6 +1632,30 @@ struct StarStackProcessor {
         }
     }
 
+    private static func rustStyleComposite(
+        sky: CIImage,
+        ground: CIImage,
+        groundMask: CIImage,
+        featherRadius: Int,
+        extent: CGRect
+    ) -> CIImage {
+        let maskForBlend: CIImage
+        if featherRadius <= 0 {
+            maskForBlend = groundMask.cropped(to: extent)
+        } else {
+            let blur = CIFilter.gaussianBlur()
+            blur.inputImage = groundMask
+            blur.radius = Float(featherRadius)
+            maskForBlend = (blur.outputImage ?? groundMask).cropped(to: extent)
+        }
+
+        let blend = CIFilter.blendWithMask()
+        blend.inputImage = ground
+        blend.backgroundImage = sky
+        blend.maskImage = maskForBlend
+        return (blend.outputImage ?? sky).cropped(to: extent)
+    }
+
     private static func softenedMask(_ mask: CIImage, radius: CGFloat, extent: CGRect) -> CIImage {
         let blur = CIFilter.gaussianBlur()
         blur.inputImage = mask
@@ -1137,6 +1667,53 @@ struct StarStackProcessor {
         let invert = CIFilter.colorInvert()
         invert.inputImage = mask
         return (invert.outputImage ?? mask).cropped(to: extent)
+    }
+
+    private static func latestGroundMaskPNGURL() -> URL {
+        let baseDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return baseDirectory
+            .appendingPathComponent("StarStacker", isDirectory: true)
+            .appendingPathComponent("detection", isDirectory: true)
+            .appendingPathComponent("latest_ground_mask.png", isDirectory: false)
+    }
+
+    private static func loadDetectedStarsFromJSON() -> [DetectedStarState] {
+        let url = StarDetectProcessor.latestDetectionsJSONURL()
+        guard let data = try? Data(contentsOf: url),
+              let decoded = try? JSONDecoder().decode(StarDetectionsFile.self, from: data),
+              !decoded.stars.isEmpty else {
+            return []
+        }
+
+        let widthDenom = max(1, decoded.width - 1)
+        let heightDenom = max(1, decoded.height - 1)
+
+        return decoded.stars.map { star in
+            let nx = Double(star.x) / Double(widthDenom)
+            let ny = Double(star.y) / Double(heightDenom)
+            return DetectedStarState(
+                x: min(max(nx, 0), 1),
+                y: min(max(ny, 0), 1),
+                brightness: Double(star.response),
+                isSelected: true
+            )
+        }
+    }
+
+    private static func loadGroundMaskPNG(extent: CGRect) -> CIImage? {
+        let url = latestGroundMaskPNGURL()
+        guard let data = try? Data(contentsOf: url),
+              let image = UIImage(data: data),
+              let ci = normalizedCIImage(from: image) else {
+            return nil
+        }
+
+        let fitted = fitToExtent(ci, target: extent)
+        let gray = CIFilter.colorControls()
+        gray.inputImage = fitted
+        gray.saturation = 0
+        return (gray.outputImage ?? fitted).cropped(to: extent)
     }
 
     private static func makeStarRegionMask(
@@ -1153,50 +1730,26 @@ struct StarStackProcessor {
 
         let radius = 2
 
-        if !selectedDetectedStars.isEmpty {
-            for star in selectedDetectedStars {
-                let normalizedX = min(max(star.x, 0), 1)
-                let normalizedY = min(max(star.y, 0), 1)
-                let cx = Int(normalizedX * Double(maskWidth - 1))
-                let cy = Int(normalizedY * Double(maskHeight - 1))
-                let minX = max(0, cx - radius)
-                let maxX = min(maskWidth - 1, cx + radius)
-                let minY = max(0, cy - radius)
-                let maxY = min(maskHeight - 1, cy + radius)
+        guard !selectedDetectedStars.isEmpty else {
+            return nil
+        }
 
-                for y in minY...maxY {
-                    for x in minX...maxX {
-                        let dx = x - cx
-                        let dy = y - cy
-                        if dx * dx + dy * dy <= radius * radius {
-                            bytes[y * maskWidth + x] = 255
-                        }
-                    }
-                }
-            }
-        } else {
-            guard let cg = context.createCGImage(reference, from: extent) else { return nil }
-            let referenceImage = UIImage(cgImage: cg)
-            let stars = detectStarsDoG(from: referenceImage, maxDimension: 1536)
-            guard !stars.isEmpty else { return nil }
+        for star in selectedDetectedStars {
+            let normalizedX = min(max(star.x, 0), 1)
+            let normalizedY = min(max(star.y, 0), 1)
+            let cx = Int(normalizedX * Double(maskWidth - 1))
+            let cy = Int(normalizedY * Double(maskHeight - 1))
+            let minX = max(0, cx - radius)
+            let maxX = min(maskWidth - 1, cx + radius)
+            let minY = max(0, cy - radius)
+            let maxY = min(maskHeight - 1, cy + radius)
 
-            let scaleX = Double(maskWidth) / Double(max(referenceImage.size.width, 1))
-            let scaleY = Double(maskHeight) / Double(max(referenceImage.size.height, 1))
-            for star in stars {
-                let cx = Int(Double(star.x) * scaleX)
-                let cy = Int(Double(star.y) * scaleY)
-                let minX = max(0, cx - radius)
-                let maxX = min(maskWidth - 1, cx + radius)
-                let minY = max(0, cy - radius)
-                let maxY = min(maskHeight - 1, cy + radius)
-
-                for y in minY...maxY {
-                    for x in minX...maxX {
-                        let dx = x - cx
-                        let dy = y - cy
-                        if dx * dx + dy * dy <= radius * radius {
-                            bytes[y * maskWidth + x] = 255
-                        }
+            for y in minY...maxY {
+                for x in minX...maxX {
+                    let dx = x - cx
+                    let dy = y - cy
+                    if dx * dx + dy * dy <= radius * radius {
+                        bytes[y * maskWidth + x] = 255
                     }
                 }
             }
