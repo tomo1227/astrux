@@ -383,6 +383,7 @@ struct ContentView: View {
                 persistProjectState()
             }
             .onChange(of: baseImageIndex) { _, _ in
+                invalidateDetectedStarsForBaseImageChange()
                 persistProjectState()
                 resetPreviewZoom()
             }
@@ -1064,6 +1065,19 @@ struct ContentView: View {
     private func clearStarSelectionHistory() {
         starSelectionUndoHistory.removeAll(keepingCapacity: true)
         starSelectionRedoHistory.removeAll(keepingCapacity: true)
+    }
+
+    /// ベース画像変更時に、旧ベース由来の星検出結果を無効化する。
+    private func invalidateDetectedStarsForBaseImageChange() {
+        guard !detectedStars.isEmpty || lastDetectedStarMaxDimension != nil else { return }
+        detectedStars = []
+        lastDetectedStarMaxDimension = nil
+        clearStarSelectionHistory()
+
+        if currentStep > 1 {
+            currentStep = 1
+        }
+        statusMessage = "ベース画像を変更したため、星検出をやり直してください。"
     }
 
     @MainActor
@@ -1914,6 +1928,7 @@ struct ContentView: View {
         statusMessage = "前回の画像セットをキャッシュから復元しました（\(sourceImages.count)枚）。"
     }
 
+    /// プロジェクトごとの画像/マスクキャッシュ保存先を返す。
     private func projectCacheDirectoryURL() -> URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
@@ -1926,6 +1941,7 @@ struct ContentView: View {
         projectCacheDirectoryURL().appendingPathComponent(Self.groundMaskFileName, isDirectory: false)
     }
 
+    /// スタック処理側が参照する最新地上マスクの共有パスを返す。
     private func latestGroundMaskPNGURL() -> URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
@@ -1935,6 +1951,7 @@ struct ContentView: View {
             .appendingPathComponent("latest_ground_mask.png", isDirectory: false)
     }
 
+    /// 現在のブラシマスクをPNG保存し、プロジェクト用と最新共有用の両方を更新する。
     private func saveGroundMaskPNG() {
         let resolution = Self.brushMaskResolution
         guard groundBrushMask.count == resolution * resolution else { return }
@@ -1989,6 +2006,7 @@ struct ContentView: View {
         }
     }
 
+    /// 地上マスクPNGを削除して、古いマスク誤参照を防ぐ。
     private func clearGroundMaskPNGIfNeeded() {
         let projectURL = groundMaskPNGURL()
         let latestURL = latestGroundMaskPNGURL()
@@ -2025,6 +2043,7 @@ struct ContentView: View {
         }
     }
 
+    /// Photos資産から画像本体・表示名・Exif要約・メタ情報を一括取得する。
     private func loadImagePayload(from asset: PHAsset) async -> (image: UIImage, name: String, exif: PhotoExifSummary, properties: [CFString: Any])? {
         await withCheckedContinuation { continuation in
             let options = PHImageRequestOptions()
@@ -2147,10 +2166,28 @@ struct ContentView: View {
         return "1/\(denominator)s"
     }
 
+    /// UI状態を固定してバックグラウンドでスタックを実行し、結果を画面へ反映する。
     @MainActor
     private func stackSelectedImages() async {
         guard sourceImages.count >= 2 else {
             statusMessage = "2枚以上の写真を選んでください"
+            return
+        }
+
+        guard !detectedStars.isEmpty else {
+            if currentStep > 1 {
+                currentStep = 1
+            }
+            statusMessage = "先に星検出を実行してください（ベース変更後は再検出が必要です）。"
+            return
+        }
+
+        let selectedStars = detectedStars.filter(\.isSelected)
+        guard selectedStars.count >= 3 else {
+            if currentStep > 1 {
+                currentStep = 1
+            }
+            statusMessage = "位置合わせには3個以上の星選択が必要です。星検出ステップで選択を見直してください。"
             return
         }
 
@@ -2159,10 +2196,8 @@ struct ContentView: View {
         isProcessing = true
         statusMessage = "解析→星位置合わせ→スタック処理中..."
 
-        var images = sourceImages
-        if images.indices.contains(baseImageIndex) {
-            images.swapAt(0, baseImageIndex)
-        }
+        let images = sourceImages
+        let referenceIndex = min(max(baseImageIndex, 0), max(images.count - 1, 0))
 
         let mode = stackMode
         let groundMode = groundStackMode
@@ -2174,11 +2209,10 @@ struct ContentView: View {
         let selectedWeightedBoost = weightedStarBoost
         let selectedFeather = featherRadius
         let selectedExposure = exposureCompensation
-        let selectedStars = detectedStars.filter(\.isSelected)
-
         let result = await Task.detached(priority: .userInitiated) {
             ImageStackProcessor.buildStackedImage(
                 from: images,
+                referenceIndex: referenceIndex,
                 skyMode: mode,
                 groundMode: groundMode,
                 blendPolicy: selectedBlendPolicy,
@@ -2203,6 +2237,7 @@ struct ContentView: View {
         }
     }
 
+    /// 生成画像をHEIFで一時出力し、写真ライブラリへ保存する。
     @MainActor
     private func saveToCameraRoll() async {
         guard let image = stackedImage else {
@@ -2240,6 +2275,7 @@ struct ContentView: View {
             : "保存に失敗しました"
     }
 
+    /// 現在の結果画像を指定形式で書き出し、共有シートへ渡す。
     private func exportCurrentImage(as format: ExportFormat) {
         guard let image = stackedImage else {
             statusMessage = "書き出す画像がありません"
@@ -2247,7 +2283,7 @@ struct ContentView: View {
         }
 
         let metadata = exportMetadataForCurrentImage()
-        let fileData = makeImageData(from: image, format: format, metadata: metadata)
+        let fileData = makeImageData(from: image, format: format, metadata: metadata, isFinalOutput: true)
 
         guard let fileData else {
             statusMessage = "\(format.displayName)書き出しに失敗しました"
@@ -2266,10 +2302,17 @@ struct ContentView: View {
         }
     }
 
-    private func makeImageData(from image: UIImage, format: ExportFormat, metadata: [CFString: Any]?) -> Data? {
+    /// 出力形式ごとのエンコード設定（JPEG品質など）を切り替えてデータ化する。
+    private func makeImageData(
+        from image: UIImage,
+        format: ExportFormat,
+        metadata: [CFString: Any]?,
+        isFinalOutput: Bool = false
+    ) -> Data? {
         switch format {
         case .jpeg:
-            return encodeImage(image, utType: .jpeg, quality: 0.75, metadata: metadata)
+            let jpegQuality: CGFloat = isFinalOutput ? 1.0 : 0.75
+            return encodeImage(image, utType: .jpeg, quality: jpegQuality, metadata: metadata)
         case .heif:
             return encodeImage(image, utType: .heic, quality: 0.92, metadata: metadata)
         case .tiff:
@@ -2279,6 +2322,7 @@ struct ContentView: View {
         }
     }
 
+    /// CGImageDestinationを使ってメタデータ付きで画像エンコードする。
     private func encodeImage(_ image: UIImage, utType: UTType, quality: CGFloat?, metadata: [CFString: Any]?) -> Data? {
         guard let cgImage = image.cgImage else { return nil }
 
@@ -2321,12 +2365,14 @@ struct ContentView: View {
         }
     }
 
+    /// 書き出しファイル名に使うタイムスタンプ文字列を生成する。
     private static func timestampString() -> String {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyyMMdd_HHmmss"
         return formatter.string(from: Date())
     }
 
+    /// 読み込み画像と結果画像を90度時計回りに回転する。
     private func rotateImagesClockwise() {
         guard !sourceImages.isEmpty || stackedImage != nil else { return }
         guard !isProcessing else { return }

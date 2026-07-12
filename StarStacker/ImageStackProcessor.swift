@@ -12,6 +12,7 @@ struct ImageStackProcessor {
 
     nonisolated static func buildStackedImage(
         from uiImages: [UIImage],
+        referenceIndex: Int,
         skyMode: StackMode,
         groundMode: StackMode,
         blendPolicy: BlendPolicy,
@@ -27,6 +28,7 @@ struct ImageStackProcessor {
     ) -> UIImage? {
         StarStackProcessor.buildStackedImage(
             from: uiImages,
+            referenceIndex: referenceIndex,
             skyMode: skyMode,
             groundMode: groundMode,
             blendPolicy: blendPolicy,

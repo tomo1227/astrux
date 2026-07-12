@@ -48,6 +48,7 @@ struct StarStackProcessor {
 
     nonisolated private static let sharedCIContext = CIContext()
 
+    /// 1枚画像からDoGで星候補を検出する（プレビュー/保存前提の軽量入口）。
     nonisolated static func detectStarsDoG(from image: UIImage, maxDimension: Int) -> [StarPoint] {
         guard let ciImage = normalizedCIImage(from: image) else { return [] }
 
@@ -60,38 +61,10 @@ struct StarStackProcessor {
         return StarDetectProcessor.detectStarsDoG(from: cgImage, maxDimension: maxDimension)
     }
 
-    private static func dogPercentileThreshold(_ values: [Float], maxValue: Float, percentile: Float) -> Float {
-        guard !values.isEmpty, maxValue > 0 else { return 0 }
-
-        let bins = 512
-        var histogram = [Int](repeating: 0, count: bins)
-        var positiveCount = 0
-
-        for value in values where value > 0 {
-            let normalized = min(max(value / maxValue, 0), 1)
-            let bin = min(bins - 1, Int(normalized * Float(bins - 1)))
-            histogram[bin] += 1
-            positiveCount += 1
-        }
-
-        guard positiveCount > 0 else { return 0 }
-
-        let clampedPercentile = min(max(percentile, 0), 1)
-        let target = Int(Float(positiveCount) * clampedPercentile)
-        var cumulative = 0
-
-        for (index, count) in histogram.enumerated() {
-            cumulative += count
-            if cumulative >= target {
-                return Float(index) / Float(bins - 1) * maxValue
-            }
-        }
-
-        return maxValue
-    }
-
+    /// 画像群を位置合わせ・スタック・空地合成し、最終出力UIImageを生成する。
     nonisolated static func buildStackedImage(
         from uiImages: [UIImage],
+        referenceIndex: Int,
         skyMode: StackMode,
         groundMode: StackMode,
         blendPolicy: BlendPolicy,
@@ -137,9 +110,11 @@ struct StarStackProcessor {
 
         let persistedStars = loadDetectedStarsFromJSON()
         let starsForMask = selectedDetectedStars.isEmpty ? persistedStars : selectedDetectedStars
+        let clampedReferenceIndex = min(max(referenceIndex, 0), preparedImages.count - 1)
 
         let alignedImages = alignWithReferenceStars(
             images: preparedImages,
+            referenceIndex: clampedReferenceIndex,
             referenceStars: starsForMask,
             extent: targetExtent,
             context: context
@@ -246,6 +221,7 @@ struct StarStackProcessor {
         return UIImage(cgImage: cgImage, scale: first.scale, orientation: .up)
     }
 
+    /// アライン済みフレームを指定モードで合成する。
     private static func stackAlignedFrames(
         _ images: [CIImage],
         mode: StackMode,
@@ -308,6 +284,7 @@ struct StarStackProcessor {
         }
     }
 
+    /// 各フレームの露出スコアと星領域スコアを算出する。
     private static func frameMetrics(
         images: [CIImage],
         scoreMask: CIImage?,
@@ -378,6 +355,7 @@ struct StarStackProcessor {
         return raw.map { max($0 / sum, 0.0001) }
     }
 
+    /// ピクセル単位のSigmaClipで外れ値を除去しながら平均合成する。
     private static func sigmaClipComposite(
         images: [CIImage],
         sigmaK: Float,
@@ -389,44 +367,68 @@ struct StarStackProcessor {
         let height = Int(extent.height)
         guard width > 1, height > 1 else { return nil }
 
-        var renderedFrames: [[UInt8]] = []
-        renderedFrames.reserveCapacity(images.count)
-
-        for image in images {
-            var rgba = [UInt8](repeating: 0, count: width * height * 4)
-            context.render(
-                image,
-                toBitmap: &rgba,
-                rowBytes: width * 4,
-                bounds: extent,
-                format: .RGBA8,
-                colorSpace: CGColorSpace(name: CGColorSpace.sRGB)
-            )
-            renderedFrames.append(rgba)
-        }
-
         var output = [UInt8](repeating: 0, count: width * height * 4)
-        var workR = [Float](repeating: 0, count: renderedFrames.count)
-        var workG = [Float](repeating: 0, count: renderedFrames.count)
-        var workB = [Float](repeating: 0, count: renderedFrames.count)
 
-        for pixel in 0..<(width * height) {
-            for (frameIndex, frame) in renderedFrames.enumerated() {
-                let base = pixel * 4
-                workR[frameIndex] = Float(frame[base])
-                workG[frameIndex] = Float(frame[base + 1])
-                workB[frameIndex] = Float(frame[base + 2])
+        // Full-frame buffers are memory-heavy on mobile (e.g. 10x12MP).
+        // Process line-by-line (with a tiny Y halo) to avoid any periodic tile/band seams.
+        let rowHaloY = 1
+        let frameCount = images.count
+        var workR = [Float](repeating: 0, count: frameCount)
+        var workG = [Float](repeating: 0, count: frameCount)
+        var workB = [Float](repeating: 0, count: frameCount)
+
+        for y in 0..<height {
+            autoreleasepool {
+                let paddedY = max(0, y - rowHaloY)
+                let paddedTop = min(height, y + rowHaloY + 1)
+                let paddedHeight = paddedTop - paddedY
+                let rowInPadded = y - paddedY
+                let rowBase = rowInPadded * width * 4
+
+                var renderedRows: [[UInt8]] = []
+                renderedRows.reserveCapacity(frameCount)
+
+                let rowBounds = CGRect(
+                    x: extent.minX,
+                    y: extent.minY + CGFloat(paddedY),
+                    width: CGFloat(width),
+                    height: CGFloat(paddedHeight)
+                )
+
+                for image in images {
+                    var rowStrip = [UInt8](repeating: 0, count: width * paddedHeight * 4)
+                    context.render(
+                        image,
+                        toBitmap: &rowStrip,
+                        rowBytes: width * 4,
+                        bounds: rowBounds,
+                        format: .RGBA8,
+                        colorSpace: CGColorSpace(name: CGColorSpace.sRGB)
+                    )
+                    renderedRows.append(rowStrip)
+                }
+
+                for x in 0..<width {
+                    let sampleBase = rowBase + x * 4
+
+                    for (frameIndex, frame) in renderedRows.enumerated() {
+                        workR[frameIndex] = Float(frame[sampleBase])
+                        workG[frameIndex] = Float(frame[sampleBase + 1])
+                        workB[frameIndex] = Float(frame[sampleBase + 2])
+                    }
+
+                    let r = sigmaClipMeanInPlace(&workR, validCount: frameCount, sigmaK: sigmaK, iterations: iterations) ?? 0
+                    let g = sigmaClipMeanInPlace(&workG, validCount: frameCount, sigmaK: sigmaK, iterations: iterations) ?? 0
+                    let b = sigmaClipMeanInPlace(&workB, validCount: frameCount, sigmaK: sigmaK, iterations: iterations) ?? 0
+                    let outputY = (height - 1) - y
+                    let outBase = (outputY * width + x) * 4
+
+                    output[outBase] = UInt8(min(max(Int(r.rounded()), 0), 255))
+                    output[outBase + 1] = UInt8(min(max(Int(g.rounded()), 0), 255))
+                    output[outBase + 2] = UInt8(min(max(Int(b.rounded()), 0), 255))
+                    output[outBase + 3] = 255
+                }
             }
-
-            let r = sigmaClipMean(workR, sigmaK: sigmaK, iterations: iterations) ?? 0
-            let g = sigmaClipMean(workG, sigmaK: sigmaK, iterations: iterations) ?? 0
-            let b = sigmaClipMean(workB, sigmaK: sigmaK, iterations: iterations) ?? 0
-
-            let outBase = pixel * 4
-            output[outBase] = UInt8(min(max(Int(r.rounded()), 0), 255))
-            output[outBase + 1] = UInt8(min(max(Int(g.rounded()), 0), 255))
-            output[outBase + 2] = UInt8(min(max(Int(b.rounded()), 0), 255))
-            output[outBase + 3] = 255
         }
 
         guard let provider = CGDataProvider(data: Data(output) as CFData),
@@ -449,44 +451,77 @@ struct StarStackProcessor {
         return CIImage(cgImage: cg).cropped(to: extent)
     }
 
-    private static func sigmaClipMean(_ values: [Float], sigmaK: Float, iterations: Int) -> Float? {
-        guard !values.isEmpty else { return nil }
-        var working = values
+    /// 同一バッファ上で外れ値を詰め直し、再割り当てなしでSigmaClip平均を返す。
+    private static func sigmaClipMeanInPlace(
+        _ values: inout [Float],
+        validCount: Int,
+        sigmaK: Float,
+        iterations: Int
+    ) -> Float? {
+        guard validCount > 0, values.count >= validCount else { return nil }
+        var count = validCount
 
         for _ in 0..<max(iterations, 0) {
-            if working.count < 2 { break }
-            let n = Float(working.count)
-            let mean = working.reduce(0, +) / n
-            let variance = working.reduce(Float(0)) { partial, value in
-                let d = value - mean
-                return partial + d * d
-            } / n
-            let std = sqrt(max(variance, 0))
+            if count < 2 { break }
+
+            var sum: Float = 0
+            for i in 0..<count { sum += values[i] }
+            let mean = sum / Float(count)
+
+            var varianceSum: Float = 0
+            for i in 0..<count {
+                let d = values[i] - mean
+                varianceSum += d * d
+            }
+            let std = sqrt(max(varianceSum / Float(count), 0))
             if std <= 1e-6 { break }
 
             let limit = max(sigmaK, 0.1) * std
-            let filtered = working.filter { abs($0 - mean) <= limit }
-            if filtered.isEmpty || filtered.count == working.count {
+            var writeIndex = 0
+            for readIndex in 0..<count {
+                let v = values[readIndex]
+                if abs(v - mean) <= limit {
+                    values[writeIndex] = v
+                    writeIndex += 1
+                }
+            }
+
+            if writeIndex == 0 || writeIndex == count {
                 break
             }
-            working = filtered
+            count = writeIndex
         }
 
-        guard !working.isEmpty else { return nil }
-        return working.reduce(0, +) / Float(working.count)
+        guard count > 0 else { return nil }
+        var total: Float = 0
+        for i in 0..<count { total += values[i] }
+        return total / Float(count)
     }
 
+    /// 保存済み基準星を使って各フレームの類似変換を推定し、参照フレームへ整列する。
     private static func alignWithReferenceStars(
         images: [CIImage],
+        referenceIndex: Int,
         referenceStars: [DetectedStarState],
         extent: CGRect,
         context: CIContext
     ) -> [CIImage] {
-        guard let reference = images.first else { return [] }
-        guard referenceStars.count >= 3 else { return images }
+        guard images.indices.contains(referenceIndex) else { return images }
+        let reference = images[referenceIndex]
+
+        func reorderedWithReferenceFirst(_ frames: [CIImage]) -> [CIImage] {
+            var out: [CIImage] = [frames[referenceIndex]]
+            out.reserveCapacity(frames.count)
+            for idx in frames.indices where idx != referenceIndex {
+                out.append(frames[idx])
+            }
+            return out
+        }
+
+        guard referenceStars.count >= 3 else { return reorderedWithReferenceFirst(images) }
 
         guard let referenceLuma = renderLuma(reference, extent: extent, context: context) else {
-            return images
+            return reorderedWithReferenceFirst(images)
         }
 
         let width = Int(extent.width)
@@ -494,61 +529,110 @@ struct StarStackProcessor {
         guard width > 2, height > 2 else { return images }
 
         let referencePoints = referenceStars.map { star -> (tx: Float, ty: Float) in
-            let px = Float(min(max(star.x, 0), 1) * Double(width - 1))
-            let py = Float(min(max(star.y, 0), 1) * Double(height - 1))
+            let px = Float(Int((min(max(star.x, 0), 1) * Double(width - 1)).rounded()))
+            let py = Float(Int((min(max(star.y, 0), 1) * Double(height - 1)).rounded()))
             return (px, py)
         }
 
-        var output: [CIImage] = [reference]
-        output.reserveCapacity(images.count)
+        var alignedByIndex = images
+        alignedByIndex[referenceIndex] = reference
 
         var prior = SimilarityTransform.identity
-        for image in images.dropFirst() {
-            guard let currentLuma = renderLuma(image, extent: extent, context: context) else {
-                output.append(image)
-                continue
+        if referenceIndex + 1 < images.count {
+            for index in (referenceIndex + 1)..<images.count {
+                let image = images[index]
+                guard let currentLuma = renderLuma(image, extent: extent, context: context) else {
+                    alignedByIndex[index] = image
+                    continue
+                }
+
+                let estimated = estimateSimilarityFromReferenceStars(
+                    referenceLuma: referenceLuma,
+                    currentLuma: currentLuma,
+                    referencePoints: referencePoints,
+                    width: width,
+                    height: height,
+                    initial: prior,
+                    searchRadius: 14,
+                    minPeak: 0.15
+                )
+                prior = estimated
+
+                let affine = ciAffineFromImageSimilarity(estimated, imageHeight: height)
+                alignedByIndex[index] = image.transformed(by: affine).cropped(to: extent)
             }
-
-            let estimated = estimateSimilarityFromReferenceStars(
-                referenceLuma: referenceLuma,
-                currentLuma: currentLuma,
-                referencePoints: referencePoints,
-                width: width,
-                height: height,
-                initial: prior,
-                searchRadius: 14,
-                minPeak: 0.15
-            )
-            prior = estimated
-
-            let affine = CGAffineTransform(
-                a: CGFloat(estimated.a),
-                b: CGFloat(estimated.b),
-                c: CGFloat(-estimated.b),
-                d: CGFloat(estimated.a),
-                tx: CGFloat(estimated.tx),
-                ty: CGFloat(estimated.ty)
-            )
-            output.append(image.transformed(by: affine).cropped(to: extent))
         }
 
-        return output
+        prior = SimilarityTransform.identity
+        if referenceIndex > 0 {
+            for index in stride(from: referenceIndex - 1, through: 0, by: -1) {
+                let image = images[index]
+                guard let currentLuma = renderLuma(image, extent: extent, context: context) else {
+                    alignedByIndex[index] = image
+                    continue
+                }
+
+                let estimated = estimateSimilarityFromReferenceStars(
+                    referenceLuma: referenceLuma,
+                    currentLuma: currentLuma,
+                    referencePoints: referencePoints,
+                    width: width,
+                    height: height,
+                    initial: prior,
+                    searchRadius: 14,
+                    minPeak: 0.15
+                )
+                prior = estimated
+
+                let affine = ciAffineFromImageSimilarity(estimated, imageHeight: height)
+                alignedByIndex[index] = image.transformed(by: affine).cropped(to: extent)
+            }
+        }
+
+        return reorderedWithReferenceFirst(alignedByIndex)
+    }
+
+    /// 画像座標系(左上原点・Y下向き)で推定した類似変換をCoreImage座標系(左下原点・Y上向き)へ変換する。
+    private static func ciAffineFromImageSimilarity(_ t: SimilarityTransform, imageHeight: Int) -> CGAffineTransform {
+        let h = Float(max(imageHeight - 1, 0))
+
+        // y-down: x' = a*x - b*y + tx, y' = b*x + a*y + ty
+        // y-up  : x' = a*x + b*y + (tx - b*h)
+        //         y' = -b*x + a*y + ((1-a)*h - ty)
+        let ciTx = t.tx - t.b * h
+        let ciTy = (1 - t.a) * h - t.ty
+
+        return CGAffineTransform(
+            a: CGFloat(t.a),
+            b: CGFloat(-t.b),
+            c: CGFloat(t.b),
+            d: CGFloat(t.a),
+            tx: CGFloat(ciTx),
+            ty: CGFloat(ciTy)
+        )
     }
 
     private static func renderLuma(_ image: CIImage, extent: CGRect, context: CIContext) -> [Float]? {
-        let width = Int(extent.width)
-        let height = Int(extent.height)
-        guard width > 0, height > 0 else { return nil }
+                let width = Int(extent.width)
+                let height = Int(extent.height)
+                guard width > 0, height > 0 else { return nil }
+                guard let cg = context.createCGImage(image, from: extent) else { return nil }
 
-        var rgba = [UInt8](repeating: 0, count: width * height * 4)
-        context.render(
-            image,
-            toBitmap: &rgba,
-            rowBytes: width * 4,
-            bounds: extent,
-            format: .RGBA8,
-            colorSpace: CGColorSpace(name: CGColorSpace.sRGB)
-        )
+                var rgba = [UInt8](repeating: 0, count: width * height * 4)
+                guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+                            let bitmap = CGContext(
+                                data: &rgba,
+                                width: width,
+                                height: height,
+                                bitsPerComponent: 8,
+                                bytesPerRow: width * 4,
+                                space: colorSpace,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                            ) else {
+                        return nil
+                }
+
+                bitmap.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
 
         var luma = [Float](repeating: 0, count: width * height)
         for i in 0..<(width * height) {
@@ -885,60 +969,6 @@ struct StarStackProcessor {
         }
     }
 
-    private static func sigmaClipIndices(scores: [(index: Int, score: Float)], sigma: Float) -> [Int] {
-        guard !scores.isEmpty else { return [] }
-        let values = scores.map(\.score)
-        let mean = values.reduce(0, +) / Float(values.count)
-        let variance = values.reduce(Float(0)) { partial, value in
-            let d = value - mean
-            return partial + d * d
-        } / Float(values.count)
-        let std = max(sqrt(max(variance, 0)), 0.0001)
-        let k = max(sigma, 0.1)
-
-        return scores
-            .filter { abs($0.score - mean) <= k * std }
-            .map(\.index)
-    }
-
-    private static func normalizedWeights(
-        scores: [(index: Int, score: Float)],
-        starMask: CIImage?,
-        images: [CIImage],
-        extent: CGRect,
-        context: CIContext,
-        starBoost: Float
-    ) -> [Float] {
-        var weights = Array(repeating: Float(1), count: images.count)
-
-        let sortedValues = scores.map(\.score).sorted()
-        let median: Float
-        if sortedValues.isEmpty {
-            median = 0.5
-        } else {
-            median = sortedValues[sortedValues.count / 2]
-        }
-
-        // 「明るいほど有利」をやめ、中央値に近い露出を高評価にする。
-        for score in scores {
-            let denom = max(median, 0.04)
-            let deviation = abs(score.score - median) / denom
-            weights[score.index] = 1.0 / (1.0 + deviation * 2.2)
-        }
-
-        if let starMask {
-            let starScores = maskedLuminanceScores(images: images, mask: starMask, extent: extent, context: context)
-            for starScore in starScores {
-                let boostBase = 1 + max(0, starScore.score) * max(0, starBoost - 1)
-                let boost = min(boostBase, 1.8)
-                weights[starScore.index] *= boost
-            }
-        }
-
-        let sum = max(weights.reduce(0, +), 0.0001)
-        return weights.map { max($0 / sum, 0.0001) }
-    }
-
     private static func trimmedImages(
         images: [CIImage],
         scores: [(index: Int, score: Float)],
@@ -956,6 +986,7 @@ struct StarStackProcessor {
         return selected.isEmpty ? images : selected
     }
 
+    /// マスク領域の平均輝度を基準フレームへ寄せる露出正規化。
     private static func normalizeExposure(
         _ images: [CIImage],
         mask: CIImage?,
@@ -1156,334 +1187,6 @@ struct StarStackProcessor {
         return Float(pixel[0]) / 255.0
     }
 
-    private static func alignImages(_ images: [CIImage], context: CIContext, extent: CGRect) -> [CIImage] {
-        guard let reference = images.first else { return [] }
-
-        let referenceStars = detectStars(in: reference, context: context, extent: extent)
-        if referenceStars.count < 6 {
-            return images
-        }
-
-        let referenceTop = Array(referenceStars.prefix(80))
-        var aligned: [CIImage] = [reference]
-        aligned.reserveCapacity(images.count)
-        var backupCandidates: [(image: CIImage, score: Float)] = []
-        backupCandidates.reserveCapacity(max(images.count - 1, 0))
-
-        for image in images.dropFirst() {
-            let stars = detectStars(in: image, context: context, extent: extent)
-            let movingTop = Array(stars.prefix(80))
-            guard movingTop.count >= 8 else { continue }
-
-            let transform =
-                estimateTransform(moving: movingTop, reference: referenceTop)
-                ?? estimateTranslationTransform(moving: movingTop, reference: referenceTop)
-            guard let transform else { continue }
-
-            // 誤った変換を通すと星が線状に流れるため、品質閾値を満たすフレームのみ採用する。
-            let metrics = evaluateTransform(transform: transform, moving: movingTop, reference: referenceTop)
-            let inlierRatio = Float(metrics.inliers) / Float(max(movingTop.count, 1))
-            let rmse = sqrt(max(metrics.meanSquaredError, 0))
-            let transformed = apply(transform: transform, to: image, extent: extent)
-
-            if inlierRatio >= 0.22, rmse <= 2.4 {
-                aligned.append(transformed)
-                continue
-            }
-
-            // 厳格条件に落ちても、品質スコアが十分なものは予備候補として保持する。
-            if inlierRatio >= 0.15, rmse <= 3.1 {
-                let score = inlierRatio / max(rmse, 0.001)
-                backupCandidates.append((image: transformed, score: score))
-            }
-        }
-
-        // 採用枚数が少なすぎるとノイズ低減効果が失われるため、予備候補を高品質順で補う。
-        let minimumAccepted = min(max(3, images.count / 3), images.count)
-        if aligned.count < minimumAccepted, !backupCandidates.isEmpty {
-            let needed = minimumAccepted - aligned.count
-            let sortedBackups = backupCandidates.sorted(by: { $0.score > $1.score })
-            for candidate in sortedBackups.prefix(max(needed, 0)) {
-                aligned.append(candidate.image)
-            }
-        }
-
-        // 品質を満たすフレームがない場合は、未アライン画像を混ぜず基準フレームのみ返す。
-        if aligned.count < 2 {
-            return [reference]
-        }
-
-        return aligned
-    }
-
-    private static func detectStars(in image: CIImage, context: CIContext, extent: CGRect) -> [StarPoint] {
-        let maxSide = max(extent.width, extent.height)
-        let scale = maxSide > 1024 ? (1024 / maxSide) : 1
-        let scaled = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        let scaledExtent = scaled.extent.integral
-
-        let gray = CIFilter.colorControls()
-        gray.inputImage = scaled
-        gray.saturation = 0
-
-        let blur = CIFilter.gaussianBlur()
-        blur.inputImage = gray.outputImage
-        blur.radius = 1.2
-
-        let filtered = (blur.outputImage ?? gray.outputImage ?? scaled)
-            .cropped(to: scaledExtent)
-
-        guard let cg = context.createCGImage(filtered, from: scaledExtent) else {
-            return []
-        }
-
-        let width = cg.width
-        let height = cg.height
-        guard width > 10, height > 10 else { return [] }
-
-        var rgba = [UInt8](repeating: 0, count: width * height * 4)
-        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
-              let bitmap = CGContext(
-                data: &rgba,
-                width: width,
-                height: height,
-                bitsPerComponent: 8,
-                bytesPerRow: width * 4,
-                space: colorSpace,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-              ) else {
-            return []
-        }
-
-        bitmap.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
-
-        var luminance = [Float](repeating: 0, count: width * height)
-        for y in 0..<height {
-            for x in 0..<width {
-                let i = (y * width + x) * 4
-                luminance[y * width + x] =
-                    0.2126 * Float(rgba[i]) +
-                    0.7152 * Float(rgba[i + 1]) +
-                    0.0722 * Float(rgba[i + 2])
-            }
-        }
-
-        // LoG approximation with a 4-neighborhood Laplacian.
-        var laplacian = [Float](repeating: 0, count: width * height)
-        for y in 1..<(height - 1) {
-            for x in 1..<(width - 1) {
-                let c = luminance[y * width + x]
-                let n = luminance[(y - 1) * width + x]
-                let s = luminance[(y + 1) * width + x]
-                let e = luminance[y * width + (x + 1)]
-                let w = luminance[y * width + (x - 1)]
-                laplacian[y * width + x] = max(0, 4 * c - n - s - e - w)
-            }
-        }
-
-        let stats = laplacian.reduce((sum: Float(0), sum2: Float(0), count: Float(0))) { acc, v in
-            (acc.sum + v, acc.sum2 + v * v, acc.count + 1)
-        }
-        let mean = stats.sum / max(stats.count, 1)
-        let variance = max(0, stats.sum2 / max(stats.count, 1) - mean * mean)
-        let std = sqrt(variance)
-        let threshold = mean + std * 2.2
-
-        var stars: [StarPoint] = []
-        stars.reserveCapacity(300)
-
-        for y in 2..<(height - 2) {
-            for x in 2..<(width - 2) {
-                let value = laplacian[y * width + x]
-                if value < threshold { continue }
-
-                var localMax = true
-                for oy in -1...1 {
-                    for ox in -1...1 where !(ox == 0 && oy == 0) {
-                        if laplacian[(y + oy) * width + (x + ox)] >= value {
-                            localMax = false
-                            break
-                        }
-                    }
-                    if !localMax { break }
-                }
-                if !localMax { continue }
-
-                let sx = Float(CGFloat(x) / scale)
-                let sy = Float(CGFloat(y) / scale)
-                stars.append(StarPoint(x: sx, y: sy, brightness: value))
-            }
-        }
-
-        return Array(stars.sorted(by: { $0.brightness > $1.brightness }).prefix(260))
-    }
-
-    private static func estimateTransform(moving: [StarPoint], reference: [StarPoint]) -> Transform? {
-        let movingTop = Array(moving.prefix(80))
-        let referenceTop = Array(reference.prefix(80))
-        guard movingTop.count >= 8, referenceTop.count >= 8 else { return nil }
-
-        var bestTransform: Transform?
-        var bestInlierCount = 0
-        var bestMeanError = Float.greatestFiniteMagnitude
-
-        // RANSAC-like random pair matching to estimate translation + rotation.
-        for _ in 0..<420 {
-            guard let ma = movingTop.randomElement(),
-                  let mb = movingTop.randomElement(),
-                  let ra = referenceTop.randomElement(),
-                  let rb = referenceTop.randomElement() else {
-                continue
-            }
-
-            let mdx = mb.x - ma.x
-            let mdy = mb.y - ma.y
-            let rdx = rb.x - ra.x
-            let rdy = rb.y - ra.y
-
-            let movingDist = hypotf(mdx, mdy)
-            let referenceDist = hypotf(rdx, rdy)
-            if movingDist < 12 || referenceDist < 12 { continue }
-
-            let distanceRatio = referenceDist / movingDist
-            if distanceRatio < 0.985 || distanceRatio > 1.015 { continue }
-
-            let movingAngle = atan2f(mdy, mdx)
-            let referenceAngle = atan2f(rdy, rdx)
-            let rotation = referenceAngle - movingAngle
-            // 連写スタックでは回転差は通常かなり小さいため、許容角度を狭める。
-            if abs(rotation) > Float.pi / 18 { continue }
-
-            let cosR = cosf(rotation)
-            let sinR = sinf(rotation)
-            let dx = ra.x - (ma.x * cosR - ma.y * sinR)
-            let dy = ra.y - (ma.x * sinR + ma.y * cosR)
-            let candidate = Transform(dx: dx, dy: dy, rotation: rotation)
-
-            let evaluation = evaluateTransform(transform: candidate, moving: movingTop, reference: referenceTop)
-            let inliers = evaluation.inliers
-            let meanError = evaluation.meanSquaredError
-            if inliers > bestInlierCount || (inliers == bestInlierCount && meanError < bestMeanError) {
-                bestInlierCount = inliers
-                bestMeanError = meanError
-                bestTransform = candidate
-            }
-        }
-
-        let minRequiredInliers = max(10, Int(Float(movingTop.count) * 0.22))
-        guard let transform = bestTransform, bestInlierCount >= minRequiredInliers else { return nil }
-        return refineTransform(transform, moving: movingTop, reference: referenceTop)
-    }
-
-    private static func estimateTranslationTransform(moving: [StarPoint], reference: [StarPoint]) -> Transform? {
-        let movingTop = Array(moving.prefix(60))
-        let referenceTop = Array(reference.prefix(60))
-        guard movingTop.count >= 8, referenceTop.count >= 8 else { return nil }
-
-        var bestTransform: Transform?
-        var bestInlierCount = 0
-        var bestMeanError = Float.greatestFiniteMagnitude
-
-        // 回転差が小さいケース向けに、平行移動のみで合わせるフォールバック。
-        for m in movingTop {
-            for r in referenceTop {
-                let candidate = Transform(dx: r.x - m.x, dy: r.y - m.y, rotation: 0)
-                let evaluation = evaluateTransform(transform: candidate, moving: movingTop, reference: referenceTop)
-                let inliers = evaluation.inliers
-                let meanError = evaluation.meanSquaredError
-                if inliers > bestInlierCount || (inliers == bestInlierCount && meanError < bestMeanError) {
-                    bestInlierCount = inliers
-                    bestMeanError = meanError
-                    bestTransform = candidate
-                }
-            }
-        }
-
-        let minRequiredInliers = max(8, Int(Float(movingTop.count) * 0.18))
-        guard let transform = bestTransform, bestInlierCount >= minRequiredInliers else { return nil }
-        return refineTransform(transform, moving: movingTop, reference: referenceTop)
-    }
-
-    private static func evaluateTransform(
-        transform: Transform,
-        moving: [StarPoint],
-        reference: [StarPoint]
-    ) -> (inliers: Int, meanSquaredError: Float) {
-        let cosR = cosf(transform.rotation)
-        let sinR = sinf(transform.rotation)
-        let thresholdSquared: Float = 16
-
-        var inliers = 0
-        var errorSum: Float = 0
-        for m in moving {
-            let tx = m.x * cosR - m.y * sinR + transform.dx
-            let ty = m.x * sinR + m.y * cosR + transform.dy
-
-            var bestDistanceSquared = Float.greatestFiniteMagnitude
-            for r in reference {
-                let dx = tx - r.x
-                let dy = ty - r.y
-                let d2 = dx * dx + dy * dy
-                if d2 < bestDistanceSquared {
-                    bestDistanceSquared = d2
-                }
-            }
-
-            if bestDistanceSquared <= thresholdSquared {
-                inliers += 1
-                errorSum += bestDistanceSquared
-            }
-        }
-
-        let meanError = inliers > 0 ? (errorSum / Float(inliers)) : Float.greatestFiniteMagnitude
-        return (inliers, meanError)
-    }
-
-    private static func refineTransform(_ transform: Transform, moving: [StarPoint], reference: [StarPoint]) -> Transform {
-        let cosR = cosf(transform.rotation)
-        let sinR = sinf(transform.rotation)
-        let thresholdSquared: Float = 16
-
-        var residualX: Float = 0
-        var residualY: Float = 0
-        var count: Float = 0
-
-        for m in moving {
-            let tx = m.x * cosR - m.y * sinR + transform.dx
-            let ty = m.x * sinR + m.y * cosR + transform.dy
-
-            var nearest: StarPoint?
-            var bestDistanceSquared = Float.greatestFiniteMagnitude
-            for r in reference {
-                let dx = tx - r.x
-                let dy = ty - r.y
-                let d2 = dx * dx + dy * dy
-                if d2 < bestDistanceSquared {
-                    bestDistanceSquared = d2
-                    nearest = r
-                }
-            }
-
-            guard let nearest, bestDistanceSquared <= thresholdSquared else { continue }
-            residualX += nearest.x - tx
-            residualY += nearest.y - ty
-            count += 1
-        }
-
-        guard count >= 6 else { return transform }
-        return Transform(
-            dx: transform.dx + residualX / count,
-            dy: transform.dy + residualY / count,
-            rotation: transform.rotation
-        )
-    }
-
-    private static func apply(transform: Transform, to image: CIImage, extent: CGRect) -> CIImage {
-        let matrix = CGAffineTransform(rotationAngle: CGFloat(transform.rotation))
-            .concatenating(CGAffineTransform(translationX: CGFloat(transform.dx), y: CGFloat(transform.dy)))
-        return image.transformed(by: matrix).cropped(to: extent)
-    }
-
     nonisolated static func makeBrushOverlayImage(from mask: [UInt8], resolution: Int) -> UIImage? {
         guard resolution > 0, mask.count == resolution * resolution else { return nil }
 
@@ -1557,6 +1260,7 @@ struct StarStackProcessor {
             .cropped(to: target)
     }
 
+    /// 選択されたBlendPolicyに従って空と地上を合成する。
     private static func blendSkyAndGround(
         sky: CIImage,
         ground: CIImage,
@@ -1632,6 +1336,7 @@ struct StarStackProcessor {
         }
     }
 
+    /// Rust実装に合わせたマスクぼかし＋2層ブレンド。
     private static func rustStyleComposite(
         sky: CIImage,
         ground: CIImage,
@@ -1781,53 +1486,4 @@ struct StarStackProcessor {
         return softenedMask(mask, radius: 1.8, extent: extent)
     }
 
-    private static func makeGroundMask(
-        extent: CGRect,
-        groundBrushMask: [UInt8],
-        brushMaskResolution: Int
-    ) -> CIImage? {
-        guard brushMaskResolution > 0,
-              groundBrushMask.count == brushMaskResolution * brushMaskResolution else {
-            return nil
-        }
-
-        let maskWidth = 1024
-        let ratio = Double(extent.height / max(extent.width, 1))
-        let maskHeight = max(Int(Double(maskWidth) * ratio), 64)
-        var bytes = [UInt8](repeating: 0, count: maskWidth * maskHeight)
-
-        for x in 0..<maskWidth {
-            for y in 0..<maskHeight {
-                let bx = min(brushMaskResolution - 1, (x * brushMaskResolution) / maskWidth)
-                let by = min(brushMaskResolution - 1, (y * brushMaskResolution) / maskHeight)
-                let groundValue = Int(groundBrushMask[by * brushMaskResolution + bx])
-
-                // ground mask: white=ground, black=sky
-                bytes[y * maskWidth + x] = UInt8(groundValue)
-            }
-        }
-
-        guard let provider = CGDataProvider(data: Data(bytes) as CFData),
-              let cgMask = CGImage(
-                width: maskWidth,
-                height: maskHeight,
-                bitsPerComponent: 8,
-                bitsPerPixel: 8,
-                bytesPerRow: maskWidth,
-                space: CGColorSpaceCreateDeviceGray(),
-                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
-                provider: provider,
-                decode: nil,
-                shouldInterpolate: true,
-                intent: .defaultIntent
-              ) else {
-            return nil
-        }
-
-        let mask = CIImage(cgImage: cgMask)
-            .transformed(by: CGAffineTransform(scaleX: extent.width / CGFloat(maskWidth), y: extent.height / CGFloat(maskHeight)))
-            .transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY))
-            .cropped(to: extent)
-        return mask
-    }
 }
