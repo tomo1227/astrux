@@ -10,19 +10,16 @@ help:
 	@echo "  make -C tools ss_composite_test_swift_dry_run"
 
 sd_test:
-	swift swift/star_detect/main.swift ../testdata/img1.jpg ../output/aaa_detect.jpg --max-dimension 1536
+	swift swift/star_detect/main.swift ../testdata/stack/img1.jpg ../output/star_detect.jpg --max-dimension 1536
 
 sd_test_fast:
-	swift -O swift/star_detect/main.swift ../testdata/img1.jpg ../output/aaa_detect.jpg --max-dimension 1536
+	swift -O swift/star_detect/main.swift ../testdata/stack/img1.jpg ../output/aaa_detect.jpg --output-json ../output/star_detect.json --max-dimension 1536
 
 dg_test:
-	swift swift/ss_composite_flow/detection_ground.swift ../testdata/aaa.jpg ../output/aaa_ground_mask.png $(EXTRA)
+	swift swift/ss_composite_flow/detection_ground.swift ../testdata/aaa.jpg ../output/ground_mask.png
 
 dg_test_fast:
-	swift -O swift/ss_composite_flow/detection_ground.swift ../testdata/aaa.jpg ../output/aaa_ground_mask.png $(EXTRA)
+	swift -O swift/ground_detect/main.swift ../testdata/stack/img1.jpg ../output/ground_mask.png --analysis-max-dimension 1500 --stars ../output/star_detect.json
 
-ss_composite_test_swift:
-	swift swift/ss_composite_flow/run_ss_composite.swift
-
-ss_composite_test_swift_dry_run:
-	swift swift/ss_composite_flow/run_ss_composite.swift --dry-run
+ss_test_fast:
+	swift -O swift/star_stack/main.swift ../testdata/stack ../output/composite.jpg --reference-image ../testdata/stack/img1.jpg --reference-stars ../output/star_detect.json --ground-mask ../output/ground_mask.png --stack-mode sigma-clip
