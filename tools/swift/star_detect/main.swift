@@ -31,26 +31,26 @@ struct Cli {
 }
 
 struct GrayImageF32 {
-	let width: UInt32
-	let height: UInt32
+	let width: Int
+	let height: Int
 	let data: [Float]
 
-	static func fromLuma8(width: UInt32, height: UInt32, luma: [UInt8]) -> Self {
-		let expectedCount = Int(width * height)
+	static func fromLuma8(width: Int, height: Int, luma: [UInt8]) -> Self {
+		let expectedCount = width * height
 		precondition(luma.count == expectedCount, "luma count must match width * height")
 
 		let data = luma.map { Float($0) / 255.0 }
 		return Self(width: width, height: height, data: data)
 	}
 
-	func index(_ x: UInt32, _ y: UInt32) -> Int {
-		Int(y * width + x)
+	func index(_ x: Int, _ y: Int) -> Int {
+		y * width + x
 	}
 
 	// 指定座標が範囲外なら最も近い有効座標へクランプして値を返す
-	func getClamped(_ x: Int32, _ y: Int32) -> Float {
-		let cx = UInt32(Swift.max(0, Swift.min(Int32(width) - 1, x)))
-		let cy = UInt32(Swift.max(0, Swift.min(Int32(height) - 1, y)))
+	func getClamped(_ x: Int, _ y: Int) -> Float {
+		let cx = Swift.max(0, Swift.min(width - 1, x))
+		let cy = Swift.max(0, Swift.min(height - 1, y))
 		return data[index(cx, cy)]
 	}
 }
@@ -396,7 +396,7 @@ func gaussianBlur(_ image: GrayImageF32, sigma: Float) throws -> [Float] {
 	}
 
 	let kernel = try gaussianKernel1D(sigma)
-	let radius = Int32(kernel.count / 2)
+	let radius = kernel.count / 2
 
 	var temp = [Float](repeating: 0.0, count: image.data.count)
 	var out = [Float](repeating: 0.0, count: image.data.count)
@@ -405,8 +405,8 @@ func gaussianBlur(_ image: GrayImageF32, sigma: Float) throws -> [Float] {
 		for x in 0..<image.width {
 			var sum: Float = 0.0
 			for (kIdx, k) in kernel.enumerated() {
-				let dx = Int32(kIdx) - radius
-				sum += image.getClamped(Int32(x) + dx, Int32(y)) * k
+				let dx = kIdx - radius
+				sum += image.getClamped(x + dx, y) * k
 			}
 			temp[image.index(x, y)] = sum
 		}
@@ -416,8 +416,8 @@ func gaussianBlur(_ image: GrayImageF32, sigma: Float) throws -> [Float] {
 		for x in 0..<image.width {
 			var sum: Float = 0.0
 			for (kIdx, k) in kernel.enumerated() {
-				let dy = Int32(kIdx) - radius
-				let sy = UInt32(Swift.max(0, Swift.min(Int32(image.height) - 1, Int32(y) + dy)))
+				let dy = kIdx - radius
+				let sy = Swift.max(0, Swift.min(image.height - 1, y + dy))
 				sum += temp[image.index(x, sy)] * k
 			}
 			out[image.index(x, y)] = sum
@@ -427,9 +427,9 @@ func gaussianBlur(_ image: GrayImageF32, sigma: Float) throws -> [Float] {
 	return out
 }
 
-func localStdMap(_ dog: [Float], width: UInt32, height: UInt32, radius: UInt32) throws -> [Float] {
-	let w = Int(width)
-	let h = Int(height)
+func localStdMap(_ dog: [Float], width: Int, height: Int, radius: Int) throws -> [Float] {
+	let w = width
+	let h = height
 	guard w > 0, h > 0, dog.count == w * h else {
 		throw StarDetectError.invalidArguments("localStdMap: invalid input size")
 	}
@@ -485,13 +485,13 @@ func localStdMap(_ dog: [Float], width: UInt32, height: UInt32, radius: UInt32) 
 	return out
 }
 
-func passesEdgeRejection(_ dog: [Float], width: UInt32, x: UInt32, y: UInt32, edgeRatioMax: Float) throws -> Bool {
+func passesEdgeRejection(_ dog: [Float], width: Int, x: Int, y: Int, edgeRatioMax: Float) throws -> Bool {
 	guard width > 0, edgeRatioMax > 0 else {
 		return false
 	}
 
-	let idx: (UInt32, UInt32) -> Int = { xx, yy in
-		Int(yy * width + xx)
+	let idx: (Int, Int) -> Int = { xx, yy in
+		yy * width + xx
 	}
 
 	let c = dog[idx(x, y)]
@@ -513,9 +513,9 @@ func passesEdgeRejection(_ dog: [Float], width: UInt32, x: UInt32, y: UInt32, ed
 	return score <= maxScore
 }
 
-func localProminence(_ dog: [Float], width: UInt32, x: UInt32, y: UInt32) throws -> Float {
-	let idx: (UInt32, UInt32) -> Int = { xx, yy in
-		Int(yy * width + xx)
+func localProminence(_ dog: [Float], width: Int, x: Int, y: Int) throws -> Float {
+	let idx: (Int, Int) -> Int = { xx, yy in
+		yy * width + xx
 	}
 	let center = dog[idx(x, y)]
 
@@ -607,7 +607,7 @@ func detectStarsDoG(in image: GrayImageF32, params: DogParams) throws -> [StarDe
 
 	let EDGE_RATIO_MAX: Float = 8.0
 	let PROMINENCE_FACTOR: Float = 0.6
-	let LOCAL_STD_RADIUS: UInt32 = 3
+	let LOCAL_STD_RADIUS: Int = 3
 	let MIN_SNR: Float = 2.8
 	// 孤立点除去の半径
 	let ISOLATION_RADIUS: UInt32 = 28
@@ -784,7 +784,7 @@ func dog(image: CGImage, params: DogParams, maxDimension: UInt32?) throws -> [St
 		luma[i] = UInt8(Swift.max(0, Swift.min(255, Int(y.rounded()))))
 	}
 
-	let grayF32 = GrayImageF32.fromLuma8(width: UInt32(w), height: UInt32(h), luma: luma)
+	let grayF32 = GrayImageF32.fromLuma8(width: w, height: h, luma: luma)
 
 	// DoGによる星検出
 	var detections = try detectStarsDoG(in: grayF32, params: params)
