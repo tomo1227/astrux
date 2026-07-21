@@ -2,7 +2,6 @@ import Foundation
 import UIKit
 import CoreGraphics
 
-
 struct StarDetection {
 	let x: UInt32
 	let y: UInt32
@@ -932,7 +931,11 @@ func detectSkyMaskAutoInnerWithOptions(
 	_ opts: SkyMaskOptions
 ) throws -> GrayImage {
 	let analysis = resizeGrayForAnalysis(image, opts.analysisMaxDimension)
-	let grayF32 = GrayImageF32.fromLuma8(analysis)
+	let grayF32 = GrayImageF32.fromLuma8(
+		width: analysis.width,
+		height: analysis.height,
+		luma: analysis.luma
+	)
 
 	let stars = try detectStarsDog(
 		grayF32,

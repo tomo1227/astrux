@@ -6,23 +6,8 @@ struct StarDetectProcessor {
         case dog
     }
 
-    struct GrayscaleImage: Sendable {
-        let width: UInt32
-        let height: UInt32
-        let data: [Float]
-
-        init?(width: UInt32, height: UInt32, data: [Float]) {
-            guard width > 0, height > 0, data.count == Int(width * height) else {
-                return nil
-            }
-            self.width = width
-            self.height = height
-            self.data = data
-        }
-    }
-
     struct DetectionInput: Sendable {
-        let image: GrayscaleImage
+        let image: GrayImageF32
         let sourceWidth: Int
         let sourceHeight: Int
         let downScale: Float
@@ -88,7 +73,7 @@ struct StarDetectProcessor {
     }
 
     nonisolated static func detectStars(
-        in image: GrayscaleImage,
+        in image: GrayImageF32,
         algorithm: DetectionAlgorithm = .dog
     ) -> [StarPoint] {
         detectStars(
@@ -101,7 +86,7 @@ struct StarDetectProcessor {
     }
 
     private static func detectStars(
-        in image: GrayscaleImage,
+        in image: GrayImageF32,
         sourceWidth: Int,
         sourceHeight: Int,
         downScale: Float,
@@ -161,25 +146,25 @@ struct StarDetectProcessor {
         }
     }
 
-    private static func detectStarsDoG(in image: GrayscaleImage, params: DogParams) -> [StarDetection]? {
+    private static func detectStarsDoG(in image: GrayImageF32, params: DogParams) -> [StarDetection]? {
         let width = image.width
         let height = image.height
         if width < 3 || height < 3 { return [] }
 
-        let edgeRatioMax: Float = 8.0
-        let prominenceFactor: Float = 0.6
-        let localStdRadius: UInt32 = 3
-        let minSNR: Float = 2.8
-        let isolationRadius: UInt32 = 28
-        let minNeighborStars = 3
-        let minFilteredKeep = 3
+        let EDGE_RATIO_MAX: Float = 8.0
+        let PROMINENCE_FACTOR: Float = 0.6
+        let LOCAL_STD_RADIUS: Int = 3
+        let MIN_SNR: Float = 2.8
+        let ISOLATION_RADIUS: UInt32 = 28
+        let MIN_NEIGHBOR_STARS = 3
+        let MIN_FILTERED_KEEP = 3
 
                 guard let blurredSmall = gaussianBlur(image, sigma: params.sigmaSmall),
                             let blurredLarge = gaussianBlur(image, sigma: params.sigmaLarge) else {
                         return nil
                 }
         let dog = zip(blurredSmall, blurredLarge).map { $0 - $1 }
-                let localStd = localStdMap(dog, width: width, height: height, radius: localStdRadius)
+                let localStd = localStdMap(dog, width: width, height: height, radius: LOCAL_STD_RADIUS)
 
         var candidates: [StarDetection] = []
         candidates.reserveCapacity(Int(width * height) / 64)
@@ -191,10 +176,10 @@ struct StarDetectProcessor {
                 if value < params.threshold { continue }
 
                 let snr = value / (localStd[idx] + 1e-6)
-                if snr < minSNR { continue }
+                if snr < MIN_SNR { continue }
 
-                if !passesEdgeRejection(dog, width: width, x: x, y: y, edgeRatioMax: edgeRatioMax) { continue }
-                if localProminence(dog, width: width, x: x, y: y) < params.threshold * prominenceFactor { continue }
+                if !passesEdgeRejection(dog, width: width, x: x, y: y, EDGE_RATIO_MAX: EDGE_RATIO_MAX) { continue }
+                if localProminence(dog, width: width, x: x, y: y) < params.threshold * PROMINENCE_FACTOR { continue }
 
                 var isLocalMax = true
                 for ny in (y - 1)...(y + 1) {
@@ -217,11 +202,11 @@ struct StarDetectProcessor {
         let selected = nonMaximumSuppression(candidates, minDistance: params.minDistance)
         let filtered = filterIsolatedDetections(
             selected,
-            isolationRadius: isolationRadius,
-            minNeighborStars: minNeighborStars
+            ISOLATION_RADIUS: ISOLATION_RADIUS,
+            MIN_NEIGHBOR_STARS: MIN_NEIGHBOR_STARS
         )
 
-        if filtered.count >= minFilteredKeep {
+        if filtered.count >= MIN_FILTERED_KEEP {
             return filtered
         }
         return selected
@@ -251,9 +236,9 @@ struct StarDetectProcessor {
         return kernel
     }
 
-    private static func gaussianBlur(_ image: GrayscaleImage, sigma: Float) -> [Float]? {
+    private static func gaussianBlur(_ image: GrayImageF32, sigma: Float) -> [Float]? {
         if sigma <= 0 {
-            return image.data
+            return image.pixels
         }
 
         let kernel = gaussianKernel1D(sigma)
@@ -261,7 +246,7 @@ struct StarDetectProcessor {
         let height = Int(image.height)
         let count = width * height
 
-        var input = image.data
+        var input = image.pixels
         var temp = [Float](repeating: 0, count: count)
         var output = [Float](repeating: 0, count: count)
 
@@ -326,7 +311,7 @@ struct StarDetectProcessor {
         return output
     }
 
-    private static func localStdMap(_ dog: [Float], width: UInt32, height: UInt32, radius: UInt32) -> [Float] {
+    private static func localStdMap(_ dog: [Float], width: Int, height: Int, radius: Int) -> [Float] {
         let w = Int(width)
         let h = Int(height)
         guard w > 0, h > 0, dog.count == w * h else { return [] }
@@ -382,9 +367,9 @@ struct StarDetectProcessor {
         return out
     }
 
-    private static func passesEdgeRejection(_ dog: [Float], width: UInt32, x: UInt32, y: UInt32, edgeRatioMax: Float) -> Bool {
-        let idx: (UInt32, UInt32) -> Int = { xx, yy in
-            Int(yy * width + xx)
+    private static func passesEdgeRejection(_ dog: [Float], width: Int, x: Int, y: Int, EDGE_RATIO_MAX: Float) -> Bool {
+        let idx: (Int, Int) -> Int = { xx, yy in
+            yy * width + xx
         }
 
         let c = dog[idx(x, y)]
@@ -402,13 +387,13 @@ struct StarDetectProcessor {
         }
 
         let score = (tr * tr) / det
-        let maxScore = ((edgeRatioMax + 1) * (edgeRatioMax + 1)) / edgeRatioMax
+        let maxScore = ((EDGE_RATIO_MAX + 1) * (EDGE_RATIO_MAX + 1)) / EDGE_RATIO_MAX
         return score <= maxScore
     }
 
-    private static func localProminence(_ dog: [Float], width: UInt32, x: UInt32, y: UInt32) -> Float {
-        let idx: (UInt32, UInt32) -> Int = { xx, yy in
-            Int(yy * width + xx)
+    private static func localProminence(_ dog: [Float], width: Int, x: Int, y: Int) -> Float {
+        let idx: (Int, Int) -> Int = { xx, yy in
+            yy * width + xx
         }
         let center = dog[idx(x, y)]
 
@@ -469,14 +454,14 @@ struct StarDetectProcessor {
 
     private static func filterIsolatedDetections(
         _ detections: [StarDetection],
-        isolationRadius: UInt32,
-        minNeighborStars: Int
+        ISOLATION_RADIUS: UInt32,
+        MIN_NEIGHBOR_STARS: Int
     ) -> [StarDetection] {
-        if detections.isEmpty || minNeighborStars == 0 {
+        if detections.isEmpty || MIN_NEIGHBOR_STARS == 0 {
             return detections
         }
 
-        let radius = Int(max(1, isolationRadius))
+        let radius = Int(max(1, ISOLATION_RADIUS))
         let r2 = Int64(radius * radius)
         let searchRange = max(1, (radius + radius - 1) / radius)
 
@@ -510,7 +495,7 @@ struct StarDetectProcessor {
                         let dy = Int64(iy - jy)
                         if dx * dx + dy * dy <= r2 {
                             neighbors += 1
-                            if neighbors >= minNeighborStars {
+                            if neighbors >= MIN_NEIGHBOR_STARS {
                                 keep[i] = true
                                 break outer
                             }

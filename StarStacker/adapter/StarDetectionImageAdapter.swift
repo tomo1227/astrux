@@ -16,13 +16,12 @@ struct CoreGraphicsStarDetectionImageAdapter: StarDetectionImageAdapter {
             return nil
         }
 
-        guard let detectionImage = StarDetectProcessor.GrayscaleImage(
+        let detectionImage = GrayImageF32(
             width: grayImage.width,
             height: grayImage.height,
-            data: grayImage.data
-        ) else {
-            return nil
-        }
+            pixels: grayImage.pixels
+        )
+        
 
         return StarDetectProcessor.DetectionInput(
             image: detectionImage,
@@ -31,12 +30,6 @@ struct CoreGraphicsStarDetectionImageAdapter: StarDetectionImageAdapter {
             downScale: downScale,
             clampedMaxDimension: clampedMaxDimension
         )
-    }
-
-    private struct GrayImageF32 {
-        let width: UInt32
-        let height: UInt32
-        let data: [Float]
     }
 
     private func makeGrayImage(from cgImage: CGImage, detectMaxSide: UInt32) -> (GrayImageF32, Float)? {
@@ -81,6 +74,6 @@ struct CoreGraphicsStarDetectionImageAdapter: StarDetectionImageAdapter {
             luma[i] = 0.299 * r + 0.587 * g + 0.114 * b
         }
 
-        return (GrayImageF32(width: UInt32(dw), height: UInt32(dh), data: luma), downScale)
+        return (GrayImageF32(width: dw, height: dh, pixels: luma), downScale)
     }
 }

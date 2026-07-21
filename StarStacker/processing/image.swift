@@ -11,17 +11,29 @@ struct GrayImageF32 {
 	let height: Int
 	let pixels: [Float]
 
-	static func fromLuma8(_ image: GrayImage) -> GrayImageF32 {
-		let px = image.luma.map { Float($0) / 255.0 }
-		return GrayImageF32(width: image.width, height: image.height, pixels: px)
-	}
-    // func index(_ x: UInt32, _ y: UInt32) -> Int {
-    //     Int(y * width + x)
-    // }
+	static func fromLuma8(width: Int, height: Int, luma: [UInt8]) -> Self {
+		let expectedCount = width * height
+		precondition(luma.count == expectedCount, "luma count must match width * height")
 
-    // func getClamped(_ x: Int32, _ y: Int32) -> Float {
-    //     let cx = UInt32(Swift.max(0, Swift.min(Int32(width) - 1, x)))
-    //     let cy = UInt32(Swift.max(0, Swift.min(Int32(height) - 1, y)))
-    //     return pixels[index(cx, cy)]
-    // }
+		let data = luma.map { Float($0) / 255.0 }
+		return Self(width: width, height: height, pixels: data)
+	}
+
+	func index(_ x: Int, _ y: Int) -> Int {
+		y * width + x
+	}
+
+	// 指定座標が範囲外なら最も近い有効座標へクランプして値を返す
+	func getClamped(_ x: Int, _ y: Int) -> Float {
+		let cx = Swift.max(0, Swift.min(width - 1, x))
+		let cy = Swift.max(0, Swift.min(height - 1, y))
+		return pixels[index(cx, cy)]
+	}
+
+}
+
+struct RGBImage {
+	let width: Int
+	let height: Int
+	var rgba: [UInt8]
 }

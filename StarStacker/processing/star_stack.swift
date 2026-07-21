@@ -12,12 +12,6 @@ import Foundation
 
 struct StarStackProcessor {
 
-    private struct RgbImage {
-        let width: Int
-        let height: Int
-        let raw: [UInt8]
-    }
-
     private struct SimilarityTransform {
         let a: Float
         let b: Float
@@ -142,7 +136,7 @@ struct StarStackProcessor {
         guard uiImages.count >= 2 else { return nil }
         guard uiImages.indices.contains(referenceIndex) else { return nil }
 
-        guard let rgbImages = loadRgbImages(uiImages),
+        guard let rgbImages = loadRGBImages(uiImages),
               let lumaImages = loadLumaImages(uiImages) else {
             return nil
         }
@@ -385,12 +379,12 @@ struct StarStackProcessor {
         return GrayImage(width: expectedWidth, height: expectedHeight, luma: luma)
     }
 
-    private static func loadRgbImages(_ images: [UIImage]) -> [RgbImage]? {
-        var out: [RgbImage] = []
+    private static func loadRGBImages(_ images: [UIImage]) -> [RGBImage]? {
+        var out: [RGBImage] = []
         out.reserveCapacity(images.count)
 
         for image in images {
-            guard let rgb = makeRgbImage(from: image) else { return nil }
+            guard let rgb = makeRGBImage(from: image) else { return nil }
             out.append(rgb)
         }
         return out
@@ -407,7 +401,7 @@ struct StarStackProcessor {
         return out
     }
 
-    private static func makeRgbImage(from image: UIImage) -> RgbImage? {
+    private static func makeRGBImage(from image: UIImage) -> RGBImage? {
         guard let cgImage = normalizedCGImage(from: image) else { return nil }
         let width = cgImage.width
         let height = cgImage.height
@@ -439,7 +433,7 @@ struct StarStackProcessor {
             raw[dstBase + 2] = rgba[srcBase + 2]
         }
 
-        return RgbImage(width: width, height: height, raw: raw)
+        return RGBImage(width: width, height: height, rgba: raw)
     }
 
     private static func makeGrayImage(from image: UIImage) -> GrayImage? {
@@ -495,10 +489,10 @@ struct StarStackProcessor {
         return context.createCGImage(ci, from: extent)
     }
 
-    private static func makeUIImage(from rgb: RgbImage) -> UIImage? {
+    private static func makeUIImage(from rgb: RGBImage) -> UIImage? {
         guard rgb.width > 0, rgb.height > 0,
-              rgb.raw.count == rgb.width * rgb.height * 3,
-              let provider = CGDataProvider(data: Data(rgb.raw) as CFData),
+              rgb.rgba.count == rgb.width * rgb.height * 4,
+              let provider = CGDataProvider(data: Data(rgb.rgba) as CFData),
               let cgImage = CGImage(
                 width: rgb.width,
                 height: rgb.height,
@@ -529,7 +523,7 @@ struct StarStackProcessor {
 
     private static func stackByMode(
         mode: StackMode,
-        rgbImages: [RgbImage],
+        rgbImages: [RGBImage],
         transforms: [SimilarityTransform],
         metrics: [FrameMetrics]?,
         sigmaClipK: Float,
@@ -540,7 +534,7 @@ struct StarStackProcessor {
         sigmaScoreK: Float,
         weightBeta: Float,
         weightGamma: Float
-    ) -> RgbImage? {
+    ) -> RGBImage? {
         switch mode {
         case .average:
             return stackImagesAverage(rgbImages, transforms)
@@ -944,15 +938,15 @@ struct StarStackProcessor {
         )
     }
 
-    private static func stackImagesAverage(_ images: [RgbImage], _ transforms: [SimilarityTransform]) -> RgbImage? {
+    private static func stackImagesAverage(_ images: [RGBImage], _ transforms: [SimilarityTransform]) -> RGBImage? {
         if images.isEmpty || images.count != transforms.count { return nil }
         let width = images[0].width
         let height = images[0].height
         for img in images where img.width != width || img.height != height { return nil }
 
         let warpMaps = transforms.map { buildWarpMap(width, height, $0) }
-        let imageBuffers = images.map { $0.raw }
-        let rowStride = width * 3
+        let imageBuffers = images.map { $0.rgba }
+        let rowStride = width * 4
         let nPix = width * height
 
         var outRaw = [UInt8](repeating: 0, count: nPix * 3)
@@ -986,15 +980,15 @@ struct StarStackProcessor {
             outRaw[base + 2] = UInt8(max(0, min(255, Int(sum2 / c))))
         }
 
-        return RgbImage(width: width, height: height, raw: outRaw)
+        return RGBImage(width: width, height: height, rgba: outRaw)
     }
 
     private static func stackImagesSigmaClip(
-        _ images: [RgbImage],
+        _ images: [RGBImage],
         _ transforms: [SimilarityTransform],
         _ k: Float,
         _ iters: UInt32
-    ) -> RgbImage? {
+    ) -> RGBImage? {
         if images.isEmpty || images.count != transforms.count { return nil }
         let width = images[0].width
         let height = images[0].height
@@ -1005,7 +999,7 @@ struct StarStackProcessor {
         }
 
         let inverseParams = transforms.map { makeInverseWarpParams($0) }
-        let imageBuffers = images.map { $0.raw }
+        let imageBuffers = images.map { $0.rgba }
         let rowStride = width * 3
         let nPix = width * height
         let passes = max(iters, 1)
@@ -1176,7 +1170,7 @@ struct StarStackProcessor {
             }
         }
 
-        return RgbImage(width: width, height: height, raw: outRaw)
+        return RGBImage(width: width, height: height, rgba: outRaw)
     }
 
     private static func selectTrimmedIndices(_ metrics: [FrameMetrics], _ trimRatio: Float) -> [Int]? {
@@ -1199,10 +1193,10 @@ struct StarStackProcessor {
     }
 
     private static func stackImagesAverageOnIndices(
-        _ images: [RgbImage],
+        _ images: [RGBImage],
         _ transforms: [SimilarityTransform],
         _ selected: [Int]
-    ) -> RgbImage? {
+    ) -> RGBImage? {
         if images.isEmpty || images.count != transforms.count || selected.isEmpty { return nil }
 
         let width = images[0].width
@@ -1211,8 +1205,8 @@ struct StarStackProcessor {
         for i in selected where i < 0 || i >= images.count { return nil }
 
         let warpMaps = transforms.map { buildWarpMap(width, height, $0) }
-        let imageBuffers = images.map { $0.raw }
-        let stride = width * 3
+        let imageBuffers = images.map { $0.rgba }
+        let stride = width * 4
 
         let nPix = width * height
         var outRaw = [UInt8](repeating: 0, count: nPix * 3)
@@ -1247,25 +1241,25 @@ struct StarStackProcessor {
             outRaw[base + 2] = UInt8(max(0, min(255, Int(sum2 / c))))
         }
 
-        return RgbImage(width: width, height: height, raw: outRaw)
+        return RGBImage(width: width, height: height, rgba: outRaw)
     }
 
     private static func stackImagesTrimmedMean(
-        _ images: [RgbImage],
+        _ images: [RGBImage],
         _ transforms: [SimilarityTransform],
         _ metrics: [FrameMetrics],
         _ trimRatio: Float
-    ) -> RgbImage? {
+    ) -> RGBImage? {
         guard let selected = selectTrimmedIndices(metrics, trimRatio) else { return nil }
         return stackImagesAverageOnIndices(images, transforms, selected)
     }
 
     private static func stackImagesMedianApprox(
-        _ images: [RgbImage],
+        _ images: [RGBImage],
         _ transforms: [SimilarityTransform],
         _ metrics: [FrameMetrics],
         _ middleRatio: Float
-    ) -> RgbImage? {
+    ) -> RGBImage? {
         if images.isEmpty || images.count != transforms.count || images.count != metrics.count {
             return nil
         }
@@ -1286,15 +1280,15 @@ struct StarStackProcessor {
         return stackImagesAverageOnIndices(images, transforms, selected)
     }
 
-    private static func stackImagesMax(_ images: [RgbImage], _ transforms: [SimilarityTransform]) -> RgbImage? {
+    private static func stackImagesMax(_ images: [RGBImage], _ transforms: [SimilarityTransform]) -> RGBImage? {
         if images.isEmpty || images.count != transforms.count { return nil }
         let width = images[0].width
         let height = images[0].height
         for img in images where img.width != width || img.height != height { return nil }
 
         let warpMaps = transforms.map { buildWarpMap(width, height, $0) }
-        let imageBuffers = images.map { $0.raw }
-        let stride = width * 3
+        let imageBuffers = images.map { $0.rgba }
+        let stride = width * 4
 
         let nPix = width * height
         var outRaw = [UInt8](repeating: 0, count: nPix * 3)
@@ -1319,16 +1313,16 @@ struct StarStackProcessor {
             outRaw[base + 2] = UInt8(max(0, min(255, Int(best2))))
         }
 
-        return RgbImage(width: width, height: height, raw: outRaw)
+        return RGBImage(width: width, height: height, rgba: outRaw)
     }
 
     private static func stackImagesPercentileMix(
-        _ images: [RgbImage],
+        _ images: [RGBImage],
         _ transforms: [SimilarityTransform],
         _ metrics: [FrameMetrics],
         _ p: Float,
         _ trimRatio: Float
-    ) -> RgbImage? {
+    ) -> RGBImage? {
         guard let meanImg = stackImagesTrimmedMean(images, transforms, metrics, trimRatio),
               let maxImg = stackImagesMax(images, transforms),
               meanImg.width == maxImg.width,
@@ -1340,21 +1334,21 @@ struct StarStackProcessor {
         let nVals = meanImg.width * meanImg.height * 3
         var out = [UInt8](repeating: 0, count: nVals)
         for i in 0..<nVals {
-            let m = Float(meanImg.raw[i])
-            let mx = Float(maxImg.raw[i])
+            let m = Float(meanImg.rgba[i])
+            let mx = Float(maxImg.rgba[i])
             let v = m * (1.0 - alpha) + mx * alpha
             out[i] = UInt8(max(0, min(255, Int(v))))
         }
 
-        return RgbImage(width: meanImg.width, height: meanImg.height, raw: out)
+        return RGBImage(width: meanImg.width, height: meanImg.height, rgba: out)
     }
 
     private static func stackImagesSigmaClipMean(
-        _ images: [RgbImage],
+        _ images: [RGBImage],
         _ transforms: [SimilarityTransform],
         _ metrics: [FrameMetrics],
         _ sigmaScoreK: Float
-    ) -> RgbImage? {
+    ) -> RGBImage? {
         if images.isEmpty || images.count != transforms.count || images.count != metrics.count {
             return nil
         }
@@ -1383,10 +1377,10 @@ struct StarStackProcessor {
     }
 
     private static func stackImagesWeighted(
-        _ images: [RgbImage],
+        _ images: [RGBImage],
         _ transforms: [SimilarityTransform],
         _ weights: [Float]
-    ) -> RgbImage? {
+    ) -> RGBImage? {
         if images.isEmpty || images.count != transforms.count || images.count != weights.count {
             return nil
         }
@@ -1396,8 +1390,8 @@ struct StarStackProcessor {
         for img in images where img.width != width || img.height != height { return nil }
 
         let warpMaps = transforms.map { buildWarpMap(width, height, $0) }
-        let imageBuffers = images.map { $0.raw }
-        let stride = width * 3
+        let imageBuffers = images.map { $0.rgba }
+        let stride = width * 4
 
         let nPix = width * height
         var outRaw = [UInt8](repeating: 0, count: nPix * 3)
@@ -1435,16 +1429,16 @@ struct StarStackProcessor {
             outRaw[base + 2] = UInt8(max(0, min(255, Int(sum2 / wsum))))
         }
 
-        return RgbImage(width: width, height: height, raw: outRaw)
+        return RGBImage(width: width, height: height, rgba: outRaw)
     }
 
     private static func stackImagesWeightedMean(
-        _ images: [RgbImage],
+        _ images: [RGBImage],
         _ transforms: [SimilarityTransform],
         _ metrics: [FrameMetrics],
         _ beta: Float,
         _ gamma: Float
-    ) -> RgbImage? {
+    ) -> RGBImage? {
         if images.isEmpty || images.count != transforms.count || images.count != metrics.count {
             return nil
         }
@@ -1508,11 +1502,11 @@ struct StarStackProcessor {
     }
 
     private static func compositeSkyAndGround(
-        _ sky: RgbImage,
-        _ ground: RgbImage,
+        _ sky: RGBImage,
+        _ ground: RGBImage,
         _ groundMask: GrayImage,
         _ groundFeather: UInt32
-    ) -> RgbImage? {
+    ) -> RGBImage? {
         if sky.width != ground.width || sky.height != ground.height ||
             sky.width != groundMask.width || sky.height != groundMask.height {
             return nil
@@ -1526,13 +1520,13 @@ struct StarStackProcessor {
             let a = Float(soft.luma[i]) / 255.0
             let base = i * 3
             for c in 0..<3 {
-                let s = Float(sky.raw[base + c])
-                let g = Float(ground.raw[base + c])
+                let s = Float(sky.rgba[base + c])
+                let g = Float(ground.rgba[base + c])
                 let v = (1.0 - a) * s + a * g
                 out[base + c] = UInt8(max(0, min(255, Int(v))))
             }
         }
 
-        return RgbImage(width: sky.width, height: sky.height, raw: out)
+        return RGBImage(width: sky.width, height: sky.height, rgba: out)
     }
 }
