@@ -2,22 +2,6 @@ import Foundation
 import UIKit
 import CoreGraphics
 
-struct GrayImage {
-	let width: Int
-	let height: Int
-	let luma: [UInt8]
-}
-
-struct GrayImageF32 {
-	let width: Int
-	let height: Int
-	let pixels: [Float]
-
-	static func fromLuma8(_ image: GrayImage) -> GrayImageF32 {
-		let px = image.luma.map { Float($0) / 255.0 }
-		return GrayImageF32(width: image.width, height: image.height, pixels: px)
-	}
-}
 
 struct StarDetection {
 	let x: UInt32

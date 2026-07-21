@@ -11,11 +11,6 @@ import UniformTypeIdentifiers
 import Foundation
 
 struct StarStackProcessor {
-    private struct GrayImage {
-        let width: Int
-        let height: Int
-        let luma: [UInt8]
-    }
 
     private struct RgbImage {
         let width: Int

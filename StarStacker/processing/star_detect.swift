@@ -1,5 +1,3 @@
-import UIKit
-import CoreGraphics
 import Accelerate
 import Foundation
 
@@ -8,7 +6,7 @@ struct StarDetectProcessor {
         case dog
     }
 
-    struct GrayscaleImage {
+    struct GrayscaleImage: Sendable {
         let width: UInt32
         let height: UInt32
         let data: [Float]
@@ -21,6 +19,14 @@ struct StarDetectProcessor {
             self.height = height
             self.data = data
         }
+    }
+
+    struct DetectionInput: Sendable {
+        let image: GrayscaleImage
+        let sourceWidth: Int
+        let sourceHeight: Int
+        let downScale: Float
+        let clampedMaxDimension: Int
     }
 
     private struct StarDetectionJson: Codable {
@@ -44,22 +50,6 @@ struct StarDetectProcessor {
         var minDistance: UInt32 = 4
     }
 
-    private struct GrayImageF32 {
-        let width: UInt32
-        let height: UInt32
-        let data: [Float]
-
-        func index(_ x: UInt32, _ y: UInt32) -> Int {
-            Int(y * width + x)
-        }
-
-        func getClamped(_ x: Int32, _ y: Int32) -> Float {
-            let cx = UInt32(Swift.max(0, Swift.min(Int32(width) - 1, x)))
-            let cy = UInt32(Swift.max(0, Swift.min(Int32(height) - 1, y)))
-            return data[index(cx, cy)]
-        }
-    }
-
     private struct StarDetection {
         let x: Float
         let y: Float
@@ -76,31 +66,22 @@ struct StarDetectProcessor {
     }
 
     nonisolated static func detectStars(
-        from cgImage: CGImage,
-        maxDimension: Int,
+        from input: DetectionInput,
         algorithm: DetectionAlgorithm = .dog
     ) -> [StarPoint] {
-        let clampedMaxDimension = UInt32(max(512, min(maxDimension, 4096)))
-        guard let (grayImage, downScale) = makeGrayImage(from: cgImage, detectMaxSide: clampedMaxDimension) else {
-            return []
-        }
-        guard let detectionImage = GrayscaleImage(width: grayImage.width, height: grayImage.height, data: grayImage.data) else {
-            return []
-        }
-
         let mapped = detectStars(
-            in: detectionImage,
-            sourceWidth: cgImage.width,
-            sourceHeight: cgImage.height,
-            downScale: downScale,
+            in: input.image,
+            sourceWidth: input.sourceWidth,
+            sourceHeight: input.sourceHeight,
+            downScale: input.downScale,
             algorithm: algorithm
         )
 
         saveDetectionsJSON(
             stars: mapped,
-            width: cgImage.width,
-            height: cgImage.height,
-            maxDimension: Int(clampedMaxDimension)
+            width: input.sourceWidth,
+            height: input.sourceHeight,
+            maxDimension: input.clampedMaxDimension
         )
 
         return mapped
@@ -126,13 +107,11 @@ struct StarDetectProcessor {
         downScale: Float,
         algorithm: DetectionAlgorithm
     ) -> [StarPoint] {
-        let grayImage = GrayImageF32(width: image.width, height: image.height, data: image.data)
-
         let detections: [StarDetection]
         switch algorithm {
         case .dog:
             let params = DogParams()
-            detections = detectStarsDoG(in: grayImage, params: params) ?? []
+            detections = detectStarsDoG(in: image, params: params) ?? []
         }
 
         let maxX = Float(max(0, sourceWidth - 1))
@@ -149,9 +128,9 @@ struct StarDetectProcessor {
         }
     }
 
-    @available(*, deprecated, renamed: "detectStars(from:maxDimension:algorithm:)")
-    nonisolated static func detectStarsDoG(from cgImage: CGImage, maxDimension: Int) -> [StarPoint] {
-        detectStars(from: cgImage, maxDimension: maxDimension, algorithm: .dog)
+    @available(*, deprecated, renamed: "detectStars(from:algorithm:)")
+    nonisolated static func detectStarsDoG(from input: DetectionInput) -> [StarPoint] {
+        detectStars(from: input, algorithm: .dog)
     }
 
     private static func saveDetectionsJSON(stars: [StarPoint], width: Int, height: Int, maxDimension: Int) {
@@ -182,52 +161,7 @@ struct StarDetectProcessor {
         }
     }
 
-    private static func makeGrayImage(from cgImage: CGImage, detectMaxSide: UInt32) -> (GrayImageF32, Float)? {
-        let width = cgImage.width
-        let height = cgImage.height
-        guard width > 0, height > 0 else { return nil }
-
-        let maxSide = max(width, height)
-        let downScale: Float
-        if maxSide > Int(detectMaxSide) {
-            downScale = Float(detectMaxSide) / Float(maxSide)
-        } else {
-            downScale = 1.0
-        }
-
-        let dw = max(1, Int((Float(width) * downScale).rounded()))
-        let dh = max(1, Int((Float(height) * downScale).rounded()))
-
-        var rgba = [UInt8](repeating: 0, count: dw * dh * 4)
-        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
-              let bitmap = CGContext(
-                data: &rgba,
-                width: dw,
-                height: dh,
-                bitsPerComponent: 8,
-                bytesPerRow: dw * 4,
-                space: colorSpace,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-              ) else {
-            return nil
-        }
-
-        bitmap.interpolationQuality = .high
-        bitmap.draw(cgImage, in: CGRect(x: 0, y: 0, width: dw, height: dh))
-
-        var luma = [Float](repeating: 0, count: dw * dh)
-        for i in 0..<(dw * dh) {
-            let base = i * 4
-            let r = Float(rgba[base]) / 255.0
-            let g = Float(rgba[base + 1]) / 255.0
-            let b = Float(rgba[base + 2]) / 255.0
-            luma[i] = 0.299 * r + 0.587 * g + 0.114 * b
-        }
-
-        return (GrayImageF32(width: UInt32(dw), height: UInt32(dh), data: luma), downScale)
-    }
-
-    private static func detectStarsDoG(in image: GrayImageF32, params: DogParams) -> [StarDetection]? {
+    private static func detectStarsDoG(in image: GrayscaleImage, params: DogParams) -> [StarDetection]? {
         let width = image.width
         let height = image.height
         if width < 3 || height < 3 { return [] }
@@ -317,7 +251,7 @@ struct StarDetectProcessor {
         return kernel
     }
 
-    private static func gaussianBlur(_ image: GrayImageF32, sigma: Float) -> [Float]? {
+    private static func gaussianBlur(_ image: GrayscaleImage, sigma: Float) -> [Float]? {
         if sigma <= 0 {
             return image.data
         }

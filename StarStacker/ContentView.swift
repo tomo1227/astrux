@@ -18,6 +18,21 @@ struct ContentView: View {
     @Binding var appSettings: AppSettings
     let isNewProject: Bool
     let onSaveNewProject: ((StackProject) -> Void)?
+    private let starDetectionImageAdapter: any StarDetectionImageAdapter
+
+    init(
+        project: Binding<StackProject>,
+        appSettings: Binding<AppSettings>,
+        isNewProject: Bool,
+        onSaveNewProject: ((StackProject) -> Void)?,
+        starDetectionImageAdapter: any StarDetectionImageAdapter = CoreGraphicsStarDetectionImageAdapter()
+    ) {
+        self._project = project
+        self._appSettings = appSettings
+        self.isNewProject = isNewProject
+        self.onSaveNewProject = onSaveNewProject
+        self.starDetectionImageAdapter = starDetectionImageAdapter
+    }
 
     private struct StepBannerItem {
         let index: Int
@@ -1108,11 +1123,12 @@ struct ContentView: View {
         isDetectingStars = true
         defer { isDetectingStars = false }
         let maxDimension = Int(starDetectionMaxDimension.rounded())
+        let detectionInput = starDetectionImageAdapter.makeInput(from: image, maxDimension: maxDimension)
         let points: [StarPoint] = await Task.detached(priority: .userInitiated) {
-            guard let cgImage = image.cgImage else {
+            guard let detectionInput else {
                 return [StarPoint]()
             }
-            return StarDetectProcessor.detectStars(from: cgImage, maxDimension: maxDimension, algorithm: .dog)
+            return StarDetectProcessor.detectStars(from: detectionInput, algorithm: .dog)
         }.value
         lastDetectedStarMaxDimension = Double(maxDimension)
 
