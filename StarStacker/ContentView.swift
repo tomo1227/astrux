@@ -79,6 +79,8 @@ struct ContentView: View {
     @State private var stackedImage: UIImage?
 
     @State private var isProcessing = false
+    @State private var isLoadingImages = false
+    @State private var isStacking = false
     @State private var statusMessage = ""
 
     @State private var stackMode: StackMode = .mean
@@ -652,11 +654,15 @@ struct ContentView: View {
 
     @ViewBuilder
     private var previewProcessingOverlay: some View {
-        if isProcessing || isDetectingStars {
+        if isDetectingStars || isLoadingImages || isStacking {
             VStack(spacing: 8) {
                 ProgressView()
                     .progressViewStyle(.circular)
-                Text(isProcessing ? "スタック処理中..." : "DoGで星を検出中...")
+                Text(
+                    isDetectingStars
+                        ? "DoGで星を検出中..."
+                        : (isLoadingImages ? "画像を読み込み中..." : "スタック処理中...")
+                )
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -1578,6 +1584,8 @@ struct ContentView: View {
     @MainActor
     private func loadSelectedImages() async {
         isProcessing = true
+        isLoadingImages = true
+        defer { isLoadingImages = false }
         stackedImage = nil
 
         var loaded: [UIImage] = []
@@ -1871,6 +1879,8 @@ struct ContentView: View {
         }
 
         isProcessing = true
+        isLoadingImages = true
+        defer { isLoadingImages = false }
         defer { isProcessing = false }
 
         var fetchedByID: [String: PHAsset] = [:]
@@ -2251,6 +2261,11 @@ struct ContentView: View {
         saveGroundMaskPNG()
 
         isProcessing = true
+        isStacking = true
+        defer {
+            isStacking = false
+            isProcessing = false
+        }
         statusMessage = "解析→星位置合わせ→スタック処理中..."
 
         let images = sourceImages
@@ -2285,7 +2300,6 @@ struct ContentView: View {
             )
         }.value
 
-        isProcessing = false
         if let result {
             stackedImage = result
             statusMessage = "スタック完了: \(images.count)枚 (ベース: \(baseImageIndex + 1)枚目)"
