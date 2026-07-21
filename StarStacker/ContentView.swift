@@ -1102,8 +1102,11 @@ struct ContentView: View {
         isDetectingStars = true
         defer { isDetectingStars = false }
         let maxDimension = Int(starDetectionMaxDimension.rounded())
-        let points = await Task.detached(priority: .userInitiated) {
-            ImageStackProcessor.detectStarsDoG(from: image, maxDimension: maxDimension)
+        let points: [StarPoint] = await Task.detached(priority: .userInitiated) {
+            guard let cgImage = image.cgImage else {
+                return [StarPoint]()
+            }
+            return StarDetectProcessor.detectStars(from: cgImage, maxDimension: maxDimension, algorithm: .dog)
         }.value
         lastDetectedStarMaxDimension = Double(maxDimension)
 
@@ -1137,7 +1140,7 @@ struct ContentView: View {
         do {
             let maxDimension = Int(groundDetectionMaxDimension.rounded())
             let mask = try await Task.detached(priority: .userInitiated) {
-                try ImageStackProcessor.detectGroundMaskAuto(
+                try GroundDetectProcessor.detectGroundMaskAuto(
                     from: image,
                     maxDimension: maxDimension,
                     brushMaskResolution: Self.brushMaskResolution
@@ -1293,7 +1296,7 @@ struct ContentView: View {
     }
 
     private func refreshBrushOverlayImage() {
-        groundBrushOverlayImage = ImageStackProcessor.makeBrushOverlayImage(
+        groundBrushOverlayImage = StarStackProcessor.makeBrushOverlayImage(
             from: groundBrushMask,
             resolution: Self.brushMaskResolution
         )
@@ -2264,7 +2267,7 @@ struct ContentView: View {
         let selectedFeather = featherRadius
         let selectedExposure = exposureCompensation
         let result = await Task.detached(priority: .userInitiated) {
-            ImageStackProcessor.buildStackedImage(
+            StarStackProcessor.buildStackedImage(
                 from: images,
                 referenceIndex: referenceIndex,
                 skyMode: mode,

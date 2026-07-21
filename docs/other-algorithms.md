@@ -65,7 +65,7 @@ $$
 ## 3. ブラシマスク編集
 対象実装:
 - StarStacker/ContentView.swift
-- StarStacker/ImageStackProcessor.swift
+- StarStacker/processing/star_stack.swift
 
 内部マスク値を $m_t(p)\in[0,1]$、ブラシ半径を $R$、中心から距離を $d$ とすると、
 
@@ -96,7 +96,7 @@ Undo/Redoはストローク単位スナップショットで管理。
 
 ## 5. 変換評価補助
 対象実装:
-- StarStacker/ImageStackProcessor.swift
+- StarStacker/processing/star_stack.swift
 
 最近傍誤差
 

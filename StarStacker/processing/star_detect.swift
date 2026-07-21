@@ -4,6 +4,25 @@ import Accelerate
 import Foundation
 
 struct StarDetectProcessor {
+    enum DetectionAlgorithm {
+        case dog
+    }
+
+    struct GrayscaleImage {
+        let width: UInt32
+        let height: UInt32
+        let data: [Float]
+
+        init?(width: UInt32, height: UInt32, data: [Float]) {
+            guard width > 0, height > 0, data.count == Int(width * height) else {
+                return nil
+            }
+            self.width = width
+            self.height = height
+            self.data = data
+        }
+    }
+
     private struct StarDetectionJson: Codable {
         let x: Float
         let y: Float
@@ -56,27 +75,26 @@ struct StarDetectProcessor {
             .appendingPathComponent("latest_stars.json", isDirectory: false)
     }
 
-    nonisolated static func detectStarsDoG(from cgImage: CGImage, maxDimension: Int) -> [StarPoint] {
-        let params = DogParams()
+    nonisolated static func detectStars(
+        from cgImage: CGImage,
+        maxDimension: Int,
+        algorithm: DetectionAlgorithm = .dog
+    ) -> [StarPoint] {
         let clampedMaxDimension = UInt32(max(512, min(maxDimension, 4096)))
-
-          guard let (grayImage, downScale) = makeGrayImage(from: cgImage, detectMaxSide: clampedMaxDimension),
-              let detections = detectStarsDoG(in: grayImage, params: params) else {
+        guard let (grayImage, downScale) = makeGrayImage(from: cgImage, detectMaxSide: clampedMaxDimension) else {
+            return []
+        }
+        guard let detectionImage = GrayscaleImage(width: grayImage.width, height: grayImage.height, data: grayImage.data) else {
             return []
         }
 
-        let maxX = Float(max(0, cgImage.width - 1))
-        let maxY = Float(max(0, cgImage.height - 1))
-
-        let mapped = detections.map { star in
-            let mappedX = min(max((star.x / downScale).rounded(), 0), maxX)
-            let mappedY = min(max((star.y / downScale).rounded(), 0), maxY)
-            return StarPoint(
-                x: UInt32(mappedX),
-                y: UInt32(mappedY),
-                intensity: star.response
-            )
-        }
+        let mapped = detectStars(
+            in: detectionImage,
+            sourceWidth: cgImage.width,
+            sourceHeight: cgImage.height,
+            downScale: downScale,
+            algorithm: algorithm
+        )
 
         saveDetectionsJSON(
             stars: mapped,
@@ -86,6 +104,54 @@ struct StarDetectProcessor {
         )
 
         return mapped
+    }
+
+    nonisolated static func detectStars(
+        in image: GrayscaleImage,
+        algorithm: DetectionAlgorithm = .dog
+    ) -> [StarPoint] {
+        detectStars(
+            in: image,
+            sourceWidth: Int(image.width),
+            sourceHeight: Int(image.height),
+            downScale: 1.0,
+            algorithm: algorithm
+        )
+    }
+
+    private static func detectStars(
+        in image: GrayscaleImage,
+        sourceWidth: Int,
+        sourceHeight: Int,
+        downScale: Float,
+        algorithm: DetectionAlgorithm
+    ) -> [StarPoint] {
+        let grayImage = GrayImageF32(width: image.width, height: image.height, data: image.data)
+
+        let detections: [StarDetection]
+        switch algorithm {
+        case .dog:
+            let params = DogParams()
+            detections = detectStarsDoG(in: grayImage, params: params) ?? []
+        }
+
+        let maxX = Float(max(0, sourceWidth - 1))
+        let maxY = Float(max(0, sourceHeight - 1))
+
+        return detections.map { star in
+            let mappedX = min(max((star.x / downScale).rounded(), 0), maxX)
+            let mappedY = min(max((star.y / downScale).rounded(), 0), maxY)
+            return StarPoint(
+                x: UInt32(mappedX),
+                y: UInt32(mappedY),
+                intensity: star.response
+            )
+        }
+    }
+
+    @available(*, deprecated, renamed: "detectStars(from:maxDimension:algorithm:)")
+    nonisolated static func detectStarsDoG(from cgImage: CGImage, maxDimension: Int) -> [StarPoint] {
+        detectStars(from: cgImage, maxDimension: maxDimension, algorithm: .dog)
     }
 
     private static func saveDetectionsJSON(stars: [StarPoint], width: Int, height: Int, maxDimension: Int) {

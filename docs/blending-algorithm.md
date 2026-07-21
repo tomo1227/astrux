@@ -4,10 +4,9 @@
 空stack結果と地上stack結果を自然につなぎ、境界違和感と露出差を抑えながら星芯を保持する。
 
 対象実装:
-- StarStacker/ImageStackProcessor.swift
-  - blendSkyAndGround
-  - makeGroundMask
-  - makeStarRegionMask
+- StarStacker/processing/star_stack.swift
+  - buildStackedImage
+  - makeBrushOverlayImage
 
 フローチャート:
 - algorithm-flowcharts.md の「3. 合成（BlendPolicy）」

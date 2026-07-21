@@ -18,7 +18,7 @@ $$
 が期待できる。実運用では露出差・外れ値・誤アラインがあるため、単純平均ではなく多段安定化を採用している。
 
 対象実装:
-- StarStacker/ImageStackProcessor.swift
+- StarStacker/processing/star_stack.swift
 - StarStacker/Models.swift
 
 フローチャート:
