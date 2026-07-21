@@ -6,8 +6,17 @@
 import UIKit
 
 struct ImageStackProcessor {
+    // 星検出
     nonisolated static func detectStarsDoG(from image: UIImage, maxDimension: Int) -> [StarPoint] {
-        StarStackProcessor.detectStarsDoG(from: image, maxDimension: maxDimension)
+        StarDetectProcessor.detectStarsDoG(from: image, maxDimension: maxDimension)
+    }
+
+    nonisolated static func detectGroundMaskAuto(from image: UIImage, maxDimension: Int, brushMaskResolution: Int) throws -> [UInt8] {
+        try GroundDetectProcessor.detectGroundMaskAuto(
+            from: image,
+            maxDimension: maxDimension,
+            brushMaskResolution: brushMaskResolution
+        )
     }
 
     nonisolated static func buildStackedImage(

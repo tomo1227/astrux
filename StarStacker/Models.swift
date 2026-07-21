@@ -220,9 +220,9 @@ enum AlgorithmRegistry {
 }
 
 struct StarPoint {
-    let x: Float
-    let y: Float
-    let brightness: Float
+    let x: UInt32
+    let y: UInt32
+    let intensity: Float
 }
 
 struct Transform {
@@ -326,6 +326,8 @@ struct ProjectEditorState: Codable {
     var detectedStars: [DetectedStarState] = []
     // 現在は --max-dimension 相当の値を保存する。
     var starDetectionSensitivity: Double = 1536
+    // Ground検出時の --max-dimension 相当の値。
+    var groundDetectionMaxDimension: Double = 1280
     // 最後に星検出を実行したときの解像度。
     var lastDetectedStarMaxDimension: Double?
     // Step1(星検出) のタップ適用モードと半径。

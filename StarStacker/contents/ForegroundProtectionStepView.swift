@@ -5,8 +5,11 @@ struct ForegroundProtectionStepView: View {
     @Binding var brushMode: GroundBrushMode
     @Binding var brushSize: Double
     @Binding var brushStrength: Double
+    @Binding var groundDetectionMaxDimension: Double
+    let isAutoDetectingGround: Bool
     let canUndoBrush: Bool
     let canRedoBrush: Bool
+    let onAutoDetectGround: () -> Void
     let onUndoBrush: () -> Void
     let onRedoBrush: () -> Void
     let onResetBrush: () -> Void
@@ -14,6 +17,20 @@ struct ForegroundProtectionStepView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Toggle("overview表示", isOn: $showOverview)
+
+            Text("自動検出")
+                .font(.subheadline.weight(.semibold))
+
+            Text("検出解像度(--max-dimension): \(Int(groundDetectionMaxDimension.rounded()))")
+            Slider(value: $groundDetectionMaxDimension, in: 512...4096, step: 64)
+
+            Button(action: onAutoDetectGround) {
+                Label("地上を自動検出", systemImage: "sparkles")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.regular)
+            .disabled(isAutoDetectingGround)
 
             Text("ブラシ設定")
                 .font(.subheadline)

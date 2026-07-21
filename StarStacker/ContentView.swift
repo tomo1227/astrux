@@ -98,7 +98,9 @@ struct ContentView: View {
     @State private var showStarOverview = true
     @State private var currentStep = 0
     @State private var isDetectingStars = false
+    @State private var isDetectingGround = false
     @State private var starDetectionMaxDimension = 1536.0
+    @State private var groundDetectionMaxDimension = 1280.0
     @State private var starTapSelectionMode: StarTapSelectionMode = .deselect
     @State private var starTapSelectionRadius = 12.0
     @State private var lastDetectedStarMaxDimension: Double?
@@ -407,6 +409,7 @@ struct ContentView: View {
             .onChange(of: brushStrength) { _, _ in persistProjectState() }
             .onChange(of: showStarOverview) { _, _ in persistProjectState() }
             .onChange(of: starDetectionMaxDimension) { _, _ in persistProjectState() }
+            .onChange(of: groundDetectionMaxDimension) { _, _ in persistProjectState() }
             .onChange(of: starTapSelectionMode) { _, _ in persistProjectState() }
             .onChange(of: starTapSelectionRadius) { _, _ in
                 persistProjectState()
@@ -1110,13 +1113,51 @@ struct ContentView: View {
             DetectedStarState(
                 x: min(max(Double(point.x) / Double(width), 0), 1),
                 y: min(max(Double(point.y) / Double(height), 0), 1),
-                brightness: Double(point.brightness),
+                brightness: Double(point.intensity),
                 isSelected: true
             )
         }
         showStarOverview = true
         statusMessage = "DoGで星を\(detectedStars.count)個検出しました。タップで選択を調整できます。"
         persistProjectState()
+    }
+
+    @MainActor
+    private func runGroundAutoDetection() async {
+        if isDetectingGround { return }
+
+        guard let image = baseImage else {
+            statusMessage = "ベース画像がないため、地上の自動検出を実行できません。"
+            return
+        }
+
+        isDetectingGround = true
+        defer { isDetectingGround = false }
+
+        do {
+            let maxDimension = Int(groundDetectionMaxDimension.rounded())
+            let mask = try await Task.detached(priority: .userInitiated) {
+                try ImageStackProcessor.detectGroundMaskAuto(
+                    from: image,
+                    maxDimension: maxDimension,
+                    brushMaskResolution: Self.brushMaskResolution
+                )
+            }.value
+
+            let expectedCount = Self.brushMaskResolution * Self.brushMaskResolution
+            guard mask.count == expectedCount else {
+                statusMessage = "地上マスクのサイズが不正です。"
+                return
+            }
+
+            applyBrushMask(mask, recordHistory: true)
+            statusMessage = "地上領域を自動検出しました。(解像度: \(maxDimension))"
+            persistProjectState()
+        } catch let error as GroundDetectError {
+            statusMessage = error.errorDescription ?? "地上の自動検出は未実装です。"
+        } catch {
+            statusMessage = "地上の自動検出に失敗しました: \(error.localizedDescription)"
+        }
     }
 
     private func applyBrush(at location: CGPoint, in size: CGSize) {
@@ -1399,8 +1440,13 @@ struct ContentView: View {
                     brushMode: $brushMode,
                     brushSize: $brushSize,
                     brushStrength: $brushStrength,
+                    groundDetectionMaxDimension: $groundDetectionMaxDimension,
+                    isAutoDetectingGround: isDetectingGround,
                     canUndoBrush: !brushUndoHistory.isEmpty,
                     canRedoBrush: !brushRedoHistory.isEmpty,
+                    onAutoDetectGround: {
+                        Task { await runGroundAutoDetection() }
+                    },
                     onUndoBrush: {
                         undoBrushMask()
                     },
@@ -1604,6 +1650,12 @@ struct ContentView: View {
             } else {
                 starDetectionMaxDimension = min(max(restoredSensitivity, 512), 4096)
             }
+            let restoredGroundMaxDimension = state.groundDetectionMaxDimension
+            if restoredGroundMaxDimension < 128 {
+                groundDetectionMaxDimension = 1280
+            } else {
+                groundDetectionMaxDimension = min(max(restoredGroundMaxDimension, 512), 4096)
+            }
             showStarOverview = state.showStarOverview
             stackMode = state.stackMode
             groundStackMode = state.groundStackMode ?? project.settings.defaultGroundStackMode ?? .median
@@ -1664,6 +1716,7 @@ struct ContentView: View {
             showOverview = true
             showStarOverview = true
             starDetectionMaxDimension = defaultStarDetectionMaxDimension
+            groundDetectionMaxDimension = 1280
             starTapSelectionMode = .deselect
             starTapSelectionRadius = 12
             detectedStars = []
@@ -1718,6 +1771,7 @@ struct ContentView: View {
         state.sourceImageNames = sourceImageNames
         state.detectedStars = detectedStars
         state.starDetectionSensitivity = starDetectionMaxDimension
+        state.groundDetectionMaxDimension = groundDetectionMaxDimension
         state.lastDetectedStarMaxDimension = lastDetectedStarMaxDimension
         state.starTapSelectionMode = starTapSelectionMode
         state.starTapSelectionRadius = starTapSelectionRadius

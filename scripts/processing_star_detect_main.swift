@@ -4,9 +4,9 @@ import ImageIO
 import UniformTypeIdentifiers
 
 struct StarPoint {
-    let x: Float
-    let y: Float
-    let brightness: Float
+    let x: UInt32
+    let y: UInt32
+    let intensity: Float
 }
 
 func loadCGImage(from path: String) -> CGImage? {
@@ -34,8 +34,8 @@ func drawDetections(on image: CGImage, stars: [StarPoint]) -> CGImage? {
     ctx.setLineWidth(1.2)
 
     for s in stars {
-        let x = CGFloat(s.x)
-        let y = CGFloat(h) - CGFloat(s.y)
+        let x = CGFloat(Int(s.x))
+        let y = CGFloat(h) - CGFloat(Int(s.y))
         let r: CGFloat = 5.0
         ctx.strokeEllipse(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
     }

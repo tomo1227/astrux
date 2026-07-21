@@ -71,7 +71,11 @@ struct StarDetectProcessor {
         let mapped = detections.map { star in
             let mappedX = min(max((star.x / downScale).rounded(), 0), maxX)
             let mappedY = min(max((star.y / downScale).rounded(), 0), maxY)
-            return StarPoint(x: mappedX, y: mappedY, brightness: star.response)
+            return StarPoint(
+                x: UInt32(mappedX),
+                y: UInt32(mappedY),
+                intensity: star.response
+            )
         }
 
         saveDetectionsJSON(
@@ -90,7 +94,9 @@ struct StarDetectProcessor {
             height: height,
             maxDimension: maxDimension,
             savedAt: Date().timeIntervalSince1970,
-            stars: stars.map { StarDetectionJson(x: $0.x, y: $0.y, response: $0.brightness) }
+            stars: stars.map {
+                StarDetectionJson(x: Float($0.x), y: Float($0.y), response: $0.intensity)
+            }
         )
 
         let encoder = JSONEncoder()
