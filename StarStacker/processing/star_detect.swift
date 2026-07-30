@@ -14,6 +14,12 @@ struct StarDetectProcessor {
         let clampedMaxDimension: Int
     }
 
+    private struct StarDetection {
+        let x: Float
+        let y: Float
+        let response: Float
+    }
+
     private struct StarDetectionJson: Codable {
         let x: Float
         let y: Float
@@ -29,16 +35,14 @@ struct StarDetectProcessor {
     }
 
     private struct DogParams {
+        // 小さい方のガウシアンの標準偏差
         var sigmaSmall: Float = 1.0
+        // 大きい方のガウシアンの標準偏差
         var sigmaLarge: Float = 2.2
+        // 星として採用するDoG応答の閾値
         var threshold: Float = 0.03
+        // 検出点同士の最小距離（近い点は1つにまとめる）
         var minDistance: UInt32 = 4
-    }
-
-    private struct StarDetection {
-        let x: Float
-        let y: Float
-        let response: Float
     }
 
     nonisolated static func latestDetectionsJSONURL() -> URL {
@@ -222,9 +226,10 @@ struct StarDetectProcessor {
 
         for i in (-radius)...radius {
             let x = Float(i)
-            let value = exp(-x * x / (2 * sigma * sigma))
-            kernel.append(value)
-            norm += value
+            // ガウス関数
+            let v = exp(-x * x / (2 * sigma * sigma))
+            kernel.append(v)
+            norm += v
         }
 
         if norm > 0 {
@@ -312,8 +317,8 @@ struct StarDetectProcessor {
     }
 
     private static func localStdMap(_ dog: [Float], width: Int, height: Int, radius: Int) -> [Float] {
-        let w = Int(width)
-        let h = Int(height)
+        let w = width
+        let h = height
         guard w > 0, h > 0, dog.count == w * h else { return [] }
 
         let iw = w + 1
@@ -413,40 +418,63 @@ struct StarDetectProcessor {
     }
 
     private static func nonMaximumSuppression(_ candidates: [StarDetection], minDistance: UInt32) -> [StarDetection] {
-        let sorted = candidates.sorted { $0.response > $1.response }
+        // let sorted = candidates.sorted { $0.response > $1.response }
+        // let minD2 = Int64(minDistance) * Int64(minDistance)
+        // let cellSize = max(1, Int(minDistance))
+
+        // var selected: [StarDetection] = []
+        // selected.reserveCapacity(sorted.count)
+        // var buckets: [Int64: [Int]] = [:]
+
+        // candidateLoop: for c in sorted {
+        //     let cx = Int64(c.x.rounded())
+        //     let cy = Int64(c.y.rounded())
+        //     let cellX = Int(cx) / cellSize
+        //     let cellY = Int(cy) / cellSize
+
+        //     for ny in (cellY - 1)...(cellY + 1) {
+        //         for nx in (cellX - 1)...(cellX + 1) {
+        //             let key = spatialKey(x: nx, y: ny)
+        //             guard let ids = buckets[key] else { continue }
+        //             for idx in ids {
+        //                 let s = selected[idx]
+        //                 let sx = Int64(s.x.rounded())
+        //                 let sy = Int64(s.y.rounded())
+        //                 let dx = cx - sx
+        //                 let dy = cy - sy
+        //                 if dx * dx + dy * dy <= minD2 {
+        //                     continue candidateLoop
+        //                 }
+        //             }
+        //         }
+        //     }
+
+        //     selected.append(c)
+        //     let insertKey = spatialKey(x: cellX, y: cellY)
+        //     buckets[insertKey, default: []].append(selected.count - 1)
+        // }
+
+        // return selected
+        let sortedCandidates = candidates.sorted { a, b in
+            b.response < a.response
+        }
+
         let minD2 = Int64(minDistance) * Int64(minDistance)
-        let cellSize = max(1, Int(minDistance))
-
         var selected: [StarDetection] = []
-        selected.reserveCapacity(sorted.count)
-        var buckets: [Int64: [Int]] = [:]
 
-        candidateLoop: for c in sorted {
-            let cx = Int64(c.x.rounded())
-            let cy = Int64(c.y.rounded())
-            let cellX = Int(cx) / cellSize
-            let cellY = Int(cy) / cellSize
-
-            for ny in (cellY - 1)...(cellY + 1) {
-                for nx in (cellX - 1)...(cellX + 1) {
-                    let key = spatialKey(x: nx, y: ny)
-                    guard let ids = buckets[key] else { continue }
-                    for idx in ids {
-                        let s = selected[idx]
-                        let sx = Int64(s.x.rounded())
-                        let sy = Int64(s.y.rounded())
-                        let dx = cx - sx
-                        let dy = cy - sy
-                        if dx * dx + dy * dy <= minD2 {
-                            continue candidateLoop
-                        }
-                    }
+        candidateLoop: for c in sortedCandidates {
+            for s in selected {
+                let cx = Int64(c.x.rounded())
+                let cy = Int64(c.y.rounded())
+                let sx = Int64(s.x.rounded())
+                let sy = Int64(s.y.rounded())
+                let dx = cx - sx
+                let dy = cy - sy
+                if dx * dx + dy * dy <= minD2 {
+                    continue candidateLoop
                 }
             }
-
             selected.append(c)
-            let insertKey = spatialKey(x: cellX, y: cellY)
-            buckets[insertKey, default: []].append(selected.count - 1)
         }
 
         return selected
