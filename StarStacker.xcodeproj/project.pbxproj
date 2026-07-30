@@ -6,13 +6,32 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		"609CF01D-3538-4AAF-9C6D-6E62A1FE8EC4" /* Processing in Frameworks */ = {isa = PBXBuildFile; productRef = "7319BBF1-1825-41DB-BDD2-DEB9C6B3877A" /* Processing */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		55430C9C2FD3693700580A32 /* StarStacker.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = StarStacker.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		55E5282130105C48009FA8E6 /* Exceptions for "StarStacker" folder in "StarStacker" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				"example/star_detect/main.swift",
+				"processing-spm/image.swift",
+				"processing-spm/star_detect.swift",
+			);
+			target = 55430C9B2FD3693700580A32 /* StarStacker */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		55430C9E2FD3693700580A32 /* StarStacker */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				55E5282130105C48009FA8E6 /* Exceptions for "StarStacker" folder in "StarStacker" target */,
+			);
 			path = StarStacker;
 			sourceTree = "<group>";
 		};
@@ -23,6 +42,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				"609CF01D-3538-4AAF-9C6D-6E62A1FE8EC4" /* Processing in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -65,6 +85,7 @@
 			);
 			name = StarStacker;
 			packageProductDependencies = (
+				"7319BBF1-1825-41DB-BDD2-DEB9C6B3877A" /* Processing */,
 			);
 			productName = StarStacker;
 			productReference = 55430C9C2FD3693700580A32 /* StarStacker.app */;
@@ -95,6 +116,9 @@
 			);
 			mainGroup = 55430C932FD3693700580A32;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				"B4349835-1059-4FFF-951D-7BDFA092FE88" /* XCLocalSwiftPackageReference "." */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 55430C9D2FD3693700580A32 /* Products */;
 			projectDirPath = "";
@@ -280,7 +304,6 @@
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -319,7 +342,6 @@
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -347,6 +369,21 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		"B4349835-1059-4FFF-951D-7BDFA092FE88" /* XCLocalSwiftPackageReference "." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = .;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		"7319BBF1-1825-41DB-BDD2-DEB9C6B3877A" /* Processing */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = "B4349835-1059-4FFF-951D-7BDFA092FE88" /* XCLocalSwiftPackageReference "." */;
+			productName = Processing;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 55430C942FD3693700580A32 /* Project object */;
 }

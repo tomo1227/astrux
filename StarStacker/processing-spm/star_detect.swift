@@ -1,17 +1,31 @@
 import Accelerate
 import Foundation
 
-struct StarDetectProcessor {
-    enum DetectionAlgorithm {
-        case dog
+public struct StarDetectProcessor {
+    public enum DetectionAlgorithm {
+        case dog(sigmaSmall: Float, sigmaLarge: Float, threshold: Float, minDistance: UInt32)
     }
 
-    struct DetectionInput: Sendable {
-        let image: GrayImageF32
-        let sourceWidth: Int
-        let sourceHeight: Int
-        let downScale: Float
-        let clampedMaxDimension: Int
+    public struct DetectionInput: Sendable {
+        public let image: GrayImageF32
+        public let sourceWidth: Int
+        public let sourceHeight: Int
+        public let downScale: Float
+        public let clampedMaxDimension: Int
+
+        public init(
+            image: GrayImageF32,
+            sourceWidth: Int,
+            sourceHeight: Int,
+            downScale: Float,
+            clampedMaxDimension: Int
+        ) {
+            self.image = image
+            self.sourceWidth = sourceWidth
+            self.sourceHeight = sourceHeight
+            self.downScale = downScale
+            self.clampedMaxDimension = clampedMaxDimension
+        }
     }
 
     private struct StarDetection {
@@ -45,7 +59,7 @@ struct StarDetectProcessor {
         var minDistance: UInt32 = 4
     }
 
-    nonisolated static func latestDetectionsJSONURL() -> URL {
+    public nonisolated static func latestDetectionsJSONURL() -> URL {
         let baseDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         return baseDirectory
@@ -54,9 +68,9 @@ struct StarDetectProcessor {
             .appendingPathComponent("latest_stars.json", isDirectory: false)
     }
 
-    nonisolated static func detectStars(
+    public nonisolated static func detectStars(
         from input: DetectionInput,
-        algorithm: DetectionAlgorithm = .dog
+        algorithm: DetectionAlgorithm = .dog(sigmaSmall: 1.0, sigmaLarge: 2.2, threshold: 0.03, minDistance: 4)
     ) -> [StarPoint] {
         let mapped = detectStars(
             in: input.image,
@@ -76,9 +90,9 @@ struct StarDetectProcessor {
         return mapped
     }
 
-    nonisolated static func detectStars(
+    public nonisolated static func detectStars(
         in image: GrayImageF32,
-        algorithm: DetectionAlgorithm = .dog
+        algorithm: DetectionAlgorithm = .dog(sigmaSmall: 1.0, sigmaLarge: 2.2, threshold: 0.03, minDistance: 4)
     ) -> [StarPoint] {
         detectStars(
             in: image,
@@ -98,8 +112,13 @@ struct StarDetectProcessor {
     ) -> [StarPoint] {
         let detections: [StarDetection]
         switch algorithm {
-        case .dog:
-            let params = DogParams()
+        case .dog(let sigmaSmall, let sigmaLarge, let threshold, let minDistance):
+            let params = DogParams(
+                sigmaSmall: sigmaSmall,
+                sigmaLarge: sigmaLarge,
+                threshold: threshold,
+                minDistance: minDistance
+            )
             detections = detectStarsDoG(in: image, params: params) ?? []
         }
 
@@ -118,8 +137,8 @@ struct StarDetectProcessor {
     }
 
     @available(*, deprecated, renamed: "detectStars(from:algorithm:)")
-    nonisolated static func detectStarsDoG(from input: DetectionInput) -> [StarPoint] {
-        detectStars(from: input, algorithm: .dog)
+    public nonisolated static func detectStarsDoG(from input: DetectionInput) -> [StarPoint] {
+        detectStars(from: input, algorithm: .dog(sigmaSmall: 1.0, sigmaLarge: 2.2, threshold: 0.03, minDistance: 4))
     }
 
     private static func saveDetectionsJSON(stars: [StarPoint], width: Int, height: Int, maxDimension: Int) {

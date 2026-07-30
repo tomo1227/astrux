@@ -1,5 +1,6 @@
 import UIKit
 import CoreGraphics
+import Processing
 
 protocol StarDetectionImageAdapter: Sendable {
     func makeInput(from image: UIImage, maxDimension: Int) -> StarDetectProcessor.DetectionInput?

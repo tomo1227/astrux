@@ -10,6 +10,7 @@ import PhotosUI
 import Photos
 import ImageIO
 import UniformTypeIdentifiers
+import Processing
 
 struct ContentView: View {
     @Environment(\.dismiss) private var dismiss
@@ -1124,11 +1125,11 @@ struct ContentView: View {
         defer { isDetectingStars = false }
         let maxDimension = Int(starDetectionMaxDimension.rounded())
         let detectionInput = starDetectionImageAdapter.makeInput(from: image, maxDimension: maxDimension)
-        let points: [StarPoint] = await Task.detached(priority: .userInitiated) {
+        let points: [Processing.StarPoint] = await Task.detached(priority: .userInitiated) {
             guard let detectionInput else {
-                return [StarPoint]()
+                return [Processing.StarPoint]()
             }
-            return StarDetectProcessor.detectStars(from: detectionInput, algorithm: .dog)
+            return StarDetectProcessor.detectStars(from: detectionInput, algorithm: .dog(sigmaSmall: 1.0, sigmaLarge: 2.2, threshold: 0.03, minDistance: 4))
         }.value
         lastDetectedStarMaxDimension = Double(maxDimension)
 

@@ -1,0 +1,24 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:StarStacker}",
+            "name": "Debug StarDetectCLI",
+            "target": "StarDetectCLI",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug StarDetectCLI"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:StarStacker}",
+            "name": "Release StarDetectCLI",
+            "target": "StarDetectCLI",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release StarDetectCLI"
+        }
+    ]
+}

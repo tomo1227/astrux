@@ -9,6 +9,7 @@ import CoreImage
 import ImageIO
 import UniformTypeIdentifiers
 import Foundation
+import Processing
 
 struct StarStackProcessor {
 

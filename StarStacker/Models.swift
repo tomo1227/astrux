@@ -219,10 +219,16 @@ enum AlgorithmRegistry {
     }
 }
 
-struct StarPoint {
+struct StarPoint: Codable, Hashable, Sendable {
     let x: UInt32
     let y: UInt32
     let intensity: Float
+
+    init(x: UInt32, y: UInt32, intensity: Float) {
+        self.x = x
+        self.y = y
+        self.intensity = intensity
+    }
 }
 
 struct Transform {

@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import CoreGraphics
+import Processing
 
 struct StarDetection {
 	let x: UInt32
