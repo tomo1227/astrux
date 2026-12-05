@@ -1,0 +1,24 @@
+name: StarStacker
+version: 1.0.0
+description: APM project for StarStacker
+author: tomo1227
+# Which agent platforms to deploy to.
+# Resolution order: --target flag > this field > 'apm config set target'
+# > auto-detect from filesystem.
+# Accepted values: agent-skills, antigravity, claude, codex, copilot, cursor, gemini, grok-bot, grok-build, hermes, kiro, opencode, windsurf
+targets:
+  - copilot
+dependencies:
+  apm:
+    - microsoft/apm/packages/apm-guide#v0.36.0
+    - github/awesome-copilot/skills/git-commit#f10fdb8b2660ce85c98f220b2f1ca24653768a5c
+    - twostraws/SwiftUI-Agent-Skill/swiftui-pro#f2920b63995263f57b3e198674e89a602efba6d2
+    - Dimillian/Skills/swiftui-performance-audit#05ba982bfeb0d77d3c97d4542b0ee15034d05f84
+    - Dimillian/Skills/swiftui-view-refactor#05ba982bfeb0d77d3c97d4542b0ee15034d05f84
+    - anthropics/skills/skills/frontend-design#e4bb5d960d87126ff3b3a8af1a104b7db67560ba
+    - emilkowalski/skills#64eb3deb9a5fbfa041faf783e0bc3fd635872e9c
+    - FloWritesCode/fwc-swiftui-skills#3a6c74be7bf9cbc6b19c2025922f6b364542c000
+  mcp: []
+# apm pack に含めるローカルコンテンツ
+includes: []
+scripts: {}

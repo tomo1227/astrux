@@ -1,0 +1,45 @@
+name: APM CI
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  apm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Read APM version
+        id: apm
+        run: |
+          version=$(awk '
+            /^apm_version:/ {
+              if (++count > 1) exit 1
+              version = $2
+              if (version ~ /^"[^"]*"$/ || version ~ /^\047[^\047]*\047$/)
+                version = substr(version, 2, length(version) - 2)
+            }
+            END {
+              if (count != 1 || version !~ /^[0-9]+\.[0-9]+\.[0-9]+$/) exit 1
+              print version
+            }
+          ' apm.lock.yaml) || {
+            echo "Invalid or missing apm_version in apm.lock.yaml" >&2
+            exit 1
+          }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Setup APM
+        uses: microsoft/apm-action@64544310be26812256300543071bfbaa8bc93aad # v1.12.0
+        with:
+          apm-version: ${{ steps.apm.outputs.version }}
+          setup-only: "true"
+      - name: Install APM dependencies
+        run: make apm_ci
+      - name: Audit APM dependencies
+        run: make apm_audit
