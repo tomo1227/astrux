@@ -1,7 +1,6 @@
 #!/usr/bin/env swift
-
-import Foundation
 import AppKit
+import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
@@ -17,24 +16,24 @@ struct Config {
 
 func usage() {
     let text = """
-    Usage:
-      swift run_ss_composite.swift [options]
+        Usage:
+          swift run_ss_composite.swift [options]
 
-    Options:
-      --input-dir <path>           Input directory (default: testdata)
-      --output <path>              Output image path (default: tmp/stacked-composite.jpg)
-      --max-dimension <int>        Max dimension (default: 1536)
-      --max-images <int>           Max images (default: 5)
-      --save-ground-mask <path>    Ground mask output (default: tmp/ground-mask.png)
-            --ground-feather <int>       Feather radius (default: 5)
-      --dry-run                    Print commands without running
-      --help                       Show this help
+        Options:
+          --input-dir <path>           Input directory (default: testdata)
+          --output <path>              Output image path (default: tmp/stacked-composite.jpg)
+          --max-dimension <int>        Max dimension (default: 1536)
+          --max-images <int>           Max images (default: 5)
+          --save-ground-mask <path>    Ground mask output (default: tmp/ground-mask.png)
+                --ground-feather <int>       Feather radius (default: 5)
+          --dry-run                    Print commands without running
+          --help                       Show this help
 
-        Swift-only flow:
-            1) detection_ground.swift で空マスク生成
-            2) 空: max stack / 地上: mean stack
-            3) マスク合成して出力
-    """
+            Swift-only flow:
+                1) detection_ground.swift で空マスク生成
+                2) 空: max stack / 地上: mean stack
+                3) マスク合成して出力
+        """
     print(text)
 }
 
@@ -137,7 +136,8 @@ func listImagePaths(in dir: String, maxImages: Int) -> [String] {
     let fm = FileManager.default
     guard let items = try? fm.contentsOfDirectory(atPath: dir) else { return [] }
     let exts = Set(["jpg", "jpeg", "png"])
-    var out = items
+    var out =
+        items
         .filter { name in
             let ext = URL(fileURLWithPath: name).pathExtension.lowercased()
             return exts.contains(ext)
@@ -162,7 +162,7 @@ func toRGBA8(_ cg: CGImage) -> (Int, Int, [UInt8])? {
     var rgba = [UInt8](repeating: 0, count: w * h * 4)
 
     guard let cs = CGColorSpace(name: CGColorSpace.sRGB),
-          let ctx = CGContext(
+        let ctx = CGContext(
             data: &rgba,
             width: w,
             height: h,
@@ -170,7 +170,8 @@ func toRGBA8(_ cg: CGImage) -> (Int, Int, [UInt8])? {
             bytesPerRow: w * 4,
             space: cs,
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-          ) else {
+        )
+    else {
         return nil
     }
 
@@ -186,7 +187,7 @@ func loadGrayMask(_ path: String, width: Int, height: Int) -> [UInt8]? {
 
     var gray = [UInt8](repeating: 0, count: width * height)
     guard let cs = CGColorSpace(name: CGColorSpace.genericGrayGamma2_2),
-          let ctx = CGContext(
+        let ctx = CGContext(
             data: &gray,
             width: width,
             height: height,
@@ -194,7 +195,8 @@ func loadGrayMask(_ path: String, width: Int, height: Int) -> [UInt8]? {
             bytesPerRow: width,
             space: cs,
             bitmapInfo: CGImageAlphaInfo.none.rawValue
-          ) else {
+        )
+    else {
         return nil
     }
 
@@ -273,21 +275,22 @@ func composite(sky: [UInt8], ground: [UInt8], mask: [UInt8]) -> [UInt8] {
 }
 
 func saveJPG(rgba: [UInt8], width: Int, height: Int, path: String, quality: CGFloat = 0.95) -> Bool {
-        guard let cs = CGColorSpace(name: CGColorSpace.sRGB),
-                    let provider = CGDataProvider(data: Data(rgba) as CFData),
-                    let cg = CGImage(
-                        width: width,
-                        height: height,
-                        bitsPerComponent: 8,
-                        bitsPerPixel: 32,
-                        bytesPerRow: width * 4,
-                        space: cs,
-                        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-                        provider: provider,
-                        decode: nil,
-                        shouldInterpolate: true,
-                        intent: .defaultIntent
-                    ) else {
+    guard let cs = CGColorSpace(name: CGColorSpace.sRGB),
+        let provider = CGDataProvider(data: Data(rgba) as CFData),
+        let cg = CGImage(
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bitsPerPixel: 32,
+            bytesPerRow: width * 4,
+            space: cs,
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+            provider: provider,
+            decode: nil,
+            shouldInterpolate: true,
+            intent: .defaultIntent
+        )
+    else {
         return false
     }
 
@@ -331,7 +334,7 @@ func main() {
         "swift", "tools/swift/ss_composite_flow/detection_ground.swift",
         firstInput,
         cfg.saveGroundMask,
-        "--analysis-max-dimension", String(cfg.maxDimension)
+        "--analysis-max-dimension", String(cfg.maxDimension),
     ]
     for p in imagePaths.dropFirst() {
         dgArgs.append(contentsOf: ["--extra-input", p])

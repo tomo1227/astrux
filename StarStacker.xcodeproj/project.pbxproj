@@ -6,8 +6,19 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXContainerItemProxy section */
+		55430CB82FD3693800580A32 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 55430C942FD3693700580A32 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 55430C9B2FD3693700580A32;
+			remoteInfo = StarStacker;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
 		55430C9C2FD3693700580A32 /* StarStacker.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = StarStacker.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		55430CB12FD3693800580A32 /* StarStackerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StarStackerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -16,10 +27,22 @@
 			path = StarStacker;
 			sourceTree = "<group>";
 		};
+		55430CB22FD3693800580A32 /* StarStackerTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = StarStackerTests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		55430C992FD3693700580A32 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		55430CB32FD3693800580A32 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -33,6 +56,7 @@
 			isa = PBXGroup;
 			children = (
 				55430C9E2FD3693700580A32 /* StarStacker */,
+				55430CB22FD3693800580A32 /* StarStackerTests */,
 				55430C9D2FD3693700580A32 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -41,6 +65,7 @@
 			isa = PBXGroup;
 			children = (
 				55430C9C2FD3693700580A32 /* StarStacker.app */,
+				55430CB12FD3693800580A32 /* StarStackerTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -70,6 +95,26 @@
 			productReference = 55430C9C2FD3693700580A32 /* StarStacker.app */;
 			productType = "com.apple.product-type.application";
 		};
+		55430CB02FD3693800580A32 /* StarStackerTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 55430CB52FD3693800580A32 /* Build configuration list for PBXNativeTarget "StarStackerTests" */;
+			buildPhases = (
+				55430CB42FD3693800580A32 /* Sources */,
+				55430CB32FD3693800580A32 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				55430CB92FD3693800580A32 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				55430CB22FD3693800580A32 /* StarStackerTests */,
+			);
+			name = StarStackerTests;
+			productName = StarStackerTests;
+			productReference = 55430CB12FD3693800580A32 /* StarStackerTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -82,6 +127,9 @@
 				TargetAttributes = {
 					55430C9B2FD3693700580A32 = {
 						CreatedOnToolsVersion = 26.5;
+					};
+					55430CB02FD3693800580A32 = {
+						TestTargetID = 55430C9B2FD3693700580A32;
 					};
 				};
 			};
@@ -101,6 +149,7 @@
 			projectRoot = "";
 			targets = (
 				55430C9B2FD3693700580A32 /* StarStacker */,
+				55430CB02FD3693800580A32 /* StarStackerTests */,
 			);
 		};
 /* End PBXProject section */
@@ -123,7 +172,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		55430CB42FD3693800580A32 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		55430CB92FD3693800580A32 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 55430C9B2FD3693700580A32 /* StarStacker */;
+			targetProxy = 55430CB82FD3693800580A32 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		55430CA52FD3693800580A32 /* Debug */ = {
@@ -327,6 +391,36 @@
 			};
 			name = Release;
 		};
+		55430CB62FD3693800580A32 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.5;
+				PRODUCT_BUNDLE_IDENTIFIER = com.tomokiota.StarStackerTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/StarStacker.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/StarStacker";
+			};
+			name = Debug;
+		};
+		55430CB72FD3693800580A32 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.5;
+				PRODUCT_BUNDLE_IDENTIFIER = com.tomokiota.StarStackerTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/StarStacker.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/StarStacker";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -344,6 +438,15 @@
 			buildConfigurations = (
 				55430CA82FD3693800580A32 /* Debug */,
 				55430CA92FD3693800580A32 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		55430CB52FD3693800580A32 /* Build configuration list for PBXNativeTarget "StarStackerTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				55430CB62FD3693800580A32 /* Debug */,
+				55430CB72FD3693800580A32 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
