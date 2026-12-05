@@ -12,10 +12,10 @@ import CoreImage.CIFilterBuiltins
 import CoreGraphics
 import Accelerate
 
-struct ImageStackProcessor {
-    nonisolated private static let sharedCIContext = CIContext()
+nonisolated struct ImageStackProcessor {
+    private static let sharedCIContext = CIContext()
 
-    nonisolated static func detectStarsDoG(from image: StackImage, maxDimension: Int) -> [StarPoint] {
+    static func detectStarsDoG(from image: StackImage, maxDimension: Int) -> [StarPoint] {
         guard let ciImage = normalizedCIImage(from: image) else { return [] }
 
         let context = sharedCIContext
@@ -57,7 +57,7 @@ struct ImageStackProcessor {
         return maxValue
     }
 
-    nonisolated static func buildStackedImage(
+    static func buildStackedImage(
         from images: [StackImage],
         skyMode: StackMode,
         groundMode: StackMode,
@@ -976,7 +976,7 @@ struct ImageStackProcessor {
         return image.transformed(by: matrix).cropped(to: extent)
     }
 
-    nonisolated static func makeBrushOverlayImage(from mask: [UInt8], resolution: Int) -> StackImage? {
+    static func makeBrushOverlayImage(from mask: [UInt8], resolution: Int) -> StackImage? {
         guard resolution > 0, mask.count == resolution * resolution else { return nil }
 
         let maxValue = mask.max() ?? 0

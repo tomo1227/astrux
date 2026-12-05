@@ -207,13 +207,13 @@ enum AlgorithmRegistry {
     }
 }
 
-struct StarPoint {
+nonisolated struct StarPoint: Sendable {
     let x: Float
     let y: Float
     let brightness: Float
 }
 
-struct Transform {
+nonisolated struct Transform {
     let dx: Float
     let dy: Float
     let rotation: Float
