@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct HomeView: View {
-    private struct ProjectSelection: Identifiable {
+    private struct ProjectSelection: Identifiable, Hashable {
         let id: UUID
     }
 
@@ -73,6 +73,11 @@ struct HomeView: View {
                                     Button("複製") {
                                         store.duplicateProject(project)
                                     }
+                                    #if os(macOS)
+                                    Button("削除", role: .destructive) {
+                                        requestDelete(for: project.id)
+                                    }
+                                    #endif
                                 } label: {
                                     Image(systemName: "ellipsis.circle")
                                         .font(.title3)
@@ -93,7 +98,7 @@ struct HomeView: View {
             }
             .navigationTitle("StarStacker")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: settingsButtonPlacement) {
                     Button {
                         showingAppSettings = true
                     } label: {
@@ -101,7 +106,7 @@ struct HomeView: View {
                     }
                 }
 
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: newProjectButtonPlacement) {
                     Button {
                         draftProject = makeDraftProject()
                         showingNewProjectEditor = true
@@ -110,7 +115,7 @@ struct HomeView: View {
                     }
                 }
             }
-            .fullScreenCover(item: $openedProject) { selection in
+            .editorDestination(item: $openedProject) { selection in
                 if let index = store.projects.firstIndex(where: { $0.id == selection.id }) {
                     ContentView(
                         project: $store.projects[index],
@@ -134,7 +139,7 @@ struct HomeView: View {
             .sheet(isPresented: $showingAppSettings) {
                 AppSettingsView(appSettings: $store.appSettings)
             }
-            .fullScreenCover(isPresented: $showingNewProjectEditor) {
+            .editorDestination(isPresented: $showingNewProjectEditor) {
                 ContentView(
                     project: $draftProject,
                     appSettings: $store.appSettings,
@@ -170,6 +175,22 @@ struct HomeView: View {
         }
     }
 
+    private var settingsButtonPlacement: ToolbarItemPlacement {
+        #if os(macOS)
+        .automatic
+        #else
+        .topBarLeading
+        #endif
+    }
+
+    private var newProjectButtonPlacement: ToolbarItemPlacement {
+        #if os(macOS)
+        .primaryAction
+        #else
+        .topBarTrailing
+        #endif
+    }
+
     private func requestDelete(at offsets: IndexSet) {
         if store.appSettings.confirmBeforeDeletingProject {
             pendingDeleteOffsets = offsets
@@ -200,6 +221,30 @@ struct HomeView: View {
 
         guard openedProject == nil, let firstProject = store.projects.first else { return }
         openedProject = ProjectSelection(id: firstProject.id)
+    }
+}
+
+private extension View {
+    func editorDestination<Item: Identifiable & Hashable, Destination: View>(
+        item: Binding<Item?>,
+        @ViewBuilder destination: @escaping (Item) -> Destination
+    ) -> some View {
+        #if os(macOS)
+        navigationDestination(item: item, destination: destination)
+        #else
+        fullScreenCover(item: item, content: destination)
+        #endif
+    }
+
+    func editorDestination<Destination: View>(
+        isPresented: Binding<Bool>,
+        @ViewBuilder destination: @escaping () -> Destination
+    ) -> some View {
+        #if os(macOS)
+        navigationDestination(isPresented: isPresented, destination: destination)
+        #else
+        fullScreenCover(isPresented: isPresented, content: destination)
+        #endif
     }
 }
 
@@ -243,10 +288,16 @@ struct ProjectSettingsView: View {
                     }
                 }
             }
+            #if os(macOS)
+            .formStyle(.grouped)
+            .frame(minWidth: 460, minHeight: 360)
+            #endif
             .navigationTitle("プロジェクト設定")
+            #if !os(macOS)
             .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .confirmationAction) {
                     Button("完了") {
                         project.updatedAt = Date()
                         dismiss()
@@ -350,32 +401,59 @@ struct AppSettingsView: View {
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
-                        }
-                        .onDelete { offsets in
-                            let removedIDs = offsets.map { appSettings.customStackPresets[$0].id }
-                            appSettings.customStackPresets.remove(atOffsets: offsets)
-                            if removedIDs.contains(where: { $0 == appSettings.defaultCustomPresetID }) {
-                                appSettings.defaultPresetSource = .beginner
-                                appSettings.defaultCustomPresetID = nil
+                            #if os(macOS)
+                            .contextMenu {
+                                if let index = appSettings.customStackPresets.firstIndex(where: { $0.id == preset.id }) {
+                                    Button("上に移動") {
+                                        appSettings.customStackPresets.move(fromOffsets: IndexSet(integer: index), toOffset: index - 1)
+                                    }
+                                    .disabled(index == 0)
+                                    Button("下に移動") {
+                                        appSettings.customStackPresets.move(fromOffsets: IndexSet(integer: index), toOffset: index + 2)
+                                    }
+                                    .disabled(index == appSettings.customStackPresets.count - 1)
+                                    Button("削除", role: .destructive) {
+                                        deletePresets(at: IndexSet(integer: index))
+                                    }
+                                }
                             }
+                            #endif
                         }
+                        .onDelete(perform: deletePresets)
                         .onMove { from, to in
                             appSettings.customStackPresets.move(fromOffsets: from, toOffset: to)
                         }
                     }
                 }
             }
+            #if os(macOS)
+            .formStyle(.grouped)
+            .frame(minWidth: 520, minHeight: 440)
+            #endif
             .navigationTitle("全体設定")
+            #if !os(macOS)
             .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
+                #if !os(macOS)
                 ToolbarItem(placement: .topBarLeading) {
                     EditButton()
                 }
+                #endif
 
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .confirmationAction) {
                     Button("完了") { dismiss() }
                 }
             }
+        }
+    }
+
+    private func deletePresets(at offsets: IndexSet) {
+        let removedIDs = offsets.map { appSettings.customStackPresets[$0].id }
+        appSettings.customStackPresets.remove(atOffsets: offsets)
+        if removedIDs.contains(where: { $0 == appSettings.defaultCustomPresetID }) {
+            appSettings.defaultPresetSource = .beginner
+            appSettings.defaultCustomPresetID = nil
         }
     }
 }

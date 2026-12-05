@@ -1,9 +1,6 @@
 import SwiftUI
-import PhotosUI
 
-struct PhotoImportStepView: View {
-    @Binding var selectedItems: [PhotosPickerItem]
-    let maxSelectionCount: Int
+struct PhotoImportStepView<Controls: View>: View {
     let showAdvancedMetrics: Bool
     let sourceImageCount: Int
     let baseImageName: String?
@@ -11,18 +8,10 @@ struct PhotoImportStepView: View {
     let currentSnrText: String
     let idealSnrText: String
     let remainingCountForIdeal: Int
+    @ViewBuilder let controls: () -> Controls
 
     var body: some View {
-        PhotosPicker(
-            selection: $selectedItems,
-            maxSelectionCount: maxSelectionCount,
-            matching: .images,
-            preferredItemEncoding: .automatic
-        ) {
-            Label("写真を選択", systemImage: "photo.on.rectangle.angled")
-                .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.borderedProminent)
+        controls()
 
         if sourceImageCount < 2 {
             Text("画像を2枚以上選択してください")

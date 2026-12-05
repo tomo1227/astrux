@@ -3,12 +3,11 @@
 //  StarStacker
 //
 
-import UIKit
+import CoreGraphics
+import Foundation
 
 struct PSDExporter {
-    nonisolated static func makeFlattenedPSDData(from image: UIImage) -> Data? {
-        guard let cgImage = image.cgImage else { return nil }
-
+    nonisolated static func makeFlattenedPSDData(from cgImage: CGImage) -> Data? {
         let width = cgImage.width
         let height = cgImage.height
         guard width > 0, height > 0 else { return nil }
