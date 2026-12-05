@@ -1,4 +1,7 @@
+import Foundation
+#if !os(macOS)
 import UIKit
+#endif
 
 extension Data {
     nonisolated mutating func appendUInt16BE(_ value: UInt16) {
@@ -16,6 +19,7 @@ extension Data {
     }
 }
 
+#if !os(macOS)
 extension UIImage.Orientation {
     nonisolated var exifOrientation: UInt32 {
         switch self {
@@ -31,3 +35,4 @@ extension UIImage.Orientation {
         }
     }
 }
+#endif

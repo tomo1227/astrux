@@ -4,6 +4,9 @@
 //
 
 import SwiftUI
+#if !os(macOS)
+import UIKit
+#endif
 
 enum TwoFingerPanPhase {
     case began
@@ -13,8 +16,8 @@ enum TwoFingerPanPhase {
 }
 
 struct BeforeAfterSplitView: View {
-    let beforeImage: UIImage
-    let afterImage: UIImage
+    let beforeImage: StackImage
+    let afterImage: StackImage
     @Binding var split: Double
 
     private var usesHorizontalDivider: Bool {
@@ -30,12 +33,12 @@ struct BeforeAfterSplitView: View {
             let splitY = height * clampedSplit
 
             ZStack(alignment: usesHorizontalDivider ? .top : .leading) {
-                Image(uiImage: afterImage)
+                Image(stackImage: afterImage)
                     .resizable()
                     .scaledToFit()
                     .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)
 
-                Image(uiImage: beforeImage)
+                Image(stackImage: beforeImage)
                     .resizable()
                     .scaledToFit()
                     .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)
@@ -155,6 +158,7 @@ struct GroundEditorOverlay: View {
     }
 }
 
+#if !os(macOS)
 struct BrushPaintOverlay: UIViewRepresentable {
     let onPaint: (CGPoint, CGSize) -> Void
     let onPaintEnd: () -> Void
@@ -357,3 +361,4 @@ struct ActivityView: UIViewControllerRepresentable {
 
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
+#endif

@@ -4,17 +4,19 @@ struct ExportStepView: View {
     let isProcessing: Bool
     let hasStackedImage: Bool
     let preferredExportFormat: ExportFormat
-    let onSaveToCameraRoll: () -> Void
+    let onSaveToCameraRoll: (() -> Void)?
     let onExportPreferred: () -> Void
     let onExport: (ExportFormat) -> Void
 
     var body: some View {
-        Button(action: onSaveToCameraRoll) {
-            Label("カメラロールへ保存", systemImage: "square.and.arrow.down")
-                .frame(maxWidth: .infinity)
+        if let onSaveToCameraRoll {
+            Button(action: onSaveToCameraRoll) {
+                Label("カメラロールへ保存", systemImage: "square.and.arrow.down")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .disabled(isProcessing || !hasStackedImage)
         }
-        .buttonStyle(.bordered)
-        .disabled(isProcessing || !hasStackedImage)
 
         Button(action: onExportPreferred) {
             Label("既定形式(\(preferredExportFormat.displayName))で書き出し", systemImage: "paperplane")

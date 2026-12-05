@@ -1,11 +1,11 @@
 # StarStacker
 
-iPhone単体で星景写真を位置合わせスタックするアプリです。SLSライクなワークフローを目標に、ProRAW/HEIF/JPEGの複数枚入力から、星空を揃えてノイズを低減し、地上を自然に保持することを目指します。
+iPhone・iPad・Macで星景写真を位置合わせスタックするアプリです。SLSライクなワークフローを目標に、ProRAW/HEIF/JPEGの複数枚入力から、星空を揃えてノイズを低減し、地上を自然に保持することを目指します。
 
 ## 現在の実装 (V1)
 
 - 入力
-  - PhotosPicker から複数枚選択 (2〜100枚)
+  - iPhone・iPadでは写真ライブラリから、Macではファイル選択ダイアログから複数枚を取り込み (スタックには2枚以上)
   - ProRAW (.dng) / HEIF / JPEG を含む画像入力
 - 星位置合わせ
   - Grayscale -> Gaussian Blur -> LoG近似 -> Threshold で星候補抽出
@@ -19,7 +19,7 @@ iPhone単体で星景写真を位置合わせスタックするアプリです�
   - 地上境界の自動推定 + ブラシ手動補正
   - マスクぼかしで空と地上を自然にブレンド
 - 出力
-  - カメラロール保存
+  - iPhone・iPadではカメラロール保存・共有、Macでは保存先を指定して書き出し
   - JPEG / HEIF / TIFF / PSD(フラット) 書き出し
 
 ## ユーザーフロー
@@ -38,4 +38,4 @@ iPhone単体で星景写真を位置合わせスタックするアプリです�
 
 ## ビルド
 
-Xcodeで StarStacker.xcodeproj を開いて実行してください。
+Xcodeで [StarStacker.xcodeproj](./StarStacker.xcodeproj) を開き、実行先に `My Mac` または iPhone・iPad を選択してください。対応OSは macOS 26.5以降、iOS・iPadOS 26.5以降です。

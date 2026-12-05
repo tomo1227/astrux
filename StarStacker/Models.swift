@@ -5,7 +5,7 @@
 
 import SwiftUI
 import Combine
-import PhotosUI
+import CoreTransferable
 import UniformTypeIdentifiers
 
 enum StackMode: String, CaseIterable, Identifiable, Codable {
@@ -235,6 +235,15 @@ enum ExportFormat: String, CaseIterable, Identifiable, Codable {
         case .heif: return "heic"
         case .tiff: return "tiff"
         case .psd: return "psd"
+        }
+    }
+
+    var contentType: UTType {
+        switch self {
+        case .jpeg: .jpeg
+        case .heif: .heic
+        case .tiff: .tiff
+        case .psd: UTType(importedAs: "com.adobe.photoshop-image", conformingTo: .image)
         }
     }
 

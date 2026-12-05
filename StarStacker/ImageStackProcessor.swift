@@ -3,7 +3,10 @@
 //  StarStacker
 //
 
+import Foundation
+#if !os(macOS)
 import UIKit
+#endif
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import CoreGraphics
@@ -12,7 +15,7 @@ import Accelerate
 struct ImageStackProcessor {
     nonisolated private static let sharedCIContext = CIContext()
 
-    nonisolated static func detectStarsDoG(from image: UIImage, maxDimension: Int) -> [StarPoint] {
+    nonisolated static func detectStarsDoG(from image: StackImage, maxDimension: Int) -> [StarPoint] {
         guard let ciImage = normalizedCIImage(from: image) else { return [] }
 
         let context = sharedCIContext
@@ -55,7 +58,7 @@ struct ImageStackProcessor {
     }
 
     nonisolated static func buildStackedImage(
-        from uiImages: [UIImage],
+        from images: [StackImage],
         skyMode: StackMode,
         groundMode: StackMode,
         blendPolicy: BlendPolicy,
@@ -68,8 +71,8 @@ struct ImageStackProcessor {
         selectedDetectedStars: [DetectedStarState],
         groundBrushMask: [UInt8],
         brushMaskResolution: Int
-    ) -> UIImage? {
-        guard let first = uiImages.first,
+    ) -> StackImage? {
+        guard let first = images.first,
               let firstCI = normalizedCIImage(from: first) else {
             return nil
         }
@@ -77,7 +80,7 @@ struct ImageStackProcessor {
         let context = CIContext()
         let targetExtent = firstCI.extent.integral
 
-        let preparedImages = uiImages.compactMap { image -> CIImage? in
+        let preparedImages = images.compactMap { image -> CIImage? in
             guard let ci = normalizedCIImage(from: image) else { return nil }
             return fitToExtent(ci, target: targetExtent)
         }
@@ -182,7 +185,11 @@ struct ImageStackProcessor {
             return nil
         }
 
-        return UIImage(cgImage: cgImage, scale: first.scale, orientation: .up)
+        #if os(macOS)
+        return StackImage(cgImage: cgImage)
+        #else
+        return StackImage(cgImage: cgImage, scale: first.scale, orientation: .up)
+        #endif
     }
 
     private static func stackAlignedFrames(
@@ -969,7 +976,7 @@ struct ImageStackProcessor {
         return image.transformed(by: matrix).cropped(to: extent)
     }
 
-    nonisolated static func makeBrushOverlayImage(from mask: [UInt8], resolution: Int) -> UIImage? {
+    nonisolated static func makeBrushOverlayImage(from mask: [UInt8], resolution: Int) -> StackImage? {
         guard resolution > 0, mask.count == resolution * resolution else { return nil }
 
         let maxValue = mask.max() ?? 0
@@ -1004,10 +1011,13 @@ struct ImageStackProcessor {
             return nil
         }
 
-        return UIImage(cgImage: cgImage)
+        return StackImage(cgImage: cgImage)
     }
 
-    private static func normalizedCIImage(from image: UIImage) -> CIImage? {
+    private static func normalizedCIImage(from image: StackImage) -> CIImage? {
+        #if os(macOS)
+        return image.normalizedCIImage
+        #else
         if let cgImage = image.cgImage {
             return CIImage(cgImage: cgImage)
                 .oriented(forExifOrientation: Int32(image.imageOrientation.exifOrientation))
@@ -1016,6 +1026,7 @@ struct ImageStackProcessor {
             return ciImage.oriented(forExifOrientation: Int32(image.imageOrientation.exifOrientation))
         }
         return nil
+        #endif
     }
 
     private static func fitToExtent(_ image: CIImage, target: CGRect) -> CIImage {
@@ -1176,7 +1187,7 @@ struct ImageStackProcessor {
             }
         } else {
             guard let cg = context.createCGImage(reference, from: extent) else { return nil }
-            let referenceImage = UIImage(cgImage: cg)
+            let referenceImage = StackImage(cgImage: cg)
             let stars = detectStarsDoG(from: referenceImage, maxDimension: 1536)
             guard !stars.isEmpty else { return nil }
 
