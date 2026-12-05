@@ -1,15 +1,14 @@
 #!/usr/bin/env swift
-
-import Foundation
-import AppKit
 import Accelerate
+import AppKit
+import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
 struct GrayImage {
     let width: Int
     let height: Int
-    let pixels: [Float] // 0...1
+    let pixels: [Float]  // 0...1
 
     @inline(__always)
     func index(_ x: Int, _ y: Int) -> Int {
@@ -188,10 +187,11 @@ func passesEdgeRejection(dog: [Float], width: Int, x: Int, y: Int, ratioMax: Flo
     let c = dog[idx(x, y)]
     let dxx = dog[idx(x + 1, y)] - 2 * c + dog[idx(x - 1, y)]
     let dyy = dog[idx(x, y + 1)] - 2 * c + dog[idx(x, y - 1)]
-    let dxy = (dog[idx(x + 1, y + 1)]
-        - dog[idx(x + 1, y - 1)]
-        - dog[idx(x - 1, y + 1)]
-        + dog[idx(x - 1, y - 1)]) * 0.25
+    let dxy =
+        (dog[idx(x + 1, y + 1)]
+            - dog[idx(x + 1, y - 1)]
+            - dog[idx(x - 1, y + 1)]
+            + dog[idx(x - 1, y - 1)]) * 0.25
 
     let tr = dxx + dyy
     let det = dxx * dyy - dxy * dxy
@@ -305,7 +305,7 @@ func makeGrayImage(from cgImage: CGImage, detectMaxSide: CGFloat) -> (GrayImage,
 
     var rgba = [UInt8](repeating: 0, count: dw * dh * 4)
     guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
-          let ctx = CGContext(
+        let ctx = CGContext(
             data: &rgba,
             width: dw,
             height: dh,
@@ -313,7 +313,8 @@ func makeGrayImage(from cgImage: CGImage, detectMaxSide: CGFloat) -> (GrayImage,
             bytesPerRow: dw * 4,
             space: colorSpace,
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-          ) else {
+        )
+    else {
         return nil
     }
 
@@ -340,7 +341,7 @@ func drawStars(on cgImage: CGImage, stars: [StarPoint], detectScale: CGFloat, ra
 
     var rgba = [UInt8](repeating: 0, count: width * height * 4)
     guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
-          let ctx = CGContext(
+        let ctx = CGContext(
             data: &rgba,
             width: width,
             height: height,
@@ -348,7 +349,8 @@ func drawStars(on cgImage: CGImage, stars: [StarPoint], detectScale: CGFloat, ra
             bytesPerRow: width * 4,
             space: colorSpace,
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-          ) else {
+        )
+    else {
         return nil
     }
 

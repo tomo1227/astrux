@@ -3,14 +3,15 @@
 //  StarStacker
 //
 
+import Accelerate
+import CoreGraphics
+import CoreImage
+import CoreImage.CIFilterBuiltins
 import Foundation
+
 #if !os(macOS)
 import UIKit
 #endif
-import CoreImage
-import CoreImage.CIFilterBuiltins
-import CoreGraphics
-import Accelerate
 
 struct ImageStackProcessor {
     nonisolated private static let sharedCIContext = CIContext()
@@ -73,7 +74,8 @@ struct ImageStackProcessor {
         brushMaskResolution: Int
     ) -> StackImage? {
         guard let first = images.first,
-              let firstCI = normalizedCIImage(from: first) else {
+            let firstCI = normalizedCIImage(from: first)
+        else {
             return nil
         }
 
@@ -105,17 +107,18 @@ struct ImageStackProcessor {
             context: context
         )
 
-        let stackedSky = stackAlignedFrames(
-            normalizedAligned,
-            mode: skyMode,
-            percentile: percentile,
-            sigmaClipSigma: sigmaClipSigma,
-            weightedStarBoost: weightedStarBoost,
-            extent: targetExtent,
-            context: context,
-            skyMask: skyMask,
-            starMask: starMask
-        ) ?? alignedImages[0]
+        let stackedSky =
+            stackAlignedFrames(
+                normalizedAligned,
+                mode: skyMode,
+                percentile: percentile,
+                sigmaClipSigma: sigmaClipSigma,
+                weightedStarBoost: weightedStarBoost,
+                extent: targetExtent,
+                context: context,
+                skyMask: skyMask,
+                starMask: starMask
+            ) ?? alignedImages[0]
 
         let denoiseAnchorSky = makeDenoiseAnchorImage(
             images: normalizedAligned,
@@ -131,22 +134,24 @@ struct ImageStackProcessor {
             extent: targetExtent
         )
 
-        let groundImage = stackAlignedFrames(
-            normalizedAligned,
-            mode: groundMode,
-            percentile: percentile,
-            sigmaClipSigma: sigmaClipSigma,
-            weightedStarBoost: weightedStarBoost,
-            extent: targetExtent,
-            context: context,
-            skyMask: groundMask,
-            starMask: nil
-        ) ?? alignedImages[0]
+        let groundImage =
+            stackAlignedFrames(
+                normalizedAligned,
+                mode: groundMode,
+                percentile: percentile,
+                sigmaClipSigma: sigmaClipSigma,
+                weightedStarBoost: weightedStarBoost,
+                extent: targetExtent,
+                context: context,
+                skyMask: groundMask,
+                starMask: nil
+            ) ?? alignedImages[0]
 
         let stacked: CIImage
         if preserveForeground,
-           let groundMask,
-           let skyMask {
+            let groundMask,
+            let skyMask
+        {
             stacked = blendSkyAndGround(
                 sky: stabilizedSky,
                 ground: groundImage,
@@ -215,7 +220,8 @@ struct ImageStackProcessor {
         case .percentile:
             let candidates = trimmedImages(images: images, scores: luminanceScores, lower: 0.10, upper: 0.20)
             guard let meanImage = meanComposite(candidates, extent: extent),
-                  let maxImage = maximumComposite(images, extent: extent) else {
+                let maxImage = maximumComposite(images, extent: extent)
+            else {
                 return nil
             }
             let p = min(max(percentile, 0.5), 0.98)
@@ -385,14 +391,16 @@ struct ImageStackProcessor {
         guard !scores.isEmpty else { return [] }
         let values = scores.map(\.score)
         let mean = values.reduce(0, +) / Float(values.count)
-        let variance = values.reduce(Float(0)) { partial, value in
-            let d = value - mean
-            return partial + d * d
-        } / Float(values.count)
+        let variance =
+            values.reduce(Float(0)) { partial, value in
+                let d = value - mean
+                return partial + d * d
+            } / Float(values.count)
         let std = max(sqrt(max(variance, 0)), 0.0001)
         let k = max(sigma, 0.1)
 
-        return scores
+        return
+            scores
             .filter { abs($0.score - mean) <= k * std }
             .map(\.index)
     }
@@ -554,7 +562,9 @@ struct ImageStackProcessor {
         return recoverStarDetail(image: denoisedSky, starMask: starMask, frameCount: count, extent: extent)
     }
 
-    private static func recoverStarDetail(image: CIImage, starMask: CIImage?, frameCount: Int, extent: CGRect) -> CIImage {
+    private static func recoverStarDetail(image: CIImage, starMask: CIImage?, frameCount: Int, extent: CGRect)
+        -> CIImage
+    {
         guard let starMask else { return image }
         // ノイズ再増幅を防ぐため、シャープ復元は控えめにする。
         let sharpenAmount: Float = frameCount >= 8 ? 0.20 : (frameCount >= 4 ? 0.12 : 0.05)
@@ -735,7 +745,7 @@ struct ImageStackProcessor {
 
         var rgba = [UInt8](repeating: 0, count: width * height * 4)
         guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
-              let bitmap = CGContext(
+            let bitmap = CGContext(
                 data: &rgba,
                 width: width,
                 height: height,
@@ -743,7 +753,8 @@ struct ImageStackProcessor {
                 bytesPerRow: width * 4,
                 space: colorSpace,
                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-              ) else {
+            )
+        else {
             return []
         }
 
@@ -754,9 +765,7 @@ struct ImageStackProcessor {
             for x in 0..<width {
                 let i = (y * width + x) * 4
                 luminance[y * width + x] =
-                    0.2126 * Float(rgba[i]) +
-                    0.7152 * Float(rgba[i + 1]) +
-                    0.0722 * Float(rgba[i + 2])
+                    0.2126 * Float(rgba[i]) + 0.7152 * Float(rgba[i + 1]) + 0.0722 * Float(rgba[i + 2])
             }
         }
 
@@ -822,9 +831,10 @@ struct ImageStackProcessor {
         // RANSAC-like random pair matching to estimate translation + rotation.
         for _ in 0..<420 {
             guard let ma = movingTop.randomElement(),
-                  let mb = movingTop.randomElement(),
-                  let ra = referenceTop.randomElement(),
-                  let rb = referenceTop.randomElement() else {
+                let mb = movingTop.randomElement(),
+                let ra = referenceTop.randomElement(),
+                let rb = referenceTop.randomElement()
+            else {
                 continue
             }
 
@@ -931,7 +941,9 @@ struct ImageStackProcessor {
         return (inliers, meanError)
     }
 
-    private static func refineTransform(_ transform: Transform, moving: [StarPoint], reference: [StarPoint]) -> Transform {
+    private static func refineTransform(_ transform: Transform, moving: [StarPoint], reference: [StarPoint])
+        -> Transform
+    {
         let cosR = cosf(transform.rotation)
         let sinR = sinf(transform.rotation)
         let thresholdSquared: Float = 16
@@ -995,7 +1007,7 @@ struct ImageStackProcessor {
         }
 
         guard let provider = CGDataProvider(data: Data(rgba) as CFData),
-              let cgImage = CGImage(
+            let cgImage = CGImage(
                 width: resolution,
                 height: resolution,
                 bitsPerComponent: 8,
@@ -1007,7 +1019,8 @@ struct ImageStackProcessor {
                 decode: nil,
                 shouldInterpolate: true,
                 intent: .defaultIntent
-              ) else {
+            )
+        else {
             return nil
         }
 
@@ -1048,7 +1061,8 @@ struct ImageStackProcessor {
         let tx = target.midX - scaled.extent.midX
         let ty = target.midY - scaled.extent.midY
 
-        return scaled
+        return
+            scaled
             .transformed(by: CGAffineTransform(translationX: tx, y: ty))
             .cropped(to: target)
     }
@@ -1216,7 +1230,7 @@ struct ImageStackProcessor {
         guard bytes.contains(where: { $0 > 0 }) else { return nil }
 
         guard let provider = CGDataProvider(data: Data(bytes) as CFData),
-              let cgMask = CGImage(
+            let cgMask = CGImage(
                 width: maskWidth,
                 height: maskHeight,
                 bitsPerComponent: 8,
@@ -1228,12 +1242,15 @@ struct ImageStackProcessor {
                 decode: nil,
                 shouldInterpolate: true,
                 intent: .defaultIntent
-              ) else {
+            )
+        else {
             return nil
         }
 
         let mask = CIImage(cgImage: cgMask)
-            .transformed(by: CGAffineTransform(scaleX: extent.width / CGFloat(maskWidth), y: extent.height / CGFloat(maskHeight)))
+            .transformed(
+                by: CGAffineTransform(scaleX: extent.width / CGFloat(maskWidth), y: extent.height / CGFloat(maskHeight))
+            )
             .transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY))
             .cropped(to: extent)
         return softenedMask(mask, radius: 1.8, extent: extent)
@@ -1245,7 +1262,8 @@ struct ImageStackProcessor {
         brushMaskResolution: Int
     ) -> CIImage? {
         guard brushMaskResolution > 0,
-              groundBrushMask.count == brushMaskResolution * brushMaskResolution else {
+            groundBrushMask.count == brushMaskResolution * brushMaskResolution
+        else {
             return nil
         }
 
@@ -1266,7 +1284,7 @@ struct ImageStackProcessor {
         }
 
         guard let provider = CGDataProvider(data: Data(bytes) as CFData),
-              let cgMask = CGImage(
+            let cgMask = CGImage(
                 width: maskWidth,
                 height: maskHeight,
                 bitsPerComponent: 8,
@@ -1278,12 +1296,15 @@ struct ImageStackProcessor {
                 decode: nil,
                 shouldInterpolate: true,
                 intent: .defaultIntent
-              ) else {
+            )
+        else {
             return nil
         }
 
         let mask = CIImage(cgImage: cgMask)
-            .transformed(by: CGAffineTransform(scaleX: extent.width / CGFloat(maskWidth), y: extent.height / CGFloat(maskHeight)))
+            .transformed(
+                by: CGAffineTransform(scaleX: extent.width / CGFloat(maskWidth), y: extent.height / CGFloat(maskHeight))
+            )
             .transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY))
             .cropped(to: extent)
         return mask

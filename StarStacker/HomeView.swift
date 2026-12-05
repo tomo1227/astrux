@@ -153,10 +153,13 @@ struct HomeView: View {
                     }
                 )
             }
-            .alert("プロジェクトを削除しますか？", isPresented: Binding(
-                get: { pendingDeleteOffsets != nil },
-                set: { if !$0 { pendingDeleteOffsets = nil } }
-            )) {
+            .alert(
+                "プロジェクトを削除しますか？",
+                isPresented: Binding(
+                    get: { pendingDeleteOffsets != nil },
+                    set: { if !$0 { pendingDeleteOffsets = nil } }
+                )
+            ) {
                 Button("削除", role: .destructive) {
                     if let offsets = pendingDeleteOffsets {
                         store.deleteProjects(at: offsets)
@@ -224,8 +227,8 @@ struct HomeView: View {
     }
 }
 
-private extension View {
-    func editorDestination<Item: Identifiable & Hashable, Destination: View>(
+extension View {
+    fileprivate func editorDestination<Item: Identifiable & Hashable, Destination: View>(
         item: Binding<Item?>,
         @ViewBuilder destination: @escaping (Item) -> Destination
     ) -> some View {
@@ -236,7 +239,7 @@ private extension View {
         #endif
     }
 
-    func editorDestination<Destination: View>(
+    fileprivate func editorDestination<Destination: View>(
         isPresented: Binding<Bool>,
         @ViewBuilder destination: @escaping () -> Destination
     ) -> some View {
@@ -263,7 +266,9 @@ struct ProjectSettingsView: View {
 
                 Section("理想S/N設定") {
                     Stepper(value: $project.settings.idealSnrGain, in: 2...20, step: 0.5) {
-                        Text("理想S/N比: x\(project.settings.idealSnrGain.formatted(.number.precision(.fractionLength(1))))")
+                        Text(
+                            "理想S/N比: x\(project.settings.idealSnrGain.formatted(.number.precision(.fractionLength(1))))"
+                        )
                     }
 
                     let idealFrameCount = Int(ceil(project.settings.idealSnrGain * project.settings.idealSnrGain))
@@ -316,8 +321,9 @@ struct AppSettingsView: View {
         Binding(
             get: {
                 if appSettings.defaultPresetSource == .custom,
-                   let customID = appSettings.defaultCustomPresetID,
-                   appSettings.customStackPresets.contains(where: { $0.id == customID }) {
+                    let customID = appSettings.defaultCustomPresetID,
+                    appSettings.customStackPresets.contains(where: { $0.id == customID })
+                {
                     return "custom:\(customID.uuidString)"
                 }
                 return "beginner:\(appSettings.defaultBeginnerPreset.rawValue)"
@@ -326,7 +332,8 @@ struct AppSettingsView: View {
                 if token.hasPrefix("custom:") {
                     let idText = String(token.dropFirst("custom:".count))
                     if let id = UUID(uuidString: idText),
-                       appSettings.customStackPresets.contains(where: { $0.id == id }) {
+                        appSettings.customStackPresets.contains(where: { $0.id == id })
+                    {
                         appSettings.defaultPresetSource = .custom
                         appSettings.defaultCustomPresetID = id
                         return
@@ -397,19 +404,24 @@ struct AppSettingsView: View {
                         ForEach($appSettings.customStackPresets) { $preset in
                             VStack(alignment: .leading, spacing: 4) {
                                 TextField("プリセット名", text: $preset.name)
-                                Text("\(preset.recommendation.skyStackMode.displayName) / \(preset.recommendation.groundStackMode.displayName) / \(preset.recommendation.blendPolicy.displayName)")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                Text(
+                                    "\(preset.recommendation.skyStackMode.displayName) / \(preset.recommendation.groundStackMode.displayName) / \(preset.recommendation.blendPolicy.displayName)"
+                                )
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                             }
                             #if os(macOS)
                             .contextMenu {
-                                if let index = appSettings.customStackPresets.firstIndex(where: { $0.id == preset.id }) {
+                                if let index = appSettings.customStackPresets.firstIndex(where: { $0.id == preset.id })
+                                {
                                     Button("上に移動") {
-                                        appSettings.customStackPresets.move(fromOffsets: IndexSet(integer: index), toOffset: index - 1)
+                                        appSettings.customStackPresets.move(
+                                            fromOffsets: IndexSet(integer: index), toOffset: index - 1)
                                     }
                                     .disabled(index == 0)
                                     Button("下に移動") {
-                                        appSettings.customStackPresets.move(fromOffsets: IndexSet(integer: index), toOffset: index + 2)
+                                        appSettings.customStackPresets.move(
+                                            fromOffsets: IndexSet(integer: index), toOffset: index + 2)
                                     }
                                     .disabled(index == appSettings.customStackPresets.count - 1)
                                     Button("削除", role: .destructive) {

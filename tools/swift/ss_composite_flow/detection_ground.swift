@@ -1,21 +1,20 @@
 #!/usr/bin/env swift
-
-import Foundation
-import AppKit
 import Accelerate
+import AppKit
+import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
 struct GrayImageF32 {
     let width: Int
     let height: Int
-    let pixels: [Float] // 0...1
+    let pixels: [Float]  // 0...1
 }
 
 struct RGBImageF32 {
     let width: Int
     let height: Int
-    let rgb: [Float] // interleaved 0...1
+    let rgb: [Float]  // interleaved 0...1
 }
 
 struct StarPoint {
@@ -52,17 +51,17 @@ struct GridFeatures {
 
 func usage() {
     let text = """
-    Usage:
-      ./detection_ground.swift <input-image> <output-mask.png> [options]
+        Usage:
+          ./detection_ground.swift <input-image> <output-mask.png> [options]
 
-    Options:
-      --extra-input <path>             Additional image path (repeatable)
-      --analysis-max-dimension <int>   Analysis max dimension (default: 1280)
-      --help                           Show help
+        Options:
+          --extra-input <path>             Additional image path (repeatable)
+          --analysis-max-dimension <int>   Analysis max dimension (default: 1280)
+          --help                           Show help
 
-    Output:
-      Sky mask PNG (255=sky, 0=ground)
-    """
+        Output:
+          Sky mask PNG (255=sky, 0=ground)
+        """
     print(text)
 }
 
@@ -128,7 +127,7 @@ func toRGBImage(_ cg: CGImage) -> RGBImageF32? {
 
     var rgba = [UInt8](repeating: 0, count: w * h * 4)
     guard let cs = CGColorSpace(name: CGColorSpace.sRGB),
-          let ctx = CGContext(
+        let ctx = CGContext(
             data: &rgba,
             width: w,
             height: h,
@@ -136,7 +135,8 @@ func toRGBImage(_ cg: CGImage) -> RGBImageF32? {
             bytesPerRow: w * 4,
             space: cs,
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-          ) else {
+        )
+    else {
         return nil
     }
 
@@ -177,7 +177,7 @@ func resized(_ cg: CGImage, maxDimension: Int) -> CGImage? {
     let nh = max(1, Int((Float(h) * scale).rounded()))
 
     guard let cs = CGColorSpace(name: CGColorSpace.sRGB),
-          let ctx = CGContext(
+        let ctx = CGContext(
             data: nil,
             width: nw,
             height: nh,
@@ -185,7 +185,8 @@ func resized(_ cg: CGImage, maxDimension: Int) -> CGImage? {
             bytesPerRow: nw * 4,
             space: cs,
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-          ) else {
+        )
+    else {
         return nil
     }
 
@@ -252,7 +253,8 @@ func gaussianBlur(_ src: GrayImageF32, sigma: Float) -> [Float] {
         }
 
         var k = kernel
-        _ = vImageConvolve_PlanarF(&srcBuffer, &dstH, nil, 0, 0, &k, 1, UInt32(k.count), 0, vImage_Flags(kvImageEdgeExtend))
+        _ = vImageConvolve_PlanarF(
+            &srcBuffer, &dstH, nil, 0, 0, &k, 1, UInt32(k.count), 0, vImage_Flags(kvImageEdgeExtend))
         _ = vImageConvolve_PlanarF(&dstH, &dstV, nil, 0, 0, &k, UInt32(k.count), 1, 0, vImage_Flags(kvImageEdgeExtend))
     }
 
@@ -322,7 +324,8 @@ func detectStars(_ gray: GrayImageF32, cfg: DetectorConfig) -> [StarPoint] {
         let c = dog[idx(x, y)]
         let dxx = dog[idx(x + 1, y)] - 2 * c + dog[idx(x - 1, y)]
         let dyy = dog[idx(x, y + 1)] - 2 * c + dog[idx(x, y - 1)]
-        let dxy = (dog[idx(x + 1, y + 1)] - dog[idx(x + 1, y - 1)] - dog[idx(x - 1, y + 1)] + dog[idx(x - 1, y - 1)]) * 0.25
+        let dxy =
+            (dog[idx(x + 1, y + 1)] - dog[idx(x + 1, y - 1)] - dog[idx(x - 1, y + 1)] + dog[idx(x - 1, y - 1)]) * 0.25
         let tr = dxx + dyy
         let det = dxx * dyy - dxy * dxy
         if det <= 1e-12 { return false }
@@ -505,8 +508,12 @@ func computeGridFeatures(_ rgb: RGBImageF32, _ gray: GrayImageF32, stars: [StarP
                 let gi = gidx(gw, cx, cy)
                 let p: (Int, Int) -> Float = { xx, yy in gray.pixels[yy * w + xx] }
 
-                let gx = -p(x - 1, y - 1) + p(x + 1, y - 1) - 2 * p(x - 1, y) + 2 * p(x + 1, y) - p(x - 1, y + 1) + p(x + 1, y + 1)
-                let gy = -p(x - 1, y - 1) - 2 * p(x, y - 1) - p(x + 1, y - 1) + p(x - 1, y + 1) + 2 * p(x, y + 1) + p(x + 1, y + 1)
+                let gx =
+                    -p(x - 1, y - 1) + p(x + 1, y - 1) - 2 * p(x - 1, y) + 2 * p(x + 1, y) - p(x - 1, y + 1)
+                    + p(x + 1, y + 1)
+                let gy =
+                    -p(x - 1, y - 1) - 2 * p(x, y - 1) - p(x + 1, y - 1) + p(x - 1, y + 1) + 2 * p(x, y + 1)
+                    + p(x + 1, y + 1)
                 let mag = min(1, (abs(gx) + abs(gy)) / 8.0)
                 edgeSum[gi] += mag
                 edgeCount[gi] += 1
@@ -583,7 +590,8 @@ func scoreFromFeatures(
 
     var score = [Float](repeating: 0, count: n)
     for i in 0..<n {
-        score[i] = 1.25 * starN[i]
+        score[i] =
+            1.25 * starN[i]
             + 0.25 * blueN[i]
             + 0.85 * consensusN[i]
             - 1.05 * edgeN[i]
@@ -648,19 +656,31 @@ func segmentSkyFloodFill(_ score: [Float], gw: Int, gh: Int) -> [UInt8] {
 
         if x > 0 {
             let ni = idx - 1
-            if !visited[ni] { visited[ni] = true; q.append(ni) }
+            if !visited[ni] {
+                visited[ni] = true
+                q.append(ni)
+            }
         }
         if x + 1 < gw {
             let ni = idx + 1
-            if !visited[ni] { visited[ni] = true; q.append(ni) }
+            if !visited[ni] {
+                visited[ni] = true
+                q.append(ni)
+            }
         }
         if y > 0 {
             let ni = idx - gw
-            if !visited[ni] { visited[ni] = true; q.append(ni) }
+            if !visited[ni] {
+                visited[ni] = true
+                q.append(ni)
+            }
         }
         if y + 1 < gh {
             let ni = idx + gw
-            if !visited[ni] { visited[ni] = true; q.append(ni) }
+            if !visited[ni] {
+                visited[ni] = true
+                q.append(ni)
+            }
         }
     }
 
@@ -713,19 +733,31 @@ func keepLargestComponent(_ mask: inout [UInt8], w: Int, h: Int) {
 
             if x > 0 {
                 let ni = idx - 1
-                if mask[ni] == 1 && !visited[ni] { visited[ni] = true; q.append(ni) }
+                if mask[ni] == 1 && !visited[ni] {
+                    visited[ni] = true
+                    q.append(ni)
+                }
             }
             if x + 1 < w {
                 let ni = idx + 1
-                if mask[ni] == 1 && !visited[ni] { visited[ni] = true; q.append(ni) }
+                if mask[ni] == 1 && !visited[ni] {
+                    visited[ni] = true
+                    q.append(ni)
+                }
             }
             if y > 0 {
                 let ni = idx - w
-                if mask[ni] == 1 && !visited[ni] { visited[ni] = true; q.append(ni) }
+                if mask[ni] == 1 && !visited[ni] {
+                    visited[ni] = true
+                    q.append(ni)
+                }
             }
             if y + 1 < h {
                 let ni = idx + w
-                if mask[ni] == 1 && !visited[ni] { visited[ni] = true; q.append(ni) }
+                if mask[ni] == 1 && !visited[ni] {
+                    visited[ni] = true
+                    q.append(ni)
+                }
             }
         }
 
@@ -882,19 +914,31 @@ func refineMask(
 
         if x > 0 {
             let ni = idx - 1
-            if !visited[ni] { visited[ni] = true; q.append(ni) }
+            if !visited[ni] {
+                visited[ni] = true
+                q.append(ni)
+            }
         }
         if x + 1 < w {
             let ni = idx + 1
-            if !visited[ni] { visited[ni] = true; q.append(ni) }
+            if !visited[ni] {
+                visited[ni] = true
+                q.append(ni)
+            }
         }
         if y > 0 {
             let ni = idx - w
-            if !visited[ni] { visited[ni] = true; q.append(ni) }
+            if !visited[ni] {
+                visited[ni] = true
+                q.append(ni)
+            }
         }
         if y + 1 < h {
             let ni = idx + w
-            if !visited[ni] { visited[ni] = true; q.append(ni) }
+            if !visited[ni] {
+                visited[ni] = true
+                q.append(ni)
+            }
         }
     }
 
@@ -1003,8 +1047,8 @@ func resizeMaskNearest(_ mask: [UInt8], fromW: Int, fromH: Int, toW: Int, toH: I
 
 func saveMaskPNG(_ mask: [UInt8], width: Int, height: Int, path: String) -> Bool {
     guard let cs = CGColorSpace(name: CGColorSpace.genericGrayGamma2_2),
-          let provider = CGDataProvider(data: Data(mask) as CFData),
-          let cg = CGImage(
+        let provider = CGDataProvider(data: Data(mask) as CFData),
+        let cg = CGImage(
             width: width,
             height: height,
             bitsPerComponent: 8,
@@ -1016,7 +1060,8 @@ func saveMaskPNG(_ mask: [UInt8], width: Int, height: Int, path: String) -> Bool
             decode: nil,
             shouldInterpolate: false,
             intent: .defaultIntent
-          ) else {
+        )
+    else {
         return false
     }
 
