@@ -221,7 +221,7 @@ nonisolated struct Transform {
     static let identity = Transform(dx: 0, dy: 0, rotation: 0)
 }
 
-enum ExportFormat: String, CaseIterable, Identifiable, Codable {
+nonisolated enum ExportFormat: String, CaseIterable, Identifiable, Codable {
     case jpeg
     case heif
     case tiff
