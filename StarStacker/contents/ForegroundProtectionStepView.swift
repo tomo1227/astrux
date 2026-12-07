@@ -57,7 +57,7 @@ struct ForegroundProtectionStepView: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.regular)
-            
+
             // ボタンの少し下までスライドしやすくするための余白。
             Color.clear.frame(height: 18)
         }

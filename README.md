@@ -40,3 +40,7 @@ iPhone・iPad・Macで星景写真を位置合わせスタックするアプリ�
 ## ビルド
 
 Xcodeで [StarStacker.xcodeproj](./StarStacker.xcodeproj) を開き、実行先に `My Mac` または iPhone・iPad を選択してください。対応OSは macOS 26.5以降、iOS・iPadOS 26.5以降です。
+
+コマンドラインでは `make build` で Mac 向けにビルドし、`make run` で起動できます。`make test` は共有スキームのユニットテストを実行します。iOS Simulator を使う場合は、たとえば `make test DESTINATION='platform=iOS Simulator,name=iPhone 17'` のように、インストール済みのデバイスを指定してください。
+
+`make lint` はアプリ・テスト・Swift CLI ツールの書式を検査し、`make fmt` で自動整形できます。`make complex` は同じ範囲の循環的複雑度を検査します（SwiftLint が必要です。未導入なら `brew install swiftlint`）。

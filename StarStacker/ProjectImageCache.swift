@@ -1,6 +1,7 @@
 import Foundation
 import ImageIO
 import os
+
 #if !os(macOS)
 import UIKit
 #endif

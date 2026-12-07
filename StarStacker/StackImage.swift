@@ -15,10 +15,12 @@ nonisolated struct StackImage: Sendable {
 
     init?(data: Data) {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+            let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil)
+        else { return nil }
         let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         let rawOrientation = properties?[kCGImagePropertyOrientation] as? UInt32
-        self.init(cgImage: cgImage, orientation: rawOrientation.flatMap(CGImagePropertyOrientation.init(rawValue:)) ?? .up)
+        self.init(
+            cgImage: cgImage, orientation: rawOrientation.flatMap(CGImagePropertyOrientation.init(rawValue:)) ?? .up)
     }
 
     var size: CGSize {
@@ -35,17 +37,18 @@ nonisolated struct StackImage: Sendable {
     }
 
     func rotated(clockwise: Bool) -> Self {
-        let next: CGImagePropertyOrientation = switch orientation {
-        case .up: clockwise ? .right : .left
-        case .right: clockwise ? .down : .up
-        case .down: clockwise ? .left : .right
-        case .left: clockwise ? .up : .down
-        case .upMirrored: clockwise ? .rightMirrored : .leftMirrored
-        case .rightMirrored: clockwise ? .downMirrored : .upMirrored
-        case .downMirrored: clockwise ? .leftMirrored : .rightMirrored
-        case .leftMirrored: clockwise ? .upMirrored : .downMirrored
-        @unknown default: clockwise ? .right : .left
-        }
+        let next: CGImagePropertyOrientation =
+            switch orientation {
+            case .up: clockwise ? .right : .left
+            case .right: clockwise ? .down : .up
+            case .down: clockwise ? .left : .right
+            case .left: clockwise ? .up : .down
+            case .upMirrored: clockwise ? .rightMirrored : .leftMirrored
+            case .rightMirrored: clockwise ? .downMirrored : .upMirrored
+            case .downMirrored: clockwise ? .leftMirrored : .rightMirrored
+            case .leftMirrored: clockwise ? .upMirrored : .downMirrored
+            @unknown default: clockwise ? .right : .left
+            }
         return Self(cgImage: cgImage, orientation: next)
     }
 

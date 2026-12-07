@@ -1,15 +1,17 @@
-import Foundation
-import CoreGraphics
 import Accelerate
+import CoreGraphics
+import Foundation
 
 nonisolated struct StarDetectProcessor {
     static func detectStarsDoG(from cgImage: CGImage, maxDimension: Int) -> [StarPoint] {
         // Rust CLIの --max-dimension 相当で検出解像度を制御する。
         let clampedMaxDimension = max(512, min(maxDimension, 4096))
-        guard let (grayImage, downScale) = makeGrayImage(
-            from: cgImage,
-            detectMaxSide: CGFloat(clampedMaxDimension)
-        ) else {
+        guard
+            let (grayImage, downScale) = makeGrayImage(
+                from: cgImage,
+                detectMaxSide: CGFloat(clampedMaxDimension)
+            )
+        else {
             return []
         }
 
@@ -56,7 +58,7 @@ nonisolated struct StarDetectProcessor {
         var rgba = [UInt8](repeating: 0, count: dw * dh * 4)
         let didDraw = rgba.withUnsafeMutableBytes { bytes in
             guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
-                  let bitmap = CGContext(
+                let bitmap = CGContext(
                     data: bytes.baseAddress,
                     width: dw,
                     height: dh,
@@ -64,7 +66,8 @@ nonisolated struct StarDetectProcessor {
                     bytesPerRow: dw * 4,
                     space: colorSpace,
                     bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-                  ) else {
+                )
+            else {
                 return false
             }
             bitmap.interpolationQuality = .high
@@ -286,7 +289,9 @@ nonisolated final class NativeDoGStarDetector: StarDetector {
                 if snr < config.minSNR { continue }
 
                 if !passesEdgeRejection(dog: dog, width: width, x: x, y: y, ratioMax: config.edgeRatioMax) { continue }
-                if localProminence(dog: dog, width: width, x: x, y: y) < threshold * config.prominenceFactor { continue }
+                if localProminence(dog: dog, width: width, x: x, y: y) < threshold * config.prominenceFactor {
+                    continue
+                }
 
                 var isLocalMax = true
                 for oy in -1...1 {
@@ -497,7 +502,9 @@ nonisolated final class NativeDoGStarDetector: StarDetector {
                 if value < threshold { continue }
                 if isHotPixel(x: x, y: y, image: image, hotThreshold: hotThreshold) { continue }
                 if !passesEdgeRejection(dog: dog, width: width, x: x, y: y, ratioMax: config.edgeRatioMax) { continue }
-                if localProminence(dog: dog, width: width, x: x, y: y) < threshold * config.prominenceFactor { continue }
+                if localProminence(dog: dog, width: width, x: x, y: y) < threshold * config.prominenceFactor {
+                    continue
+                }
                 binary[idx] = 1
             }
         }
@@ -533,10 +540,11 @@ nonisolated final class NativeDoGStarDetector: StarDetector {
         let c = dog[idx(x, y)]
         let dxx = dog[idx(x + 1, y)] - 2 * c + dog[idx(x - 1, y)]
         let dyy = dog[idx(x, y + 1)] - 2 * c + dog[idx(x, y - 1)]
-        let dxy = (dog[idx(x + 1, y + 1)]
-            - dog[idx(x + 1, y - 1)]
-            - dog[idx(x - 1, y + 1)]
-            + dog[idx(x - 1, y - 1)]) * 0.25
+        let dxy =
+            (dog[idx(x + 1, y + 1)]
+                - dog[idx(x + 1, y - 1)]
+                - dog[idx(x - 1, y + 1)]
+                + dog[idx(x - 1, y - 1)]) * 0.25
 
         let tr = dxx + dyy
         let det = dxx * dyy - dxy * dxy
@@ -641,7 +649,7 @@ nonisolated final class NativeDoGStarDetector: StarDetector {
                     labels[idx - 1],
                     labels[idx - width],
                     labels[idx - width - 1],
-                    labels[idx - width + 1]
+                    labels[idx - width + 1],
                 ].filter { $0 > 0 }
 
                 if neighbors.isEmpty {
@@ -686,49 +694,14 @@ nonisolated final class NativeDoGStarDetector: StarDetector {
         image: GrayImage,
         saturationValue: Float
     ) -> [Star] {
-        let width = image.width
+        let statsByLabel = measureComponents(
+            labels: labels,
+            localMaxMask: localMaxMask,
+            dog: dog,
+            image: image,
+            saturationValue: saturationValue
+        )
         let height = image.height
-        var statsByLabel: [Int32: ComponentStats] = [:]
-        statsByLabel.reserveCapacity(4096)
-
-        for y in 1..<(height - 1) {
-            for x in 1..<(width - 1) {
-                let idx = y * width + x
-                let label = labels[idx]
-                if label == 0 { continue }
-
-                var stats = statsByLabel[label] ?? ComponentStats()
-                stats.area += 1
-
-                let weight = max(Double(dog[idx]), 1e-6)
-                let dx = Double(x)
-                let dy = Double(y)
-
-                stats.weightSum += weight
-                stats.sumX += dx * weight
-                stats.sumY += dy * weight
-                stats.sumXX += dx * dx * weight
-                stats.sumYY += dy * dy * weight
-                stats.peak = max(stats.peak, dog[idx])
-                if localMaxMask[idx] == 1 {
-                    stats.hasLocalMaximum = true
-                    stats.localMaximumCount += 1
-                }
-                if image.pixels[idx] >= saturationValue {
-                    stats.saturatedPixelCount += 1
-                }
-
-                var boundaryCount = 0
-                if labels[idx - 1] != label { boundaryCount += 1 }
-                if labels[idx + 1] != label { boundaryCount += 1 }
-                if labels[idx - width] != label { boundaryCount += 1 }
-                if labels[idx + width] != label { boundaryCount += 1 }
-                stats.perimeter += boundaryCount
-
-                statsByLabel[label] = stats
-            }
-        }
-
         var stars: [Star] = []
         stars.reserveCapacity(statsByLabel.count)
 
@@ -779,6 +752,59 @@ nonisolated final class NativeDoGStarDetector: StarDetector {
 
         let sorted = stars.sorted { $0.brightness > $1.brightness }
         return nonMaximumSuppression(stars: sorted, minDistance: config.minDistance)
+    }
+
+    private func measureComponents(
+        labels: [Int32],
+        localMaxMask: [UInt8],
+        dog: [Float],
+        image: GrayImage,
+        saturationValue: Float
+    ) -> [Int32: ComponentStats] {
+        let width = image.width
+        let height = image.height
+        var statsByLabel: [Int32: ComponentStats] = [:]
+        statsByLabel.reserveCapacity(4096)
+
+        for y in 1..<(height - 1) {
+            for x in 1..<(width - 1) {
+                let idx = y * width + x
+                let label = labels[idx]
+                if label == 0 { continue }
+
+                var stats = statsByLabel[label] ?? ComponentStats()
+                stats.area += 1
+
+                let weight = max(Double(dog[idx]), 1e-6)
+                let dx = Double(x)
+                let dy = Double(y)
+
+                stats.weightSum += weight
+                stats.sumX += dx * weight
+                stats.sumY += dy * weight
+                stats.sumXX += dx * dx * weight
+                stats.sumYY += dy * dy * weight
+                stats.peak = max(stats.peak, dog[idx])
+                if localMaxMask[idx] == 1 {
+                    stats.hasLocalMaximum = true
+                    stats.localMaximumCount += 1
+                }
+                if image.pixels[idx] >= saturationValue {
+                    stats.saturatedPixelCount += 1
+                }
+
+                var boundaryCount = 0
+                if labels[idx - 1] != label { boundaryCount += 1 }
+                if labels[idx + 1] != label { boundaryCount += 1 }
+                if labels[idx - width] != label { boundaryCount += 1 }
+                if labels[idx + width] != label { boundaryCount += 1 }
+                stats.perimeter += boundaryCount
+
+                statsByLabel[label] = stats
+            }
+        }
+
+        return statsByLabel
     }
 
     private func nonMaximumSuppression<S: Sequence>(stars: S, minDistance: Float) -> [Star] where S.Element == Star {

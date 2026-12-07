@@ -5,7 +5,10 @@
 //  Created by Tomoki Ota on 2026/06/06.
 //
 
+import ImageIO
 import SwiftUI
+import UniformTypeIdentifiers
+
 #if os(macOS)
 import AppKit
 #else
@@ -13,8 +16,6 @@ import PhotosUI
 import Photos
 import UIKit
 #endif
-import ImageIO
-import UniformTypeIdentifiers
 
 struct ContentView: View {
     @Environment(\.dismiss) private var dismiss
@@ -119,7 +120,8 @@ struct ContentView: View {
     @State private var brushMode: GroundBrushMode = .paintGround
     @State private var brushSize = 0.06
     @State private var brushStrength = 0.9
-    @State private var groundBrushMask = Array(repeating: UInt8(0), count: Self.brushMaskResolution * Self.brushMaskResolution)
+    @State private var groundBrushMask = Array(
+        repeating: UInt8(0), count: Self.brushMaskResolution * Self.brushMaskResolution)
     @State private var groundBrushOverlayImage: StackImage?
     @State private var brushUndoHistory: [[UInt8]] = []
     @State private var brushRedoHistory: [[UInt8]] = []
@@ -320,7 +322,7 @@ struct ContentView: View {
             StepBannerItem(index: 1, title: "星検出", subtitle: "DoG", systemImage: "sparkles"),
             StepBannerItem(index: 2, title: "マスク", subtitle: "地上保護", systemImage: "paintbrush.pointed"),
             StepBannerItem(index: 3, title: "スタック", subtitle: "合成設定", systemImage: "sparkles.rectangle.stack"),
-            StepBannerItem(index: 4, title: "書き出し", subtitle: "保存/共有", systemImage: "square.and.arrow.up")
+            StepBannerItem(index: 4, title: "書き出し", subtitle: "保存/共有", systemImage: "square.and.arrow.up"),
         ]
     }
 
@@ -338,25 +340,26 @@ struct ContentView: View {
         withPersistenceObservers(
             withCoreObservers(navigatedEditorContent)
         )
-            #if os(macOS)
-            .fileImporter(isPresented: $showingFileImporter, allowedContentTypes: [.image], allowsMultipleSelection: true) { result in
-                switch result {
-                case .success(let urls):
-                    Task { await loadSelectedFiles(urls) }
-                case .failure(let error):
-                    showFileError("画像の選択に失敗しました: \(error.localizedDescription)")
-                }
+        #if os(macOS)
+        .fileImporter(isPresented: $showingFileImporter, allowedContentTypes: [.image], allowsMultipleSelection: true) {
+            result in
+            switch result {
+            case .success(let urls):
+                Task { await loadSelectedFiles(urls) }
+            case .failure(let error):
+                showFileError("画像の選択に失敗しました: \(error.localizedDescription)")
             }
-            .alert("ファイル操作に失敗しました", isPresented: $showingFileError) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(fileErrorMessage)
-            }
-            #else
-            .sheet(item: $shareItem) { item in
-                ActivityView(activityItems: [item.url])
-            }
-            #endif
+        }
+        .alert("ファイル操作に失敗しました", isPresented: $showingFileError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(fileErrorMessage)
+        }
+        #else
+        .sheet(item: $shareItem) { item in
+            ActivityView(activityItems: [item.url])
+        }
+        #endif
     }
 
     private func withCoreObservers<Content: View>(_ view: Content) -> some View {
@@ -365,12 +368,12 @@ struct ContentView: View {
                 Task { await restoreProjectStateIfNeeded() }
             }
             #if !os(macOS)
-            .onChange(of: selectedItems) { _, _ in
-                selectedAssetIdentifiers = selectedItems.compactMap(\.itemIdentifier)
-                persistProjectState()
-                resetPreviewZoom()
-                Task { await loadSelectedImages() }
-            }
+        .onChange(of: selectedItems) { _, _ in
+            selectedAssetIdentifiers = selectedItems.compactMap(\.itemIdentifier)
+            persistProjectState()
+            resetPreviewZoom()
+            Task { await loadSelectedImages() }
+        }
             #endif
             .onChange(of: stackMode) { _, newValue in
                 project.settings.defaultStackMode = newValue
@@ -396,7 +399,8 @@ struct ContentView: View {
             }
             .onChange(of: appSettings.customStackPresets) { _, presets in
                 if let selectedCustomPresetID,
-                   !presets.contains(where: { $0.id == selectedCustomPresetID }) {
+                    !presets.contains(where: { $0.id == selectedCustomPresetID })
+                {
                     self.selectedCustomPresetID = nil
                 }
             }
@@ -463,7 +467,7 @@ struct ContentView: View {
         editorScaffold
             .navigationTitle(project.name)
             #if !os(macOS)
-            .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 #if !os(macOS)
@@ -607,7 +611,8 @@ struct ContentView: View {
             HStack(spacing: 10) {
                 ForEach(stepBannerItems, id: \.index) { item in
                     let isSelected = currentStep == item.index
-                    let iconBackgroundColor: Color = isSelected ? Color.white.opacity(0.28) : Color.primary.opacity(0.08)
+                    let iconBackgroundColor: Color =
+                        isSelected ? Color.white.opacity(0.28) : Color.primary.opacity(0.08)
                     let subtitleColor: Color = isSelected ? Color.primary.opacity(0.92) : .secondary
                     let isLockedStep = isStepLocked(item.index)
 
@@ -635,7 +640,10 @@ struct ContentView: View {
                         LinearGradient(
                             colors: isSelected
                                 ? [Color.accentColor.opacity(0.62), Color.accentColor.opacity(0.36)]
-                                : [Color(.secondarySystemBackground).opacity(0.98), Color(.tertiarySystemBackground).opacity(0.98)],
+                                : [
+                                    Color(.secondarySystemBackground).opacity(0.98),
+                                    Color(.tertiarySystemBackground).opacity(0.98),
+                                ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
@@ -643,7 +651,9 @@ struct ContentView: View {
                     )
                     .overlay {
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(isSelected ? Color.accentColor.opacity(0.45) : Color.primary.opacity(0.08), lineWidth: 1)
+                            .stroke(
+                                isSelected ? Color.accentColor.opacity(0.45) : Color.primary.opacity(0.08), lineWidth: 1
+                            )
                     }
                     .opacity(isLockedStep ? 0.5 : 1)
                 }
@@ -716,7 +726,8 @@ struct ContentView: View {
                     },
                     onSingleFingerTap: { location, canvasSize in
                         guard canShowStarOverviewOverlay,
-                              appSettings.enableStarOverviewTapSelection else {
+                            appSettings.enableStarOverviewTapSelection
+                        else {
                             return
                         }
                         applyStarSelectionAroundTap(
@@ -743,26 +754,28 @@ struct ContentView: View {
             if let drag = singleFingerDragHandler() {
                 Color.clear
                     .contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 0)
-                        .onChanged { drag($0.location, proxy.size) }
-                        .onEnded {
-                            drag($0.location, proxy.size)
-                            if canShowBrushEditingOverlay {
-                                finishBrushStroke()
-                            } else if canShowStarOverviewOverlay {
-                                finishStarSelectionStroke()
-                            }
-                        })
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { drag($0.location, proxy.size) }
+                            .onEnded {
+                                drag($0.location, proxy.size)
+                                if canShowBrushEditingOverlay {
+                                    finishBrushStroke()
+                                } else if canShowStarOverviewOverlay {
+                                    finishStarSelectionStroke()
+                                }
+                            })
             } else if effectivePreviewScale > 1.01 {
                 Color.clear
                     .contentShape(Rectangle())
-                    .gesture(DragGesture()
-                        .onChanged {
-                            handleTwoFingerPan(translation: $0.translation, canvasSize: proxy.size, phase: .changed)
-                        }
-                        .onEnded {
-                            handleTwoFingerPan(translation: $0.translation, canvasSize: proxy.size, phase: .ended)
-                        })
+                    .gesture(
+                        DragGesture()
+                            .onChanged {
+                                handleTwoFingerPan(translation: $0.translation, canvasSize: proxy.size, phase: .changed)
+                            }
+                            .onEnded {
+                                handleTwoFingerPan(translation: $0.translation, canvasSize: proxy.size, phase: .ended)
+                            })
             }
         }
     }
@@ -838,11 +851,13 @@ struct ContentView: View {
 
             #if !os(macOS)
             if canShowBrushEditingOverlay && !canUseTwoFingerPanOverlay {
-                BrushPaintOverlay(onPaint: { location, size in
-                    applyBrush(at: location, in: size)
-                }, onPaintEnd: {
-                    finishBrushStroke()
-                })
+                BrushPaintOverlay(
+                    onPaint: { location, size in
+                        applyBrush(at: location, in: size)
+                    },
+                    onPaintEnd: {
+                        finishBrushStroke()
+                    })
             }
             #endif
         }
@@ -960,48 +975,36 @@ struct ContentView: View {
         let clampedRadius = max(4, radius)
         let radius2 = clampedRadius * clampedRadius
 
-        var touchedIndices: [Int] = []
-        touchedIndices.reserveCapacity(64)
+        let isSelected = mode == .select
+        var changedIndices: [Int] = []
+        changedIndices.reserveCapacity(64)
 
         for index in detectedStars.indices {
             let star = detectedStars[index]
+            guard star.isSelected != isSelected else { continue }
             let x = imageRect.minX + CGFloat(star.x) * imageRect.width
             let y = imageRect.minY + CGFloat(star.y) * imageRect.height
             let dx = adjusted.x - x
             let dy = adjusted.y - y
             let distance2 = dx * dx + dy * dy
             if distance2 <= radius2 {
-                touchedIndices.append(index)
+                changedIndices.append(index)
             }
         }
 
-        guard !touchedIndices.isEmpty else { return false }
+        guard !changedIndices.isEmpty else { return false }
 
-        var didChange = false
-        switch mode {
-        case .select:
-            for index in touchedIndices where !detectedStars[index].isSelected {
-                if !didChange, recordUndoSnapshot {
-                    pushStarSelectionUndoSnapshotIfNeeded()
-                }
-                didChange = true
-                detectedStars[index].isSelected = true
-            }
-        case .deselect:
-            for index in touchedIndices where detectedStars[index].isSelected {
-                if !didChange, recordUndoSnapshot {
-                    pushStarSelectionUndoSnapshotIfNeeded()
-                }
-                didChange = true
-                detectedStars[index].isSelected = false
-            }
+        if recordUndoSnapshot {
+            pushStarSelectionUndoSnapshotIfNeeded()
         }
-
-        if didChange, persistImmediately {
+        for index in changedIndices {
+            detectedStars[index].isSelected = isSelected
+        }
+        if persistImmediately {
             persistProjectState(clampCurrentStep: false)
         }
 
-        return didChange
+        return true
     }
 
     private func showStarSelectionRadiusPreview(at location: CGPoint? = nil, canvasSize: CGSize? = nil) {
@@ -1388,7 +1391,8 @@ struct ContentView: View {
         GeometryReader { proxy in
             ZStack {
                 if canShowOverviewOverlay,
-                   let imageRect = previewImageRect(in: proxy.size) {
+                    let imageRect = previewImageRect(in: proxy.size)
+                {
                     if let brushOverlay = groundBrushOverlayImage {
                         Image(stackImage: brushOverlay)
                             .resizable()
@@ -1480,34 +1484,34 @@ struct ContentView: View {
                 remainingCountForIdeal: remainingCountForIdeal
             ) {
                 #if os(macOS)
-                    Button {
-                        showingFileImporter = true
-                    } label: {
-                        Label("画像ファイルを選択", systemImage: "folder")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(isProcessing)
+                Button {
+                    showingFileImporter = true
+                } label: {
+                    Label("画像ファイルを選択", systemImage: "folder")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(isProcessing)
 
-                    if sourceImages.count > 1 {
-                        HStack {
-                            Button("前の写真", systemImage: "chevron.left") { moveBaseIndex(by: -1) }
-                                .disabled(isProcessing || baseImageIndex == 0)
-                            Button("次の写真", systemImage: "chevron.right") { moveBaseIndex(by: 1) }
-                                .disabled(isProcessing || baseImageIndex >= sourceImages.count - 1)
-                        }
+                if sourceImages.count > 1 {
+                    HStack {
+                        Button("前の写真", systemImage: "chevron.left") { moveBaseIndex(by: -1) }
+                            .disabled(isProcessing || baseImageIndex == 0)
+                        Button("次の写真", systemImage: "chevron.right") { moveBaseIndex(by: 1) }
+                            .disabled(isProcessing || baseImageIndex >= sourceImages.count - 1)
                     }
+                }
                 #else
-                    PhotosPicker(
-                        selection: $selectedItems,
-                        maxSelectionCount: appSettings.maxImportSelectionCount,
-                        matching: .images,
-                        preferredItemEncoding: .automatic
-                    ) {
-                        Label("写真を選択", systemImage: "photo.on.rectangle.angled")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
+                PhotosPicker(
+                    selection: $selectedItems,
+                    maxSelectionCount: appSettings.maxImportSelectionCount,
+                    matching: .images,
+                    preferredItemEncoding: .automatic
+                ) {
+                    Label("写真を選択", systemImage: "photo.on.rectangle.angled")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
                 #endif
             }
         case 1:
@@ -1550,7 +1554,8 @@ struct ContentView: View {
                     redoBrushMask()
                 },
                 onResetBrush: {
-                    let emptyMask = Array(repeating: UInt8(0), count: Self.brushMaskResolution * Self.brushMaskResolution)
+                    let emptyMask = Array(
+                        repeating: UInt8(0), count: Self.brushMaskResolution * Self.brushMaskResolution)
                     applyBrushMask(emptyMask, recordHistory: true)
                 }
             )
@@ -1633,27 +1638,27 @@ struct ContentView: View {
     //     .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
     //     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     // }
-   private func stepPage<Content: View>(
-       height: CGFloat,
-       @ViewBuilder content: () -> Content
-   ) -> some View {
-    //    let pageHeight = min(height, Self.stepBlockMaxHeight)
+    private func stepPage<Content: View>(
+        height: CGFloat,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        //    let pageHeight = min(height, Self.stepBlockMaxHeight)
 
-       return VStack(alignment: .leading, spacing: 12) {
-           ScrollView {
-               VStack(alignment: .leading, spacing: 12) {
-                   content()
-               }
-               .padding(.top, 6)
-            //    .padding(.bottom, stepScrollBottomInset)
-           }
-           .scrollIndicators(.visible)
-       }
-    //    .frame(maxWidth: .infinity, minHeight: pageHeight, maxHeight: pageHeight, alignment: .topLeading)
-       .padding()
-       .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
-       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-   }
+        return VStack(alignment: .leading, spacing: 12) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    content()
+                }
+                .padding(.top, 6)
+                //    .padding(.bottom, stepScrollBottomInset)
+            }
+            .scrollIndicators(.visible)
+        }
+        //    .frame(maxWidth: .infinity, minHeight: pageHeight, maxHeight: pageHeight, alignment: .topLeading)
+        .padding()
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
     #if os(macOS)
     private func showFileError(_ message: String) {
         fileErrorMessage = message
@@ -1692,7 +1697,8 @@ struct ContentView: View {
         selectedAssetIdentifiers = []
         stackedImage = nil
         resetPreviewZoom()
-        applyImportedImages(images, data: imageData, names: names, exif: properties.map(exifSummary(from:)), properties: properties)
+        applyImportedImages(
+            images, data: imageData, names: names, exif: properties.map(exifSummary(from:)), properties: properties)
         if cachedImageFileNames.count != images.count {
             showFileError("画像は読み込まれましたが、プロジェクトのキャッシュに保存できませんでした。")
         }
@@ -1726,24 +1732,31 @@ struct ContentView: View {
 
         for (index, item) in selectedItems.enumerated() {
             if let pickedFile = try? await item.loadTransferable(type: PickedImageFile.self),
-               let data = try? Data(contentsOf: pickedFile.url),
-               let image = UIImage(data: data) {
+                let data = try? Data(contentsOf: pickedFile.url),
+                let image = UIImage(data: data)
+            {
                 loaded.append(image)
                 loadedData.append(data)
                 loadedNames.append(pickedFile.url.lastPathComponent)
-                loadedExifSummaries.append(exifSummary(from: pickedFile.url) ?? exifSummary(from: data) ?? PhotoExifSummary(iso: nil, exposureSeconds: nil, aperture: nil, focalLength: nil))
+                loadedExifSummaries.append(
+                    exifSummary(from: pickedFile.url) ?? exifSummary(from: data)
+                        ?? PhotoExifSummary(iso: nil, exposureSeconds: nil, aperture: nil, focalLength: nil))
                 loadedProperties.append(imageProperties(from: pickedFile.url) ?? imageProperties(from: data) ?? [:])
             } else if let data = try? await item.loadTransferable(type: Data.self),
-               let image = UIImage(data: data) {
+                let image = UIImage(data: data)
+            {
                 loaded.append(image)
                 loadedData.append(data)
                 loadedNames.append(resolveDisplayName(for: item, fallbackIndex: index))
-                loadedExifSummaries.append(exifSummary(from: data) ?? PhotoExifSummary(iso: nil, exposureSeconds: nil, aperture: nil, focalLength: nil))
+                loadedExifSummaries.append(
+                    exifSummary(from: data)
+                        ?? PhotoExifSummary(iso: nil, exposureSeconds: nil, aperture: nil, focalLength: nil))
                 loadedProperties.append(imageProperties(from: data) ?? [:])
             }
         }
 
-        applyImportedImages(loaded, data: loadedData, names: loadedNames, exif: loadedExifSummaries, properties: loadedProperties)
+        applyImportedImages(
+            loaded, data: loadedData, names: loadedNames, exif: loadedExifSummaries, properties: loadedProperties)
         isProcessing = false
     }
     #endif
@@ -1802,7 +1815,8 @@ struct ContentView: View {
             blendPolicy = state.blendPolicy ?? project.settings.defaultBlendPolicy ?? .alphaBlend
             beginnerPreset = state.beginnerPreset ?? project.settings.defaultBeginnerPreset ?? .astroBalanced
             if let restoredCustomID = state.selectedCustomPresetID,
-               appSettings.customStackPresets.contains(where: { $0.id == restoredCustomID }) {
+                appSettings.customStackPresets.contains(where: { $0.id == restoredCustomID })
+            {
                 selectedCustomPresetID = restoredCustomID
             } else {
                 selectedCustomPresetID = nil
@@ -1821,11 +1835,13 @@ struct ContentView: View {
             brushStrength = state.brushStrength
 
             let expectedMaskCount = Self.brushMaskResolution * Self.brushMaskResolution
-            groundBrushMask = state.groundBrushMask.count == expectedMaskCount
+            groundBrushMask =
+                state.groundBrushMask.count == expectedMaskCount
                 ? state.groundBrushMask
                 : Array(repeating: 0, count: expectedMaskCount)
             clearBrushHistory()
-            manualGroundPoints = state.manualGroundPoints.count == Self.groundPointCount
+            manualGroundPoints =
+                state.manualGroundPoints.count == Self.groundPointCount
                 ? state.manualGroundPoints
                 : Array(repeating: 0.62, count: Self.groundPointCount)
             verticalAdjustment = state.verticalAdjustment
@@ -1843,8 +1859,9 @@ struct ContentView: View {
             selectedCustomPresetID = nil
 
             if appSettings.defaultPresetSource == .custom,
-               let customID = appSettings.defaultCustomPresetID,
-               appSettings.customStackPresets.contains(where: { $0.id == customID }) {
+                let customID = appSettings.defaultCustomPresetID,
+                appSettings.customStackPresets.contains(where: { $0.id == customID })
+            {
                 applyCustomPreset(id: customID)
             } else {
                 let defaultPreset = appSettings.defaultBeginnerPreset
@@ -1910,7 +1927,8 @@ struct ContentView: View {
             savedStep = max(0, currentStep)
         }
 
-        let savedBaseImageIndex = sourceImages.isEmpty
+        let savedBaseImageIndex =
+            sourceImages.isEmpty
             ? max(0, baseImageIndex)
             : min(max(baseImageIndex, 0), sourceImages.count - 1)
 
@@ -1954,7 +1972,8 @@ struct ContentView: View {
         project = updatedProject
 
         if isNewProject {
-            let hasLoadedImages = !sourceImages.isEmpty || !selectedAssetIdentifiers.isEmpty || !cachedImageFileNames.isEmpty
+            let hasLoadedImages =
+                !sourceImages.isEmpty || !selectedAssetIdentifiers.isEmpty || !cachedImageFileNames.isEmpty
             syncNewProjectIfNeeded(hasLoadedImages: hasLoadedImages)
         }
     }
@@ -2059,7 +2078,8 @@ struct ContentView: View {
             currentStep = min(currentStep, 2)
         }
 
-        statusMessage = sourceImages.isEmpty
+        statusMessage =
+            sourceImages.isEmpty
             ? "前回の画像は見つかりませんでした。"
             : "前回の画像セットを復元しました（\(sourceImages.count)枚）。"
     }
@@ -2118,9 +2138,11 @@ struct ContentView: View {
     }
 
     private func projectCacheDirectoryURL() -> URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        let base =
+            FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
-        return base
+        return
+            base
             .appendingPathComponent("ProjectImageCache", isDirectory: true)
             .appendingPathComponent(project.id.uuidString, isDirectory: true)
     }
@@ -2140,7 +2162,9 @@ struct ContentView: View {
         }
     }
 
-    private func loadImagePayload(from asset: PHAsset) async -> (image: UIImage, name: String, exif: PhotoExifSummary, properties: [CFString: Any])? {
+    private func loadImagePayload(from asset: PHAsset) async -> (
+        image: UIImage, name: String, exif: PhotoExifSummary, properties: [CFString: Any]
+    )? {
         await withCheckedContinuation { continuation in
             let options = PHImageRequestOptions()
             options.version = .current
@@ -2150,17 +2174,21 @@ struct ContentView: View {
 
             PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) { data, _, _, _ in
                 guard let data,
-                      let image = UIImage(data: data) else {
+                    let image = UIImage(data: data)
+                else {
                     continuation.resume(returning: nil)
                     return
                 }
 
                 let resources = PHAssetResource.assetResources(for: asset)
-                let name = resources.first(where: { $0.type == .photo || $0.type == .fullSizePhoto })?.originalFilename
+                let name =
+                    resources.first(where: { $0.type == .photo || $0.type == .fullSizePhoto })?.originalFilename
                     ?? resources.first?.originalFilename
                     ?? "復元画像"
 
-                let exif = exifSummary(from: data) ?? PhotoExifSummary(iso: nil, exposureSeconds: nil, aperture: nil, focalLength: nil)
+                let exif =
+                    exifSummary(from: data)
+                    ?? PhotoExifSummary(iso: nil, exposureSeconds: nil, aperture: nil, focalLength: nil)
                 let properties = imageProperties(from: data) ?? [:]
                 continuation.resume(returning: (image: image, name: name, exif: exif, properties: properties))
             }
@@ -2171,7 +2199,8 @@ struct ContentView: View {
 
     private func imageProperties(from url: URL) -> [CFString: Any]? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else {
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        else {
             return nil
         }
         return properties
@@ -2179,7 +2208,8 @@ struct ContentView: View {
 
     private func imageProperties(from data: Data) -> [CFString: Any]? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else {
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        else {
             return nil
         }
         return properties
@@ -2191,18 +2221,22 @@ struct ContentView: View {
             let assets = PHAsset.fetchAssets(withLocalIdentifiers: [identifier], options: nil)
             if let asset = assets.firstObject {
                 let resources = PHAssetResource.assetResources(for: asset)
-                if let original = resources.first(where: { $0.type == .photo || $0.type == .fullSizePhoto })?.originalFilename,
-                   !original.isEmpty {
+                if let original = resources.first(where: { $0.type == .photo || $0.type == .fullSizePhoto })?
+                    .originalFilename,
+                    !original.isEmpty
+                {
                     return original
                 }
 
                 if let anyName = resources.first?.originalFilename,
-                   !anyName.isEmpty {
+                    !anyName.isEmpty
+                {
                     return anyName
                 }
 
                 if let filename = asset.value(forKey: "filename") as? String,
-                   !filename.isEmpty {
+                    !filename.isEmpty
+                {
                     return filename
                 }
             }
@@ -2214,7 +2248,8 @@ struct ContentView: View {
 
     private func exifSummary(from url: URL) -> PhotoExifSummary? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else {
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        else {
             return nil
         }
         return exifSummary(from: properties)
@@ -2222,7 +2257,8 @@ struct ContentView: View {
 
     private func exifSummary(from data: Data) -> PhotoExifSummary? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else {
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        else {
             return nil
         }
         return exifSummary(from: properties)
@@ -2361,7 +2397,8 @@ struct ContentView: View {
         }
 
         let success = await saveImageFileToPhotoLibrary(tempURL)
-        statusMessage = success
+        statusMessage =
+            success
             ? "カメラロールに保存しました"
             : "保存に失敗しました"
     }
@@ -2400,7 +2437,8 @@ struct ContentView: View {
         }
 
         do {
-            try await StackImageExporter.write(image, format: format, metadata: exportMetadata(as: format), to: exportURL)
+            try await StackImageExporter.write(
+                image, format: format, metadata: exportMetadata(as: format), to: exportURL)
             #if os(macOS)
             statusMessage = "\(format.displayName)を書き出しました。"
             #else
@@ -2473,7 +2511,8 @@ struct ContentView: View {
 
             if didRotateAnyImage {
                 // 星検出stepのoverviewを維持するため、検出座標も同方向へ回転する。
-                detectedStars = shouldRotateBack
+                detectedStars =
+                    shouldRotateBack
                     ? Self.rotatedDetectedStarsCounterClockwise(detectedStars)
                     : Self.rotatedDetectedStarsClockwise(detectedStars)
                 clearStarSelectionHistory()
@@ -2481,7 +2520,8 @@ struct ContentView: View {
                 verticalAdjustment = 0
 
                 // 回転時もoverviewが消えないようにブラシマスクを画像と同方向へ回す。
-                groundBrushMask = shouldRotateBack
+                groundBrushMask =
+                    shouldRotateBack
                     ? Self.rotatedBrushMaskCounterClockwise(groundBrushMask, resolution: Self.brushMaskResolution)
                     : Self.rotatedBrushMaskClockwise(groundBrushMask, resolution: Self.brushMaskResolution)
                 clearBrushHistory()
@@ -2501,7 +2541,8 @@ struct ContentView: View {
         if didRotateAnyImage {
             hasAppliedSingleRotation.toggle()
             resetPreviewZoom()
-            statusMessage = shouldRotateBack
+            statusMessage =
+                shouldRotateBack
                 ? "画像の角度を元に戻しました。"
                 : "全画像を90度回転しました。"
             persistProjectState(clampCurrentStep: false)
@@ -2533,7 +2574,10 @@ struct ContentView: View {
             let cg = context.cgContext
             cg.translateBy(x: targetSize.width / 2, y: targetSize.height / 2)
             cg.rotate(by: .pi / 2)
-            image.draw(in: CGRect(x: -image.size.width / 2, y: -image.size.height / 2, width: image.size.width, height: image.size.height))
+            image.draw(
+                in: CGRect(
+                    x: -image.size.width / 2, y: -image.size.height / 2, width: image.size.width,
+                    height: image.size.height))
         }
         #endif
     }
@@ -2561,7 +2605,10 @@ struct ContentView: View {
             let cg = context.cgContext
             cg.translateBy(x: targetSize.width / 2, y: targetSize.height / 2)
             cg.rotate(by: -.pi / 2)
-            image.draw(in: CGRect(x: -image.size.width / 2, y: -image.size.height / 2, width: image.size.width, height: image.size.height))
+            image.draw(
+                in: CGRect(
+                    x: -image.size.width / 2, y: -image.size.height / 2, width: image.size.width,
+                    height: image.size.height))
         }
         #endif
     }

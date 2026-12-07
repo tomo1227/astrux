@@ -1,5 +1,4 @@
 #!/usr/bin/env swift
-
 import AppKit
 import Foundation
 import ImageIO
@@ -194,19 +193,19 @@ enum CliParser {
 
 	private static func printUsage() {
 		let usage = """
-		Usage:
-		  star-detection <input> <output> [options]
+			Usage:
+			  star-detection <input> <output> [options]
 
-		Options:
-		  --dot-radius <u32>     出力画像に描画する点の半径 (default: 2)
-		  --max-dimension <u32>  検出時のみ画像を縮小する最大サイズ
-		  --output-json <path>   検出結果をJSONで保存するパス
-		  --sigma-small <f32>    小さい方のガウシアンの標準偏差 (default: 1.0)
-		  --sigma-large <f32>    大きい方のガウシアンの標準偏差 (default: 2.2)
-		  --threshold <f32>      星として採用するDoG応答の閾値 (default: 0.03)
-		  --min-distance <u32>   検出点同士の最小距離 (default: 4)
-		  --help                 ヘルプ表示
-		"""
+			Options:
+			  --dot-radius <u32>     出力画像に描画する点の半径 (default: 2)
+			  --max-dimension <u32>  検出時のみ画像を縮小する最大サイズ
+			  --output-json <path>   検出結果をJSONで保存するパス
+			  --sigma-small <f32>    小さい方のガウシアンの標準偏差 (default: 1.0)
+			  --sigma-large <f32>    大きい方のガウシアンの標準偏差 (default: 2.2)
+			  --threshold <f32>      星として採用するDoG応答の閾値 (default: 0.03)
+			  --min-distance <u32>   検出点同士の最小距離 (default: 4)
+			  --help                 ヘルプ表示
+			"""
 		print(usage)
 	}
 }
@@ -242,7 +241,7 @@ func resizeIfNeeded(image: CGImage, maxDimension: UInt32?) throws -> (image: CGI
 	let nh = max(1, Int((Float(h) * scale).rounded()))
 
 	guard let cs = CGColorSpace(name: CGColorSpace.sRGB),
-		  let ctx = CGContext(
+		let ctx = CGContext(
 			data: nil,
 			width: nw,
 			height: nh,
@@ -250,7 +249,8 @@ func resizeIfNeeded(image: CGImage, maxDimension: UInt32?) throws -> (image: CGI
 			bytesPerRow: nw * 4,
 			space: cs,
 			bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-		  ) else {
+		)
+	else {
 		throw StarDetectError.imageDecodeFailed("resize")
 	}
 
@@ -273,7 +273,7 @@ func cgImageToRGBImage(_ cg: CGImage) throws -> RGBImage {
 
 	var rgba = [UInt8](repeating: 0, count: w * h * 4)
 	guard let cs = CGColorSpace(name: CGColorSpace.sRGB),
-		  let ctx = CGContext(
+		let ctx = CGContext(
 			data: &rgba,
 			width: w,
 			height: h,
@@ -281,7 +281,8 @@ func cgImageToRGBImage(_ cg: CGImage) throws -> RGBImage {
 			bytesPerRow: w * 4,
 			space: cs,
 			bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-		  ) else {
+		)
+	else {
 		throw StarDetectError.imageDecodeFailed("rgb conversion")
 	}
 
@@ -296,8 +297,8 @@ func rgbImageToCGImage(_ image: RGBImage) throws -> CGImage {
 	let data = Data(image.rgba)
 
 	guard let provider = CGDataProvider(data: data as CFData),
-		  let cs = CGColorSpace(name: CGColorSpace.sRGB),
-		  let cg = CGImage(
+		let cs = CGColorSpace(name: CGColorSpace.sRGB),
+		let cg = CGImage(
 			width: w,
 			height: h,
 			bitsPerComponent: 8,
@@ -309,7 +310,8 @@ func rgbImageToCGImage(_ image: RGBImage) throws -> CGImage {
 			decode: nil,
 			shouldInterpolate: true,
 			intent: .defaultIntent
-		  ) else {
+		)
+	else {
 		throw StarDetectError.imageDecodeFailed("rgb to cgimage")
 	}
 
@@ -497,10 +499,11 @@ func passesEdgeRejection(_ dog: [Float], width: UInt32, x: UInt32, y: UInt32, ed
 	let c = dog[idx(x, y)]
 	let dxx = dog[idx(x + 1, y)] - 2.0 * c + dog[idx(x - 1, y)]
 	let dyy = dog[idx(x, y + 1)] - 2.0 * c + dog[idx(x, y - 1)]
-	let dxy = (dog[idx(x + 1, y + 1)]
-		- dog[idx(x + 1, y - 1)]
-		- dog[idx(x - 1, y + 1)]
-		+ dog[idx(x - 1, y - 1)]) * 0.25
+	let dxy =
+		(dog[idx(x + 1, y + 1)]
+			- dog[idx(x + 1, y - 1)]
+			- dog[idx(x - 1, y + 1)]
+			+ dog[idx(x - 1, y - 1)]) * 0.25
 
 	let tr = dxx + dyy
 	let det = dxx * dyy - dxy * dxy
@@ -560,7 +563,9 @@ func nonMaximumSuppression(_ candidates: [StarDetection], minDistance: UInt32) t
 	return selected
 }
 
-func filterIsolatedDetections(_ detections: [StarDetection], isolationRadius: UInt32, minNeighborStars: Int) throws -> [StarDetection] {
+func filterIsolatedDetections(_ detections: [StarDetection], isolationRadius: UInt32, minNeighborStars: Int) throws
+	-> [StarDetection]
+{
 	if detections.isEmpty || minNeighborStars == 0 {
 		return detections
 	}
@@ -605,16 +610,16 @@ func detectStarsDoG(in image: GrayImageF32, params: DogParams) throws -> [StarDe
 	let width = image.width
 	let height = image.height
 
-	let EDGE_RATIO_MAX: Float = 8.0
-	let PROMINENCE_FACTOR: Float = 0.6
-	let LOCAL_STD_RADIUS: UInt32 = 3
-	let MIN_SNR: Float = 2.8
+	let edgeRatioMax: Float = 8.0
+	let prominenceFactor: Float = 0.6
+	let localStdRadius: UInt32 = 3
+	let minSNR: Float = 2.8
 	// 孤立点除去の半径
-	let ISOLATION_RADIUS: UInt32 = 28
+	let isolationRadius: UInt32 = 28
 	// 孤立点とみなすための最小近傍星数
-	let MIN_NEIGHBOR_STARS = 3
+	let minNeighborStars = 3
 	// フィルタが強すぎて星がほぼ消える場合に残す最小数
-	let MIN_FILTERED_KEEP = 3
+	let minFilteredKeep = 3
 
 	let blurredSmall = try gaussianBlur(image, sigma: sigmaSmall)
 	let blurredLarge = try gaussianBlur(image, sigma: sigmaLarge)
@@ -622,7 +627,7 @@ func detectStarsDoG(in image: GrayImageF32, params: DogParams) throws -> [StarDe
 	let dog = zip(blurredSmall, blurredLarge).map { s, l in s - l }
 
 	// DoG画像の各画素について、周辺の局所標準偏差(ノイズ量)を前計算しておく
-	let localStd = try localStdMap(dog, width: width, height: height, radius: LOCAL_STD_RADIUS)
+	let localStd = try localStdMap(dog, width: width, height: height, radius: localStdRadius)
 
 	// 条件を満たした星候補を一時的に貯める
 	var candidates: [StarDetection] = []
@@ -645,17 +650,17 @@ func detectStarsDoG(in image: GrayImageF32, params: DogParams) throws -> [StarDe
 
 			// 局所標準偏差で正規化したSNRを計算（ゼロ割防止で微小値を加算）
 			let snr = value / (localStd[idx] + 1e-6)
-			if snr < MIN_SNR {
+			if snr < minSNR {
 				continue
 			}
 
 			// 線状エッジ上の反応を除去（角/点状ピークを優先）
-			if !(try passesEdgeRejection(dog, width: width, x: x, y: y, edgeRatioMax: EDGE_RATIO_MAX)) {
+			if !(try passesEdgeRejection(dog, width: width, x: x, y: y, edgeRatioMax: edgeRatioMax)) {
 				continue
 			}
 
 			// 周囲8近傍平均との差（prominence）が小さい弱いピークを除外
-			if try localProminence(dog, width: width, x: x, y: y) < threshold * PROMINENCE_FACTOR {
+			if try localProminence(dog, width: width, x: x, y: y) < threshold * prominenceFactor {
 				continue
 			}
 
@@ -691,12 +696,12 @@ func detectStarsDoG(in image: GrayImageF32, params: DogParams) throws -> [StarDe
 	// 孤立点を誤検知として除外する（周辺に一定数の星候補がある点を優先）
 	let filtered = try filterIsolatedDetections(
 		selected,
-		isolationRadius: ISOLATION_RADIUS,
-		minNeighborStars: MIN_NEIGHBOR_STARS
+		isolationRadius: isolationRadius,
+		minNeighborStars: minNeighborStars
 	)
 
 	// フィルタが強すぎて星がほぼ消える場合はNMS結果を採用する
-	if filtered.count >= MIN_FILTERED_KEEP {
+	if filtered.count >= minFilteredKeep {
 		return filtered
 	} else {
 		return selected
@@ -744,8 +749,9 @@ func dog(image: CGImage, params: DogParams, maxDimension: UInt32?) throws -> [St
 	// 必要なら検出用画像だけ縮小
 	let detectImage: CGImage
 	if let maxDim = maxDimension,
-	   maxDim > 0,
-	   (image.width > Int(maxDim) || image.height > Int(maxDim)) {
+		maxDim > 0,
+		image.width > Int(maxDim) || image.height > Int(maxDim)
+	{
 		detectImage = try resizeIfNeeded(image: image, maxDimension: maxDim).image
 	} else {
 		detectImage = image
@@ -760,7 +766,7 @@ func dog(image: CGImage, params: DogParams, maxDimension: UInt32?) throws -> [St
 
 	var rgba = [UInt8](repeating: 0, count: w * h * 4)
 	guard let cs = CGColorSpace(name: CGColorSpace.sRGB),
-		  let ctx = CGContext(
+		let ctx = CGContext(
 			data: &rgba,
 			width: w,
 			height: h,
@@ -768,7 +774,8 @@ func dog(image: CGImage, params: DogParams, maxDimension: UInt32?) throws -> [St
 			bytesPerRow: w * 4,
 			space: cs,
 			bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-		  ) else {
+		)
+	else {
 		throw StarDetectError.imageDecodeFailed("grayscale conversion")
 	}
 

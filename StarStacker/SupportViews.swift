@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+
 #if !os(macOS)
 import UIKit
 #endif
@@ -53,14 +54,17 @@ struct BeforeAfterSplitView: View {
                 Rectangle()
                     .fill(.white.opacity(0.9))
                     .frame(width: usesHorizontalDivider ? width : 2, height: usesHorizontalDivider ? 2 : height)
-                    .position(x: usesHorizontalDivider ? width / 2 : splitX, y: usesHorizontalDivider ? splitY : height / 2)
+                    .position(
+                        x: usesHorizontalDivider ? width / 2 : splitX, y: usesHorizontalDivider ? splitY : height / 2
+                    )
                     .shadow(radius: 1)
             }
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
-                        let normalized = usesHorizontalDivider ? (value.location.y / height) : (value.location.x / width)
+                        let normalized =
+                            usesHorizontalDivider ? (value.location.y / height) : (value.location.x / width)
                         split = min(max(normalized, 0), 1)
                     }
             )
@@ -172,7 +176,8 @@ struct BrushPaintOverlay: UIViewRepresentable {
         view.backgroundColor = .clear
         view.isUserInteractionEnabled = true
 
-        let recognizer = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePan(_:)))
+        let recognizer = UIPanGestureRecognizer(
+            target: context.coordinator, action: #selector(Coordinator.handlePan(_:)))
         recognizer.minimumNumberOfTouches = 1
         recognizer.maximumNumberOfTouches = 1
         recognizer.cancelsTouchesInView = false
@@ -212,7 +217,10 @@ struct BrushPaintOverlay: UIViewRepresentable {
             }
         }
 
-        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
             true
         }
     }
@@ -250,21 +258,24 @@ struct TwoFingerPanOverlay: UIViewRepresentable {
         view.backgroundColor = .clear
         view.isUserInteractionEnabled = true
 
-        let recognizer = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePan(_:)))
+        let recognizer = UIPanGestureRecognizer(
+            target: context.coordinator, action: #selector(Coordinator.handlePan(_:)))
         recognizer.minimumNumberOfTouches = 2
         recognizer.maximumNumberOfTouches = 2
         recognizer.cancelsTouchesInView = false
         recognizer.delegate = context.coordinator
         view.addGestureRecognizer(recognizer)
 
-        let singleFingerRecognizer = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleSingleFingerPan(_:)))
+        let singleFingerRecognizer = UIPanGestureRecognizer(
+            target: context.coordinator, action: #selector(Coordinator.handleSingleFingerPan(_:)))
         singleFingerRecognizer.minimumNumberOfTouches = 1
         singleFingerRecognizer.maximumNumberOfTouches = 1
         singleFingerRecognizer.cancelsTouchesInView = false
         singleFingerRecognizer.delegate = context.coordinator
         view.addGestureRecognizer(singleFingerRecognizer)
 
-        let singleFingerTapRecognizer = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleSingleFingerTap(_:)))
+        let singleFingerTapRecognizer = UITapGestureRecognizer(
+            target: context.coordinator, action: #selector(Coordinator.handleSingleFingerTap(_:)))
         singleFingerTapRecognizer.numberOfTouchesRequired = 1
         singleFingerTapRecognizer.cancelsTouchesInView = false
         singleFingerTapRecognizer.delegate = context.coordinator
@@ -342,7 +353,10 @@ struct TwoFingerPanOverlay: UIViewRepresentable {
             onSingleFingerTap(location, view.bounds.size)
         }
 
-        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
             true
         }
 

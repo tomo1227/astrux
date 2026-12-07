@@ -2,6 +2,7 @@ import CoreImage
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
+
 #if !os(macOS)
 import UIKit
 #endif
@@ -41,9 +42,11 @@ nonisolated enum StackImageExporter {
         }
 
         let mutableData = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(
-            mutableData, format.contentType.identifier as CFString, 1, nil
-        ) else {
+        guard
+            let destination = CGImageDestinationCreateWithData(
+                mutableData, format.contentType.identifier as CFString, 1, nil
+            )
+        else {
             throw ExportError.encodingFailed
         }
 

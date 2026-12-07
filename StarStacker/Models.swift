@@ -3,9 +3,9 @@
 //  StarStacker
 //
 
-import SwiftUI
 import Combine
 import CoreTransferable
+import SwiftUI
 import UniformTypeIdentifiers
 
 enum StackMode: String, CaseIterable, Identifiable, Codable {
@@ -406,7 +406,8 @@ struct StackProject: Identifiable, Codable {
         createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
         settings = try container.decodeIfPresent(ProjectSettings.self, forKey: .settings) ?? ProjectSettings()
-        editorState = try container.decodeIfPresent(ProjectEditorState.self, forKey: .editorState) ?? ProjectEditorState()
+        editorState =
+            try container.decodeIfPresent(ProjectEditorState.self, forKey: .editorState) ?? ProjectEditorState()
     }
 
     func encode(to encoder: Encoder) throws {
@@ -451,7 +452,8 @@ final class ProjectStore: ObservableObject {
 
     func addProject(named name: String? = nil, seedSettings: ProjectSettings? = nil) {
         let prefix = appSettings.defaultProjectNamePrefix
-        let resolvedName = (name?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+        let resolvedName =
+            (name?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
             ? name!.trimmingCharacters(in: .whitespacesAndNewlines)
             : "\(prefix)\(projects.count)"
 
@@ -487,14 +489,16 @@ final class ProjectStore: ObservableObject {
         let decoder = JSONDecoder()
 
         if let appData = UserDefaults.standard.data(forKey: appSettingsKey),
-           let decodedAppSettings = try? decoder.decode(AppSettings.self, from: appData) {
+            let decodedAppSettings = try? decoder.decode(AppSettings.self, from: appData)
+        {
             appSettings = decodedAppSettings
         } else {
             appSettings = AppSettings()
         }
 
         if let projectsData = UserDefaults.standard.data(forKey: projectsKey),
-           let decodedProjects = try? decoder.decode([StackProject].self, from: projectsData) {
+            let decodedProjects = try? decoder.decode([StackProject].self, from: projectsData)
+        {
             projects = decodedProjects
         } else {
             projects = []

@@ -1,5 +1,5 @@
-import CoreImage
 import AppKit
+import CoreImage
 import Foundation
 
 let inputURL = URL(fileURLWithPath: "./aaa.ARW")
@@ -25,20 +25,24 @@ guard let ciImage = rawFilter.outputImage else {
 
 let context = CIContext()
 
-guard let cgImage = context.createCGImage(
-    ciImage,
-    from: ciImage.extent
-) else {
+guard
+    let cgImage = context.createCGImage(
+        ciImage,
+        from: ciImage.extent
+    )
+else {
     print("CGImage生成失敗")
     exit(1)
 }
 
 let bitmap = NSBitmapImageRep(cgImage: cgImage)
 
-guard let png = bitmap.representation(
-    using: .jpeg,
-    properties: [.compressionFactor: 1.0]
-) else {
+guard
+    let png = bitmap.representation(
+        using: .jpeg,
+        properties: [.compressionFactor: 1.0]
+    )
+else {
     print("JPEG変換失敗")
     exit(1)
 }

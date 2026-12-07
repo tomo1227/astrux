@@ -15,7 +15,7 @@ struct PSDExporter {
         var rgba = [UInt8](repeating: 0, count: width * height * 4)
 
         guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(
+            let context = CGContext(
                 data: &rgba,
                 width: width,
                 height: height,
@@ -23,7 +23,8 @@ struct PSDExporter {
                 bytesPerRow: width * 4,
                 space: colorSpace,
                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-              ) else {
+            )
+        else {
             return nil
         }
 
