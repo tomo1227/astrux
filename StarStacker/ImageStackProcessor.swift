@@ -104,49 +104,50 @@ nonisolated struct ImageStackProcessor {
             extent: targetExtent,
             context: context
         )
+        let skyScores = maskedLuminanceScores(
+            images: normalizedAligned, mask: skyMask, extent: targetExtent, context: context
+        )
 
         let stackedSky = stackAlignedFrames(
             normalizedAligned,
+            luminanceScores: skyScores,
             mode: skyMode,
             percentile: percentile,
             sigmaClipSigma: sigmaClipSigma,
             weightedStarBoost: weightedStarBoost,
             extent: targetExtent,
             context: context,
-            skyMask: skyMask,
             starMask: starMask
         ) ?? alignedImages[0]
 
-        let denoiseAnchorSky = makeDenoiseAnchorImage(
-            images: normalizedAligned,
-            mask: skyMask,
-            extent: targetExtent,
-            context: context
+        let anchorFrames = trimmedImages(
+            images: normalizedAligned, scores: skyScores, lower: 0.15, upper: 0.20
         )
         let stabilizedSky = blendWithDenoiseAnchor(
             image: stackedSky,
-            anchor: denoiseAnchorSky,
+            anchor: meanComposite(anchorFrames, extent: targetExtent),
             mode: skyMode,
             frameCount: normalizedAligned.count,
             extent: targetExtent
         )
 
-        let groundImage = stackAlignedFrames(
-            normalizedAligned,
-            mode: groundMode,
-            percentile: percentile,
-            sigmaClipSigma: sigmaClipSigma,
-            weightedStarBoost: weightedStarBoost,
-            extent: targetExtent,
-            context: context,
-            skyMask: groundMask,
-            starMask: nil
-        ) ?? alignedImages[0]
-
         let stacked: CIImage
         if preserveForeground,
            let groundMask,
            let skyMask {
+            let groundImage = stackAlignedFrames(
+                normalizedAligned,
+                luminanceScores: maskedLuminanceScores(
+                    images: normalizedAligned, mask: groundMask, extent: targetExtent, context: context
+                ),
+                mode: groundMode,
+                percentile: percentile,
+                sigmaClipSigma: sigmaClipSigma,
+                weightedStarBoost: weightedStarBoost,
+                extent: targetExtent,
+                context: context,
+                starMask: nil
+            ) ?? alignedImages[0]
             stacked = blendSkyAndGround(
                 sky: stabilizedSky,
                 ground: groundImage,
@@ -194,26 +195,25 @@ nonisolated struct ImageStackProcessor {
 
     private static func stackAlignedFrames(
         _ images: [CIImage],
+        luminanceScores: @autoclosure () -> [(index: Int, score: Float)],
         mode: StackMode,
         percentile: Double,
         sigmaClipSigma: Double,
         weightedStarBoost: Double,
         extent: CGRect,
         context: CIContext,
-        skyMask: CIImage?,
         starMask: CIImage?
     ) -> CIImage? {
         guard !images.isEmpty else { return nil }
-        let luminanceScores = maskedLuminanceScores(images: images, mask: skyMask, extent: extent, context: context)
 
         switch mode {
         case .mean:
-            let candidates = trimmedImages(images: images, scores: luminanceScores, lower: 0.12, upper: 0.12)
+            let candidates = trimmedImages(images: images, scores: luminanceScores(), lower: 0.12, upper: 0.12)
             return meanComposite(candidates, extent: extent)
         case .max:
             return maximumComposite(images, extent: extent)
         case .percentile:
-            let candidates = trimmedImages(images: images, scores: luminanceScores, lower: 0.10, upper: 0.20)
+            let candidates = trimmedImages(images: images, scores: luminanceScores(), lower: 0.10, upper: 0.20)
             guard let meanImage = meanComposite(candidates, extent: extent),
                   let maxImage = maximumComposite(images, extent: extent) else {
                 return nil
@@ -223,7 +223,7 @@ nonisolated struct ImageStackProcessor {
             // max成分は白飛びを作りやすいので、上限を抑える。
             return mixImages(base: meanImage, accent: maxImage, factor: min(t, 0.35), extent: extent)
         case .median:
-            let sorted = luminanceScores.sorted(by: { $0.score < $1.score })
+            let sorted = luminanceScores().sorted(by: { $0.score < $1.score })
             let radius = max(1, sorted.count / 4)
             let center = sorted.count / 2
             let low = max(0, center - radius)
@@ -232,12 +232,12 @@ nonisolated struct ImageStackProcessor {
             let candidates = selected.isEmpty ? images : selected.map { images[$0] }
             return meanComposite(candidates, extent: extent)
         case .sigmaClipMean:
-            let keep = sigmaClipIndices(scores: luminanceScores, sigma: Float(max(sigmaClipSigma, 0.1)))
+            let keep = sigmaClipIndices(scores: luminanceScores(), sigma: Float(max(sigmaClipSigma, 0.1)))
             let candidates = keep.isEmpty ? images : keep.map { images[$0] }
             return meanComposite(candidates, extent: extent)
         case .weightedMean:
             let weights = normalizedWeights(
-                scores: luminanceScores,
+                scores: luminanceScores(),
                 starMask: starMask,
                 images: images,
                 extent: extent,
@@ -570,18 +570,6 @@ nonisolated struct ImageStackProcessor {
         blend.backgroundImage = image
         blend.maskImage = starRegion
         return (blend.outputImage ?? image).cropped(to: extent)
-    }
-
-    private static func makeDenoiseAnchorImage(
-        images: [CIImage],
-        mask: CIImage?,
-        extent: CGRect,
-        context: CIContext
-    ) -> CIImage? {
-        guard !images.isEmpty else { return nil }
-        let scores = maskedLuminanceScores(images: images, mask: mask, extent: extent, context: context)
-        let candidates = trimmedImages(images: images, scores: scores, lower: 0.15, upper: 0.20)
-        return meanComposite(candidates, extent: extent)
     }
 
     private static func blendWithDenoiseAnchor(
