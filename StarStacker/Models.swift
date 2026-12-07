@@ -207,13 +207,13 @@ enum AlgorithmRegistry {
     }
 }
 
-struct StarPoint {
+nonisolated struct StarPoint: Sendable {
     let x: Float
     let y: Float
     let brightness: Float
 }
 
-struct Transform {
+nonisolated struct Transform {
     let dx: Float
     let dy: Float
     let rotation: Float
@@ -221,7 +221,7 @@ struct Transform {
     static let identity = Transform(dx: 0, dy: 0, rotation: 0)
 }
 
-enum ExportFormat: String, CaseIterable, Identifiable, Codable {
+nonisolated enum ExportFormat: String, CaseIterable, Identifiable, Codable {
     case jpeg
     case heif
     case tiff

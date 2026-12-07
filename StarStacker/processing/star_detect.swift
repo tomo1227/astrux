@@ -2,8 +2,8 @@ import Accelerate
 import CoreGraphics
 import Foundation
 
-struct StarDetectProcessor {
-    nonisolated static func detectStarsDoG(from cgImage: CGImage, maxDimension: Int) -> [StarPoint] {
+nonisolated struct StarDetectProcessor {
+    static func detectStarsDoG(from cgImage: CGImage, maxDimension: Int) -> [StarPoint] {
         // Rust CLIの --max-dimension 相当で検出解像度を制御する。
         let clampedMaxDimension = max(512, min(maxDimension, 4096))
         guard
@@ -56,22 +56,25 @@ struct StarDetectProcessor {
         let dh = max(1, Int((CGFloat(height) * downScale).rounded()))
 
         var rgba = [UInt8](repeating: 0, count: dw * dh * 4)
-        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
-            let bitmap = CGContext(
-                data: &rgba,
-                width: dw,
-                height: dh,
-                bitsPerComponent: 8,
-                bytesPerRow: dw * 4,
-                space: colorSpace,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-            )
-        else {
-            return nil
+        let didDraw = rgba.withUnsafeMutableBytes { bytes in
+            guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+                let bitmap = CGContext(
+                    data: bytes.baseAddress,
+                    width: dw,
+                    height: dh,
+                    bitsPerComponent: 8,
+                    bytesPerRow: dw * 4,
+                    space: colorSpace,
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                )
+            else {
+                return false
+            }
+            bitmap.interpolationQuality = .high
+            bitmap.draw(cgImage, in: CGRect(x: 0, y: 0, width: dw, height: dh))
+            return true
         }
-
-        bitmap.interpolationQuality = .high
-        bitmap.draw(cgImage, in: CGRect(x: 0, y: 0, width: dw, height: dh))
+        guard didDraw else { return nil }
 
         let count = dw * dh
         var r = [Float](repeating: 0, count: count)
@@ -105,7 +108,7 @@ struct StarDetectProcessor {
     }
 }
 
-struct GrayImage {
+nonisolated struct GrayImage {
     let width: Int
     let height: Int
     var pixels: [Float]
@@ -143,7 +146,7 @@ struct GrayImage {
     }
 }
 
-struct Star {
+nonisolated struct Star {
     let x: Double
     let y: Double
     let brightness: Float
@@ -152,7 +155,7 @@ struct Star {
     let circularity: Float
 }
 
-protocol StarDetector {
+nonisolated protocol StarDetector {
     func detectStars(in image: GrayImage) throws -> [Star]
 }
 
@@ -161,7 +164,7 @@ enum NativeStarDetectorError: Error {
     case bufferAllocationFailed
 }
 
-final class NativeDoGStarDetector: StarDetector {
+nonisolated final class NativeDoGStarDetector: StarDetector {
     struct Configuration {
         // DoGのsmall側ぼかし半径。
         var sigmaSmall: Float = 1.2
@@ -387,7 +390,6 @@ final class NativeDoGStarDetector: StarDetector {
         if sigma <= 0 { return image.pixels }
 
         let kernel = gaussianKernel1D(sigma: sigma)
-        let radius = kernel.count / 2
         let width = image.width
         let height = image.height
         let count = width * height
@@ -395,67 +397,40 @@ final class NativeDoGStarDetector: StarDetector {
         var horizontal = [Float](repeating: 0, count: count)
         var output = [Float](repeating: 0, count: count)
 
-        var src = vImage_Buffer(
-            data: UnsafeMutableRawPointer(mutating: image.pixels),
-            height: vImagePixelCount(height),
-            width: vImagePixelCount(width),
-            rowBytes: width * MemoryLayout<Float>.size
-        )
-
-        guard let hPtr = horizontal.withUnsafeMutableBufferPointer({ $0.baseAddress }),
-            let oPtr = output.withUnsafeMutableBufferPointer({ $0.baseAddress })
-        else {
-            throw NativeStarDetectorError.bufferAllocationFailed
+        try horizontal.withUnsafeMutableBytes { horizontalBytes in
+            let horizontalBuffer = vImage_Buffer(
+                data: horizontalBytes.baseAddress,
+                height: vImagePixelCount(height),
+                width: vImagePixelCount(width),
+                rowBytes: width * MemoryLayout<Float>.size
+            )
+            try image.pixels.withUnsafeBytes { sourceBytes in
+                var source = horizontalBuffer
+                // vImageConvolve_PlanarF reads the source through a legacy mutable data pointer.
+                source.data = UnsafeMutableRawPointer(mutating: sourceBytes.baseAddress)
+                var destination = horizontalBuffer
+                let error = vImageConvolve_PlanarF(
+                    &source, &destination, nil, 0, 0, kernel, 1, UInt32(kernel.count), 0,
+                    vImage_Flags(kvImageEdgeExtend)
+                )
+                guard error == kvImageNoError else {
+                    throw NativeStarDetectorError.bufferAllocationFailed
+                }
+            }
+            try output.withUnsafeMutableBytes { outputBytes in
+                var source = horizontalBuffer
+                var destination = horizontalBuffer
+                destination.data = outputBytes.baseAddress
+                let error = vImageConvolve_PlanarF(
+                    &source, &destination, nil, 0, 0, kernel, UInt32(kernel.count), 1, 0,
+                    vImage_Flags(kvImageEdgeExtend)
+                )
+                guard error == kvImageNoError else {
+                    throw NativeStarDetectorError.bufferAllocationFailed
+                }
+            }
         }
 
-        var dstH = vImage_Buffer(
-            data: hPtr,
-            height: vImagePixelCount(height),
-            width: vImagePixelCount(width),
-            rowBytes: width * MemoryLayout<Float>.size
-        )
-
-        var dstV = vImage_Buffer(
-            data: oPtr,
-            height: vImagePixelCount(height),
-            width: vImagePixelCount(width),
-            rowBytes: width * MemoryLayout<Float>.size
-        )
-
-        var k = kernel
-        let horizontalErr = vImageConvolve_PlanarF(
-            &src,
-            &dstH,
-            nil,
-            0,
-            0,
-            &k,
-            1,
-            UInt32(kernel.count),
-            0,
-            vImage_Flags(kvImageEdgeExtend)
-        )
-        guard horizontalErr == kvImageNoError else {
-            throw NativeStarDetectorError.bufferAllocationFailed
-        }
-
-        let verticalErr = vImageConvolve_PlanarF(
-            &dstH,
-            &dstV,
-            nil,
-            0,
-            0,
-            &k,
-            UInt32(kernel.count),
-            1,
-            0,
-            vImage_Flags(kvImageEdgeExtend)
-        )
-        guard verticalErr == kvImageNoError else {
-            throw NativeStarDetectorError.bufferAllocationFailed
-        }
-
-        _ = radius
         return output
     }
 

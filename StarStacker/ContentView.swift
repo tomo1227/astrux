@@ -11,7 +11,6 @@ import UniformTypeIdentifiers
 
 #if os(macOS)
 import AppKit
-import CoreImage
 #else
 import PhotosUI
 import Photos
@@ -91,6 +90,7 @@ struct ContentView: View {
     @State private var stackedImage: StackImage?
 
     @State private var isProcessing = false
+    @State private var isExporting = false
     @State private var statusMessage = ""
 
     @State private var stackMode: StackMode = .mean
@@ -458,7 +458,9 @@ struct ContentView: View {
             .onChange(of: exposureCompensation) { _, _ in persistProjectState() }
             .onChange(of: verticalAdjustment) { _, _ in persistProjectState() }
             .onChange(of: showBeforeAfter) { _, _ in persistProjectState() }
-            .onChange(of: beforeAfterSplit) { _, _ in persistProjectState() }
+            .task(id: beforeAfterSplit) {
+                await persistComparisonSplitAfterPause()
+            }
     }
 
     private var navigatedEditorContent: some View {
@@ -605,7 +607,7 @@ struct ContentView: View {
             }
         }
         #else
-        ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal) {
             HStack(spacing: 10) {
                 ForEach(stepBannerItems, id: \.index) { item in
                     let isSelected = currentStep == item.index
@@ -659,6 +661,7 @@ struct ContentView: View {
             .padding(.horizontal, 6)
             .padding(.vertical, 6)
         }
+        .scrollIndicators(.hidden)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -674,25 +677,8 @@ struct ContentView: View {
 
     @ViewBuilder
     private var previewArea: some View {
-        if let stacked = stackedImage,
-            let original = baseImage,
-            canShowBeforeAfterPreview
-        {
-            transformedPreview {
-                BeforeAfterSplitView(
-                    beforeImage: original,
-                    afterImage: stacked,
-                    split: $beforeAfterSplit
-                )
-            }
-        } else if let stackedImage {
-            transformedPreview {
-                centeredPreviewImage(stackedImage)
-            }
-        } else if let first = baseImage {
-            transformedPreview {
-                centeredPreviewImage(first)
-            }
+        if let image = previewImageForDisplay {
+            previewWithInteraction(image)
         } else {
             RoundedRectangle(cornerRadius: 12)
                 .fill(.gray.opacity(0.15))
@@ -707,15 +693,18 @@ struct ContentView: View {
         }
     }
 
-    private func transformedPreview<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        ZStack {
-            content()
-            previewOverlayContent
-            previewProcessingOverlay
-        }
-        .scaleEffect(effectivePreviewScale)
-        .offset(previewBaseOffset)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+    private func previewWithInteraction(_ image: StackImage) -> some View {
+        EditorPreview(
+            image: image,
+            comparisonImage: canShowBeforeAfterPreview ? baseImage : nil,
+            scale: effectivePreviewScale,
+            offset: previewBaseOffset,
+            overlay: ZStack {
+                previewOverlayContent
+                previewProcessingOverlay
+            },
+            split: $beforeAfterSplit
+        )
         .overlay {
             #if os(macOS)
             macPreviewInteraction
@@ -798,7 +787,7 @@ struct ContentView: View {
             VStack(spacing: 8) {
                 ProgressView()
                     .progressViewStyle(.circular)
-                Text(isProcessing ? "スタック処理中..." : "DoGで星を検出中...")
+                Text(processingOverlayTitle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -807,6 +796,12 @@ struct ContentView: View {
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .allowsHitTesting(false)
         }
+    }
+
+    private var processingOverlayTitle: LocalizedStringKey {
+        if isExporting { return "画像を書き出し中..." }
+        if isProcessing, isHydratingProjectState { return "画像を復元中..." }
+        return isProcessing ? "スタック処理中..." : "DoGで星を検出中..."
     }
 
     private func singleFingerDragHandler() -> ((CGPoint, CGSize) -> Void)? {
@@ -841,15 +836,6 @@ struct ContentView: View {
         }
 
         return nil
-    }
-
-    private func centeredPreviewImage(_ image: StackImage) -> some View {
-        GeometryReader { proxy in
-            Image(stackImage: image)
-                .resizable()
-                .scaledToFit()
-                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)
-        }
     }
 
     @ViewBuilder
@@ -1619,12 +1605,8 @@ struct ContentView: View {
                 hasStackedImage: stackedImage != nil,
                 preferredExportFormat: project.settings.defaultExportFormat,
                 onSaveToCameraRoll: saveToCameraRollAction,
-                onExportPreferred: {
-                    exportCurrentImage(as: project.settings.defaultExportFormat)
-                },
-                onExport: { format in
-                    exportCurrentImage(as: format)
-                }
+                onExportPreferred: exportPreferredFormat,
+                onExport: startExport
             )
         default:
             EmptyView()
@@ -1913,7 +1895,21 @@ struct ContentView: View {
         #endif
 
         guard !cachedImageFileNames.isEmpty else { return }
-        loadImagesFromCacheIfNeeded(cachedImageFileNames)
+        await loadImagesFromCacheIfNeeded(cachedImageFileNames)
+    }
+
+    private func persistComparisonSplitAfterPause() async {
+        guard project.editorState.beforeAfterSplit != beforeAfterSplit else { return }
+        do {
+            try await Task.sleep(for: .milliseconds(300))
+        } catch is CancellationError {
+            return
+        } catch {
+            assertionFailure("Unexpected comparison save delay error: \(error)")
+            return
+        }
+        guard !Task.isCancelled, project.editorState.beforeAfterSplit != beforeAfterSplit else { return }
+        persistProjectState()
     }
 
     @MainActor
@@ -1970,8 +1966,10 @@ struct ContentView: View {
         state.showBeforeAfter = showBeforeAfter
         state.beforeAfterSplit = beforeAfterSplit
 
-        project.editorState = state
-        project.updatedAt = Date()
+        var updatedProject = project
+        updatedProject.editorState = state
+        updatedProject.updatedAt = Date()
+        project = updatedProject
 
         if isNewProject {
             let hasLoadedImages =
@@ -2115,46 +2113,24 @@ struct ContentView: View {
         }
     }
 
-    private func loadImagesFromCacheIfNeeded(_ fileNames: [String]) {
-        guard !fileNames.isEmpty else { return }
-
-        let directory = projectCacheDirectoryURL()
-        var loadedImages: [StackImage] = []
-        var loadedNames: [String] = []
-        var loadedExifSummaries: [PhotoExifSummary] = []
-        var loadedProperties: [[CFString: Any]] = []
-
-        for fileName in fileNames {
-            let fileURL = directory.appendingPathComponent(fileName)
-            guard let data = try? Data(contentsOf: fileURL),
-                let image = StackImage(data: data)
-            else {
-                continue
-            }
-
-            loadedImages.append(image)
-            loadedNames.append(fileName)
-            loadedExifSummaries.append(
-                exifSummary(from: data)
-                    ?? PhotoExifSummary(iso: nil, exposureSeconds: nil, aperture: nil, focalLength: nil))
-            loadedProperties.append(imageProperties(from: data) ?? [:])
+    private func loadImagesFromCacheIfNeeded(_ fileNames: [String]) async {
+        isProcessing = true
+        defer { isProcessing = false }
+        let loaded = await ProjectImageCache.loadImages(named: fileNames, in: projectCacheDirectoryURL())
+        guard !Task.isCancelled else { return }
+        guard !loaded.isEmpty else {
+            statusMessage = "キャッシュから画像を復元できませんでした。"
+            return
         }
 
-        guard !loadedImages.isEmpty else { return }
-
-        sourceImages = loadedImages
-        sourceImageNames = loadedNames
-        sourceExifSummaries = loadedExifSummaries
-        sourceImageProperties = loadedProperties
+        sourceImages = loaded.map(\.image)
+        sourceImageNames = loaded.map(\.name)
+        sourceImageProperties = loaded.map(\.properties)
+        sourceExifSummaries = sourceImageProperties.map(exifSummary(from:))
         hasAppliedSingleRotation = false
 
-        if !sourceImages.isEmpty {
-            baseImageIndex = min(max(project.editorState.baseImageIndex, 0), sourceImages.count - 1)
-        }
-
-        if sourceImages.isEmpty {
-            currentStep = 0
-        } else if sourceImages.count < 2 {
+        baseImageIndex = min(max(project.editorState.baseImageIndex, 0), sourceImages.count - 1)
+        if sourceImages.count < 2 {
             currentStep = min(currentStep, 2)
         }
 
@@ -2288,12 +2264,10 @@ struct ContentView: View {
         return exifSummary(from: properties)
     }
 
-    private func exportMetadataForCurrentImage() -> [CFString: Any]? {
-        guard sourceImageProperties.indices.contains(baseImageIndex) else { return nil }
-        var metadata = sourceImageProperties[baseImageIndex]
-        // 出力画像は常に正立で書き出す。
-        metadata[kCGImagePropertyOrientation] = 1
-        return metadata
+    private func exportMetadata(as format: ExportFormat) throws -> Data? {
+        guard format != .psd, sourceImageProperties.indices.contains(baseImageIndex) else { return nil }
+        let properties = sourceImageProperties[baseImageIndex]
+        return try PropertyListSerialization.data(fromPropertyList: properties, format: .binary, options: 0)
     }
 
     private func exifSummary(from properties: [CFString: Any]) -> PhotoExifSummary {
@@ -2391,13 +2365,18 @@ struct ContentView: View {
     #if !os(macOS)
     @MainActor
     private func saveToCameraRoll() async {
+        guard !isProcessing else { return }
         guard let image = stackedImage else {
             statusMessage = "保存する画像がありません"
             return
         }
 
         isProcessing = true
-        defer { isProcessing = false }
+        isExporting = true
+        defer {
+            isExporting = false
+            isProcessing = false
+        }
 
         let permission = await requestAddOnlyPhotoPermission()
         guard permission == .authorized || permission == .limited else {
@@ -2405,18 +2384,15 @@ struct ContentView: View {
             return
         }
 
-        let metadata = exportMetadataForCurrentImage()
-        guard let heifData = makeImageData(from: image, format: .heif, metadata: metadata) else {
-            statusMessage = "保存用HEIFデータの生成に失敗しました"
-            return
-        }
-
         let tempURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("StarStacker_Save_\(Self.timestampString()).heic")
         do {
-            try heifData.write(to: tempURL, options: .atomic)
+            try await StackImageExporter.write(image, format: .heif, metadata: exportMetadata(as: .heif), to: tempURL)
+        } catch StackImageExporter.ExportError.encodingFailed {
+            statusMessage = "保存用HEIFデータの生成に失敗しました"
+            return
         } catch {
-            statusMessage = "一時ファイルの書き込みに失敗しました"
+            statusMessage = "保存用ファイルの作成に失敗しました: \(error.localizedDescription)"
             return
         }
 
@@ -2428,21 +2404,18 @@ struct ContentView: View {
     }
     #endif
 
-    private func exportCurrentImage(as format: ExportFormat) {
+    private func exportPreferredFormat() {
+        startExport(project.settings.defaultExportFormat)
+    }
+
+    private func startExport(_ format: ExportFormat) {
+        Task { await exportCurrentImage(as: format) }
+    }
+
+    private func exportCurrentImage(as format: ExportFormat) async {
+        guard !isProcessing else { return }
         guard let image = stackedImage else {
             statusMessage = "書き出す画像がありません"
-            return
-        }
-
-        let metadata = exportMetadataForCurrentImage()
-        let fileData = makeImageData(from: image, format: format, metadata: metadata)
-
-        guard let fileData else {
-            #if os(macOS)
-            showFileError("\(format.displayName)書き出しに失敗しました")
-            #else
-            statusMessage = "\(format.displayName)書き出しに失敗しました"
-            #endif
             return
         }
 
@@ -2451,68 +2424,40 @@ struct ContentView: View {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = fileName
         panel.allowedContentTypes = [format.contentType]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            try fileData.write(to: url, options: .atomic)
-            statusMessage = "\(format.displayName)を書き出しました。"
-        } catch {
-            showFileError("ファイル書き込みに失敗しました: \(error.localizedDescription)")
-        }
+        guard panel.runModal() == .OK, let exportURL = panel.url else { return }
         #else
         let exportURL = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
+        #endif
+
+        isProcessing = true
+        isExporting = true
+        defer {
+            isExporting = false
+            isProcessing = false
+        }
 
         do {
-            try fileData.write(to: exportURL, options: .atomic)
+            try await StackImageExporter.write(
+                image, format: format, metadata: exportMetadata(as: format), to: exportURL)
+            #if os(macOS)
+            statusMessage = "\(format.displayName)を書き出しました。"
+            #else
             shareItem = ExportShareItem(url: exportURL)
             statusMessage = "\(format.displayName)を書き出しました。共有先を選んでください。"
+            #endif
+        } catch StackImageExporter.ExportError.encodingFailed {
+            reportExportError("\(format.displayName)書き出しに失敗しました")
         } catch {
-            statusMessage = "ファイル書き込みに失敗しました"
+            reportExportError("ファイルの作成に失敗しました: \(error.localizedDescription)")
         }
-        #endif
     }
 
-    private func makeImageData(from image: StackImage, format: ExportFormat, metadata: [CFString: Any]?) -> Data? {
+    private func reportExportError(_ message: String) {
         #if os(macOS)
-        let cgImage: CGImage
-        if image.orientation == .up {
-            cgImage = image.cgImage
-        } else {
-            let oriented = image.normalizedCIImage
-            guard let rendered = CIContext().createCGImage(oriented, from: oriented.extent) else { return nil }
-            cgImage = rendered
-        }
+        showFileError(message)
         #else
-        guard let cgImage = image.cgImage else { return nil }
+        statusMessage = message
         #endif
-        switch format {
-        case .jpeg:
-            return encodeImage(cgImage, utType: format.contentType, quality: 0.95, metadata: metadata)
-        case .heif:
-            return encodeImage(cgImage, utType: format.contentType, quality: 0.92, metadata: metadata)
-        case .tiff:
-            return encodeImage(cgImage, utType: format.contentType, quality: nil, metadata: metadata)
-        case .psd:
-            return PSDExporter.makeFlattenedPSDData(from: cgImage)
-        }
-    }
-
-    private func encodeImage(_ cgImage: CGImage, utType: UTType, quality: CGFloat?, metadata: [CFString: Any]?) -> Data?
-    {
-        let mutableData = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(mutableData, utType.identifier as CFString, 1, nil)
-        else {
-            return nil
-        }
-
-        var options = metadata ?? [:]
-        if let quality {
-            options[kCGImageDestinationLossyCompressionQuality] = quality
-        }
-        options[kCGImagePropertyOrientation] = 1
-
-        CGImageDestinationAddImage(destination, cgImage, options as CFDictionary)
-        guard CGImageDestinationFinalize(destination) else { return nil }
-        return mutableData as Data
     }
 
     #if !os(macOS)
