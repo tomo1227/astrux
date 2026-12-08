@@ -610,10 +610,10 @@ struct ContentView: View {
             Label(item.title, systemImage: item.systemImage)
                 .fontWeight(currentStep == item.index ? .semibold : .regular)
                 #if os(macOS)
-                .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity)
                 #else
-                .labelStyle(.iconOnly)
-                .frame(width: 24, height: 24)
+            .labelStyle(.iconOnly)
+            .frame(width: 24, height: 24)
                 #endif
         }
         #if os(macOS)
