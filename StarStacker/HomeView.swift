@@ -113,6 +113,9 @@ struct HomeView: View {
                     } label: {
                         Label("新規", systemImage: "plus")
                     }
+                    .buttonStyle(.glassProminent)
+                    .buttonBorderShape(.capsule)
+                    .tint(.accentColor)
                 }
             }
             .editorDestination(item: $openedProject) { selection in

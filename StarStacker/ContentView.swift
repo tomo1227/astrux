@@ -19,6 +19,7 @@ import UIKit
 
 struct ContentView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Binding var project: StackProject
     @Binding var appSettings: AppSettings
@@ -28,7 +29,6 @@ struct ContentView: View {
     private struct StepBannerItem {
         let index: Int
         let title: String
-        let subtitle: String
         let systemImage: String
     }
 
@@ -140,7 +140,6 @@ struct ContentView: View {
     #endif
     @State private var lastBrushOverlayRefresh = Date.distantPast
     @State private var isStepPanelCollapsed = false
-    @State private var isBannerHidden = false
     @State private var didRestoreProjectState = false
     @State private var isHydratingProjectState = false
     @State private var didAutoSaveNewProject = false
@@ -247,10 +246,6 @@ struct ContentView: View {
         return false
     }
 
-    private var stepPanelHiddenOffset: CGFloat {
-        Self.stepBlockMaxHeight + 56
-    }
-
     // private var stepScrollBottomInset: CGFloat {
     //     148
     // }
@@ -318,11 +313,11 @@ struct ContentView: View {
 
     private var stepBannerItems: [StepBannerItem] {
         [
-            StepBannerItem(index: 0, title: "素材", subtitle: "読み込み", systemImage: "photo.stack"),
-            StepBannerItem(index: 1, title: "星検出", subtitle: "DoG", systemImage: "sparkles"),
-            StepBannerItem(index: 2, title: "マスク", subtitle: "地上保護", systemImage: "paintbrush.pointed"),
-            StepBannerItem(index: 3, title: "スタック", subtitle: "合成設定", systemImage: "sparkles.rectangle.stack"),
-            StepBannerItem(index: 4, title: "書き出し", subtitle: "保存/共有", systemImage: "square.and.arrow.up"),
+            StepBannerItem(index: 0, title: "素材", systemImage: "photo.stack"),
+            StepBannerItem(index: 1, title: "星検出", systemImage: "sparkles"),
+            StepBannerItem(index: 2, title: "マスク", systemImage: "paintbrush.pointed"),
+            StepBannerItem(index: 3, title: "スタック", systemImage: "sparkles.rectangle.stack"),
+            StepBannerItem(index: 4, title: "書き出し", systemImage: "square.and.arrow.up"),
         ]
     }
 
@@ -501,38 +496,45 @@ struct ContentView: View {
 
     private var editorScaffold: some View {
         #if os(macOS)
-        VStack(spacing: 12) {
-            HStack(alignment: .top, spacing: 16) {
-                previewArea
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .clipped()
+        HStack(alignment: .top, spacing: 16) {
+            previewArea
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
 
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(currentStepTitle)
-                        .font(.headline)
-                    stepPage(height: stepHeight(for: currentStep)) {
-                        stepContent(for: currentStep)
-                    }
-                    .id(currentStep)
-
-                    if appSettings.showStatusMessageInEditor, !statusMessage.isEmpty {
-                        Text(statusMessage)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
+            VStack(alignment: .leading, spacing: 8) {
+                Text(currentStepTitle)
+                    .font(.headline)
+                stepPage(height: stepHeight(for: currentStep)) {
+                    stepContent(for: currentStep)
                 }
-                .frame(width: 320)
+                .id(currentStep)
+
+                if appSettings.showStatusMessageInEditor, !statusMessage.isEmpty {
+                    Text(statusMessage)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
-            stepBottomBanner
+            .frame(width: 320)
         }
         .padding()
+        .safeAreaBar(edge: .bottom, spacing: 0) {
+            stepBottomBar
+        }
         .onDisappear { persistProjectState() }
         #else
         GeometryReader { proxy in
             editorMainContent(for: proxy)
         }
         .overlay(alignment: .bottom) {
-            bottomOverlay
+            stepFloatingLayer
+                .padding(.horizontal)
+                .padding(.bottom, 8)
+        }
+        .safeAreaBar(edge: .bottom, spacing: 0) {
+            if !isStepPanelCollapsed {
+                stepBottomBar
+            }
         }
         #endif
     }
@@ -553,19 +555,6 @@ struct ContentView: View {
         }
     }
 
-    private var bottomOverlay: some View {
-        VStack(spacing: 0) {
-            stepFloatingLayer
-                .padding(.horizontal)
-                .padding(.bottom, 12)
-            stepBottomBanner
-                .padding(.horizontal)
-                .padding(.bottom, 8)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-        }
-        .frame(maxWidth: .infinity)
-    }
-
     private var stepFloatingLayer: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
@@ -583,95 +572,54 @@ struct ContentView: View {
             stepPager
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .offset(y: isStepPanelCollapsed ? stepPanelHiddenOffset : 0)
-        .opacity(isStepPanelCollapsed ? 0.02 : 1)
+        .opacity(isStepPanelCollapsed ? 0 : 1)
         .allowsHitTesting(!isStepPanelCollapsed)
-        .animation(.spring(response: 0.30, dampingFraction: 0.88), value: isStepPanelCollapsed)
+        .accessibilityHidden(isStepPanelCollapsed)
     }
     #endif
 
-    private var stepBottomBanner: some View {
-        #if os(macOS)
-        HStack(spacing: 10) {
-            ForEach(stepBannerItems, id: \.index) { item in
-                Button {
-                    currentStep = item.index
-                } label: {
-                    Label(item.title, systemImage: item.systemImage)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .tint(item.index == currentStep ? .accentColor : nil)
-                .accessibilityAddTraits(item.index == currentStep ? .isSelected : [])
-                .disabled(isStepLocked(item.index) || isProcessing)
-            }
-        }
-        #else
-        ScrollView(.horizontal) {
-            HStack(spacing: 10) {
+    private var stepBottomBar: some View {
+        GlassEffectContainer(spacing: 6) {
+            HStack(spacing: 8) {
                 ForEach(stepBannerItems, id: \.index) { item in
                     let isSelected = currentStep == item.index
-                    let iconBackgroundColor: Color =
-                        isSelected ? Color.white.opacity(0.28) : Color.primary.opacity(0.08)
-                    let subtitleColor: Color = isSelected ? Color.primary.opacity(0.92) : .secondary
-                    let isLockedStep = isStepLocked(item.index)
 
-                    HStack(spacing: 8) {
-                        Image(systemName: item.systemImage)
-                            .font(.system(size: 13, weight: .semibold))
-                            .frame(width: 26, height: 26)
-                            .background(
-                                Circle()
-                                    .fill(iconBackgroundColor)
-                            )
-
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(item.title)
-                                .font(.subheadline.weight(.semibold))
-                            Text(item.subtitle)
-                                .font(.caption2)
-                                .foregroundStyle(subtitleColor)
+                    Group {
+                        if isSelected {
+                            stepButton(for: item)
+                                .buttonStyle(.glassProminent)
+                                .tint(.accentColor)
+                        } else {
+                            stepButton(for: item)
+                                .buttonStyle(.glass)
                         }
-                        .frame(alignment: .leading)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .background(
-                        LinearGradient(
-                            colors: isSelected
-                                ? [Color.accentColor.opacity(0.62), Color.accentColor.opacity(0.36)]
-                                : [
-                                    Color(.secondarySystemBackground).opacity(0.98),
-                                    Color(.tertiarySystemBackground).opacity(0.98),
-                                ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    )
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(
-                                isSelected ? Color.accentColor.opacity(0.45) : Color.primary.opacity(0.08), lineWidth: 1
-                            )
-                    }
-                    .opacity(isLockedStep ? 0.5 : 1)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    .disabled(isStepLocked(item.index) || isProcessing)
                 }
             }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 6)
         }
-        .scrollIndicators(.hidden)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+    }
+
+    private func stepButton(for item: StepBannerItem) -> some View {
+        Button {
+            currentStep = item.index
+        } label: {
+            Label(item.title, systemImage: item.systemImage)
+                .fontWeight(currentStep == item.index ? .semibold : .regular)
+                #if os(macOS)
+                .frame(maxWidth: .infinity)
+                #else
+                .labelStyle(.iconOnly)
+                .frame(width: 24, height: 24)
+                #endif
         }
-        .shadow(color: .black.opacity(0.10), radius: 16, x: 0, y: 6)
-        .offset(y: isBannerHidden ? 90 : 0)
-        .opacity(isBannerHidden ? 0 : 1)
-        .allowsHitTesting(!isBannerHidden)
-        .animation(.spring(response: 0.30, dampingFraction: 0.88), value: isBannerHidden)
+        #if os(macOS)
+        .buttonBorderShape(.capsule)
+        #else
+        .buttonBorderShape(.circle)
         #endif
     }
 
@@ -793,7 +741,7 @@ struct ContentView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .glassEffect(.regular, in: .rect(cornerRadius: 12))
             .allowsHitTesting(false)
         }
     }
@@ -1052,13 +1000,11 @@ struct ContentView: View {
                 let dy = value.translation.height
                 guard abs(dy) > abs(dx), previewImageForDisplay != nil else { return }
 
-                withAnimation(.spring(response: 0.26, dampingFraction: 0.9)) {
+                withAnimation(reduceMotion ? nil : .spring(response: 0.26, dampingFraction: 0.9)) {
                     if dy > 70 {
                         isStepPanelCollapsed = true
-                        isBannerHidden = true
                     } else if dy < -70 {
                         isStepPanelCollapsed = false
-                        isBannerHidden = false
                     }
                 }
             }
