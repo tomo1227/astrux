@@ -26,12 +26,6 @@ struct ContentView: View {
     let isNewProject: Bool
     let onSaveNewProject: ((StackProject) -> Void)?
 
-    private struct StepBannerItem {
-        let index: Int
-        let title: String
-        let systemImage: String
-    }
-
     private struct PhotoExifSummary {
         let iso: Double?
         let exposureSeconds: Double?
@@ -130,6 +124,7 @@ struct ContentView: View {
     @State private var showOverview = true
     @State private var showStarOverview = true
     @State private var currentStep = 0
+    @State private var manualTopic: ManualTopic?
     @State private var isDetectingStars = false
     @State private var starDetectionMaxDimension = 1536.0
     @State private var starTapSelectionMode: StarTapSelectionMode = .deselect
@@ -343,18 +338,6 @@ struct ContentView: View {
         }
     }
 
-    private var stepBannerItems: [StepBannerItem] {
-        [
-            StepBannerItem(index: 0, title: "素材", systemImage: "photo.stack"),
-            StepBannerItem(index: 1, title: "星検出", systemImage: "sparkles"),
-            StepBannerItem(index: 2, title: "マスク", systemImage: "paintbrush.pointed"),
-            StepBannerItem(index: 3, title: "星像保護", systemImage: "sparkle.magnifyingglass"),
-            StepBannerItem(index: 4, title: "スタック", systemImage: "sparkles.rectangle.stack"),
-            StepBannerItem(index: 5, title: "鮮鋭化", systemImage: "wand.and.stars"),
-            StepBannerItem(index: 6, title: "書き出し", systemImage: "square.and.arrow.up"),
-        ]
-    }
-
     var body: some View {
         #if os(macOS)
         observedEditorContent
@@ -369,6 +352,9 @@ struct ContentView: View {
         withPersistenceObservers(
             withCoreObservers(navigatedEditorContent)
         )
+        .sheet(item: $manualTopic) { topic in
+            ManualView(initialTopic: topic)
+        }
         .sheet(isPresented: $showingAlignmentPreview) {
             let order = stackImageOrder
             AlignmentPreviewView(
@@ -540,7 +526,15 @@ struct ContentView: View {
                 }
                 #endif
 
-                ToolbarItem(placement: rotateButtonPlacement) {
+                ToolbarItem(placement: editorActionPlacement) {
+                    Button("この工程のマニュアル", systemImage: "book") {
+                        manualTopic = ManualTopic(rawValue: currentStep)
+                    }
+                    .labelStyle(.iconOnly)
+                    .help("この工程のマニュアル")
+                }
+
+                ToolbarItem(placement: editorActionPlacement) {
                     Button {
                         rotateImagesClockwise()
                     } label: {
@@ -551,7 +545,7 @@ struct ContentView: View {
             }
     }
 
-    private var rotateButtonPlacement: ToolbarItemPlacement {
+    private var editorActionPlacement: ToolbarItemPlacement {
         #if os(macOS)
         .primaryAction
         #else
@@ -623,7 +617,7 @@ struct ContentView: View {
     private var stepFloatingLayer: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Text("Step \(currentStep + 1) / \(stepBannerItems.count)")
+                Text("Step \(currentStep + 1) / \(ManualTopic.editorSteps.count)")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
 
@@ -681,8 +675,8 @@ struct ContentView: View {
     private var stepButtons: some View {
         GlassEffectContainer(spacing: 6) {
             HStack(spacing: 8) {
-                ForEach(stepBannerItems, id: \.index) { item in
-                    let isSelected = currentStep == item.index
+                ForEach(ManualTopic.editorSteps) { item in
+                    let isSelected = currentStep == item.rawValue
 
                     Group {
                         if isSelected {
@@ -695,7 +689,7 @@ struct ContentView: View {
                         }
                     }
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
-                    .disabled(isStepLocked(item.index) || isProcessing)
+                    .disabled(isStepLocked(item.rawValue) || isProcessing)
                 }
             }
         }
@@ -703,12 +697,12 @@ struct ContentView: View {
         .padding(.vertical, 8)
     }
 
-    private func stepButton(for item: StepBannerItem) -> some View {
+    private func stepButton(for item: ManualTopic) -> some View {
         Button {
-            currentStep = item.index
+            currentStep = item.rawValue
         } label: {
             Label(item.title, systemImage: item.systemImage)
-                .fontWeight(currentStep == item.index ? .semibold : .regular)
+                .fontWeight(currentStep == item.rawValue ? .semibold : .regular)
                 #if os(macOS)
             .frame(maxWidth: .infinity)
                 #else
@@ -1551,11 +1545,11 @@ struct ContentView: View {
     #if !os(macOS)
     private var stepPager: some View {
         TabView(selection: $currentStep) {
-            ForEach(stepBannerItems, id: \.index) { step in
-                stepPage(height: stepHeight(for: step.index)) {
-                    stepContent(for: step.index)
+            ForEach(ManualTopic.editorSteps) { step in
+                stepPage(height: stepHeight(for: step.rawValue)) {
+                    stepContent(for: step.rawValue)
                 }
-                .tag(step.index)
+                .tag(step.rawValue)
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))

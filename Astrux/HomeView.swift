@@ -10,6 +10,7 @@ struct HomeView: View {
     @State private var openedProject: ProjectSelection?
     @State private var editingProject: ProjectSelection?
     @State private var showingAppSettings = false
+    @State private var showingManual = false
     @State private var pendingDeleteOffsets: IndexSet?
     @State private var showingNewProjectEditor = false
     @State private var draftProject = StackProject.makeDefault(name: "")
@@ -99,6 +100,12 @@ struct HomeView: View {
             .navigationTitle("Astrux")
             .toolbar {
                 ToolbarItem(placement: settingsButtonPlacement) {
+                    Button("マニュアル", systemImage: "book") {
+                        showingManual = true
+                    }
+                }
+
+                ToolbarItem(placement: settingsButtonPlacement) {
                     Button {
                         showingAppSettings = true
                     } label: {
@@ -141,6 +148,9 @@ struct HomeView: View {
             }
             .sheet(isPresented: $showingAppSettings) {
                 AppSettingsView(appSettings: $store.appSettings)
+            }
+            .sheet(isPresented: $showingManual) {
+                ManualView()
             }
             .editorDestination(isPresented: $showingNewProjectEditor) {
                 ContentView(
