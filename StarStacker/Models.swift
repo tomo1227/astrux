@@ -336,6 +336,7 @@ struct ProjectEditorState: Codable {
     var protectForeground: Bool = true
     var showOverview: Bool = true
     var currentStep: Int = 0
+    var sharpeningMethods: [SharpeningMethod]?
     var brushMode: GroundBrushMode = .paintGround
     var brushSize: Double = 0.06
     var brushStrength: Double = 0.9

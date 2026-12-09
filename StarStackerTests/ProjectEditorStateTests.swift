@@ -5,6 +5,18 @@ import Testing
 
 struct ProjectEditorStateTests {
     @MainActor
+    @Test func preservesSharpeningOrderAndAcceptsOlderProjects() throws {
+        var state = ProjectEditorState()
+        let legacy = try JSONEncoder().encode(state)
+        let restoredLegacy = try JSONDecoder().decode(ProjectEditorState.self, from: legacy)
+        #expect(restoredLegacy.sharpeningMethods == nil)
+        state.sharpeningMethods = [.wiener, .blurXTerminator, .unsharp]
+        let updated = try JSONEncoder().encode(state)
+        let restored = try JSONDecoder().decode(ProjectEditorState.self, from: updated)
+        #expect(restored.sharpeningMethods == state.sharpeningMethods)
+    }
+
+    @MainActor
     @Test(arguments: [true, false, nil] as [Bool?])
     func restoresOverlaysInOriginalOrientation(rotation: Bool?) throws {
         var state = ProjectEditorState()
