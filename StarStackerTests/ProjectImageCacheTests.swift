@@ -1,9 +1,65 @@
+import CoreGraphics
 import Foundation
 import Testing
 
 @testable import StarStacker
 
 struct ProjectImageCacheTests {
+    @Test func restoresSharpenedImageSeparatelyInStackOrientation() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer {
+            do {
+                try FileManager.default.removeItem(at: directory)
+            } catch {
+                Issue.record("Could not remove test cache: \(error)")
+            }
+        }
+
+        func image(width: Int, height: Int) throws -> StackImage {
+            let context = try #require(
+                CGContext(
+                    data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            return StackImage(cgImage: try #require(context.makeImage()))
+        }
+        let original = try image(width: 6, height: 4)
+        let sharpened = try image(width: 4, height: 6)
+        try await ProjectImageCache.saveImage(original, named: "stacked_image.tiff", in: directory)
+        try await ProjectImageCache.saveImage(sharpened, named: ProjectImageCache.sharpenedImageFileName, in: directory)
+
+        let saved = ProjectEditorState.SavedSharpening(methods: [.unsharp], rotateClockwiseOnRestore: false)
+        let restored = try #require(await ProjectImageCache.loadSharpenedImage(saved, in: directory))
+        let restoredStack = try #require(await ProjectImageCache.loadImage(named: "stacked_image.tiff", in: directory))
+        #expect(restored.size == original.size)
+        #expect(restoredStack.size == original.size)
+
+        try await StackImageExporter.write(
+            restored, format: .tiff, metadata: nil, to: directory.appendingPathComponent("export.tiff"))
+        let exported = try #require(await ProjectImageCache.loadImage(named: "export.tiff", in: directory))
+        #expect(exported.size == original.size)
+    }
+
+    @Test func savesAndRestoresStackedImage() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer {
+            do {
+                try FileManager.default.removeItem(at: directory)
+            } catch {
+                Issue.record("Could not remove test cache: \(error)")
+            }
+        }
+
+        let imageData = try #require(Data(base64Encoded: "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"))
+        let image = try #require(StackImage(data: imageData))
+        try await ProjectImageCache.saveImage(image, named: "stacked_image.tiff", in: directory)
+
+        let restored = await ProjectImageCache.loadImage(named: "stacked_image.tiff", in: directory)
+        #expect(restored?.size.width == image.size.width)
+        #expect(restored?.size.height == image.size.height)
+    }
+
     @Test(arguments: [true, false])
     func restoresDisplayNameAtOriginalIndex(hasSavedNames: Bool) async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

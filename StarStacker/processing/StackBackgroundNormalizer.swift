@@ -5,7 +5,7 @@ import simd
 
 nonisolated enum StackBackgroundNormalizer {
     static func normalize(
-        _ images: [CIImage], mask: CIImage?, extent: CGRect, context: CIContext
+        _ images: [CIImage], mask: CIImage?, extent: CGRect, context: CIContext, fractionalCoverage: Bool = false
     ) -> (images: [CIImage], weights: [Float])? {
         guard let reference = images.first else { return nil }
 
@@ -27,8 +27,9 @@ nonisolated enum StackBackgroundNormalizer {
 
         let referencePixels = render(reference)
         let maskPixels = mask.map(render)
+        let minimumCoverage: Float = fractionalCoverage ? 0.1 : 0.999
         let eligible = Swift.stride(from: 0, to: pixelCount * 4, by: 4).filter {
-            referencePixels[$0 + 3] >= 0.999 && (maskPixels?[$0] ?? 1) >= 0.5
+            referencePixels[$0 + 3] >= minimumCoverage && (maskPixels?[$0] ?? 1) >= 0.5
         }
         let referenceLuma = eligible.map { luminance(referencePixels, at: $0) }
         var normalized = [reference]
@@ -39,7 +40,7 @@ nonisolated enum StackBackgroundNormalizer {
             var levels = [Float]()
             differences.reserveCapacity(eligible.count)
             levels.reserveCapacity(eligible.count)
-            for (index, offset) in eligible.enumerated() where pixels[offset + 3] >= 0.999 {
+            for (index, offset) in eligible.enumerated() where pixels[offset + 3] >= minimumCoverage {
                 let difference = referenceLuma[index] - luminance(pixels, at: offset)
                 guard difference.isFinite else { continue }
                 differences.append(difference)

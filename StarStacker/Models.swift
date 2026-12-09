@@ -308,9 +308,15 @@ struct AppSettings: Codable {
 }
 
 struct ProjectEditorState: Codable {
+    nonisolated struct SavedSharpening: Codable, Equatable {
+        let methods: [SharpeningMethod]
+        let rotateClockwiseOnRestore: Bool?
+    }
+
     var hasSavedSession: Bool = false
     var selectedAssetIdentifiers: [String] = []
     var cachedImageFileNames: [String] = []
+    var stackedImageFileName: String? = nil
     var sourceImageNames: [String] = []
     var hasAppliedSingleRotation: Bool?
     var detectedStars: [DetectedStarState] = []
@@ -337,6 +343,8 @@ struct ProjectEditorState: Codable {
     var showOverview: Bool = true
     var currentStep: Int = 0
     var sharpeningMethods: [SharpeningMethod]?
+    var savedSharpening: SavedSharpening?
+    var starProtection: StarProtection?
     var brushMode: GroundBrushMode = .paintGround
     var brushSize: Double = 0.06
     var brushStrength: Double = 0.9

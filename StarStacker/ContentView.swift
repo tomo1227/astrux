@@ -89,6 +89,9 @@ struct ContentView: View {
     #endif
     @State private var selectedAssetIdentifiers: [String] = []
     @State private var cachedImageFileNames: [String] = []
+    @State private var stackedImageFileName: String?
+    // The orientation delta from the persisted stack, not from the source photos.
+    @State private var stackedImageRotation: Bool?
     @State private var sourceImages: [StackImage] = []
     @State private var sourceImageNames: [String] = []
     @State private var sourceExifSummaries: [PhotoExifSummary] = []
@@ -96,11 +99,14 @@ struct ContentView: View {
     @State private var stackedImage: StackImage?
     @State private var sharpenedImage: StackImage?
     @State private var sharpeningMethods: [SharpeningMethod] = []
-    @State private var appliedSharpening: [SharpeningMethod] = []
+    @State private var starProtection = StarProtection()
+    @State private var savedSharpening: ProjectEditorState.SavedSharpening?
     @State private var sharpeningHandoff: SharpeningHandoff?
     @State private var isSharpening = false
     @State private var showingSharpeningError = false
     @State private var sharpeningErrorMessage = ""
+    @State private var stackErrorTitle = "スタックに失敗しました"
+    @State private var stackErrorMessage: String?
     @State private var showingAlignmentPreview = false
 
     @State private var isProcessing = false
@@ -191,7 +197,7 @@ struct ContentView: View {
     }
 
     private var previewImageForDisplay: StackImage? {
-        if currentStep >= 4, let sharpenedImage { return sharpenedImage }
+        if currentStep >= 5, let sharpenedImage { return sharpenedImage }
         return stackedImage ?? baseImage
     }
 
@@ -226,7 +232,7 @@ struct ContentView: View {
     private var maxAllowedStep: Int {
         if sourceImages.isEmpty { return 0 }
         if sourceImages.count == 1 { return 2 }
-        return 5
+        return 6
     }
 
     private var selectedDetectedStarCount: Int {
@@ -255,8 +261,8 @@ struct ContentView: View {
 
     private var canShowBeforeAfterPreview: Bool {
         guard showBeforeAfter else { return false }
-        if currentStep == 4 { return sharpenedImage != nil && stackedImage != nil }
-        return (currentStep == 3 || currentStep == 5) && stackedImage != nil && baseImage != nil
+        if currentStep == 5 { return sharpenedImage != nil && stackedImage != nil }
+        return (currentStep == 4 || currentStep == 6) && stackedImage != nil && baseImage != nil
     }
 
     private var canOpenStep2OrLater: Bool {
@@ -329,9 +335,10 @@ struct ContentView: View {
         case 0: return "画像を選択"
         case 1: return "星検出"
         case 2: return "地上を保護する"
-        case 3: return "stackアルゴリズムの選択"
-        case 4: return "鮮鋭化"
-        case 5: return "画像の保存"
+        case 3: return "星像保護"
+        case 4: return "stackアルゴリズムの選択"
+        case 5: return "鮮鋭化"
+        case 6: return "画像の保存"
         default: return ""
         }
     }
@@ -341,9 +348,10 @@ struct ContentView: View {
             StepBannerItem(index: 0, title: "素材", systemImage: "photo.stack"),
             StepBannerItem(index: 1, title: "星検出", systemImage: "sparkles"),
             StepBannerItem(index: 2, title: "マスク", systemImage: "paintbrush.pointed"),
-            StepBannerItem(index: 3, title: "スタック", systemImage: "sparkles.rectangle.stack"),
-            StepBannerItem(index: 4, title: "鮮鋭化", systemImage: "wand.and.stars"),
-            StepBannerItem(index: 5, title: "書き出し", systemImage: "square.and.arrow.up"),
+            StepBannerItem(index: 3, title: "星像保護", systemImage: "sparkle.magnifyingglass"),
+            StepBannerItem(index: 4, title: "スタック", systemImage: "sparkles.rectangle.stack"),
+            StepBannerItem(index: 5, title: "鮮鋭化", systemImage: "wand.and.stars"),
+            StepBannerItem(index: 6, title: "書き出し", systemImage: "square.and.arrow.up"),
         ]
     }
 
@@ -372,6 +380,17 @@ struct ContentView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(sharpeningErrorMessage)
+        }
+        .alert(
+            stackErrorTitle,
+            isPresented: Binding(
+                get: { stackErrorMessage != nil },
+                set: { if !$0 { stackErrorMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(stackErrorMessage ?? "")
         }
         #if os(macOS)
         .fileImporter(isPresented: $showingFileImporter, allowedContentTypes: [.image], allowsMultipleSelection: true) {
@@ -461,6 +480,7 @@ struct ContentView: View {
             .onChange(of: sharpeningMethods) {
                 persistProjectState()
             }
+            .onChange(of: starProtection) { persistProjectState() }
             .onChange(of: baseImageIndex) { _, _ in
                 persistProjectState()
                 resetPreviewZoom()
@@ -612,6 +632,10 @@ struct ContentView: View {
                     .foregroundStyle(.primary)
 
                 Spacer()
+
+                if canShowBeforeAfterPreview {
+                    stepPanelVisibilityButton
+                }
             }
 
             stepPager
@@ -620,10 +644,41 @@ struct ContentView: View {
         .opacity(isStepPanelCollapsed ? 0 : 1)
         .allowsHitTesting(!isStepPanelCollapsed)
         .accessibilityHidden(isStepPanelCollapsed)
+        .overlay(alignment: .bottomTrailing) {
+            if isStepPanelCollapsed && canShowBeforeAfterPreview {
+                stepPanelVisibilityButton
+            }
+        }
+    }
+
+    private var stepPanelVisibilityButton: some View {
+        Button(
+            isStepPanelCollapsed ? "工程パネルを表示" : "工程パネルを隠す",
+            systemImage: isStepPanelCollapsed ? "chevron.up" : "chevron.down"
+        ) {
+            setStepPanelCollapsed(!isStepPanelCollapsed)
+        }
+        .labelStyle(.iconOnly)
+        .frame(minWidth: 44, minHeight: 44)
+        .buttonStyle(.glass)
     }
     #endif
 
     private var stepBottomBar: some View {
+        #if os(macOS)
+        stepButtons
+        #else
+        ViewThatFits(in: .horizontal) {
+            stepButtons.fixedSize(horizontal: true, vertical: false)
+            ScrollView(.horizontal) {
+                stepButtons
+            }
+            .scrollIndicators(.hidden)
+        }
+        #endif
+    }
+
+    private var stepButtons: some View {
         GlassEffectContainer(spacing: 6) {
             HStack(spacing: 8) {
                 ForEach(stepBannerItems, id: \.index) { item in
@@ -689,7 +744,7 @@ struct ContentView: View {
     private func previewWithInteraction(_ image: StackImage) -> some View {
         EditorPreview(
             image: image,
-            comparisonImage: canShowBeforeAfterPreview ? (currentStep == 4 ? stackedImage : baseImage) : nil,
+            comparisonImage: canShowBeforeAfterPreview ? (currentStep == 5 ? stackedImage : baseImage) : nil,
             scale: effectivePreviewScale,
             offset: previewBaseOffset,
             overlay: ZStack {
@@ -737,7 +792,7 @@ struct ContentView: View {
         .simultaneousGesture(previewZoomGesture)
         #if !os(macOS)
         .simultaneousGesture(previewSwipeGesture)
-        .simultaneousGesture(previewStepPanelGesture)
+        .simultaneousGesture(previewStepPanelGesture, isEnabled: !canShowBeforeAfterPreview)
         #endif
     }
 
@@ -1056,14 +1111,18 @@ struct ContentView: View {
                 let dy = value.translation.height
                 guard abs(dy) > abs(dx), previewImageForDisplay != nil else { return }
 
-                withAnimation(reduceMotion ? nil : .spring(response: 0.26, dampingFraction: 0.9)) {
-                    if dy > 70 {
-                        isStepPanelCollapsed = true
-                    } else if dy < -70 {
-                        isStepPanelCollapsed = false
-                    }
+                if dy > 70 {
+                    setStepPanelCollapsed(true)
+                } else if dy < -70 {
+                    setStepPanelCollapsed(false)
                 }
             }
+    }
+
+    private func setStepPanelCollapsed(_ collapsed: Bool) {
+        withAnimation(reduceMotion ? nil : .spring(response: 0.26, dampingFraction: 0.9)) {
+            isStepPanelCollapsed = collapsed
+        }
     }
 
     private var previewZoomGesture: some Gesture {
@@ -1499,7 +1558,7 @@ struct ContentView: View {
                 .tag(step.index)
             }
         }
-        .tabViewStyle(.page(indexDisplayMode: .always))
+        .tabViewStyle(.page(indexDisplayMode: .never))
         .frame(height: Self.stepBlockMaxHeight, alignment: .top)
     }
     #endif
@@ -1601,6 +1660,11 @@ struct ContentView: View {
             )
             .padding(.trailing, 8)
         case 3:
+            StarProtectionSettingsView(
+                options: $starProtection, frames: sourceImages, frameNames: sourceImageNames
+            )
+            .disabled(isProcessing)
+        case 4:
             VStack(alignment: .leading, spacing: 12) {
                 Button("位置合わせを確認", systemImage: "scope") {
                     showingAlignmentPreview = true
@@ -1642,19 +1706,20 @@ struct ContentView: View {
                     Toggle("Before / After プレビュー", isOn: $showBeforeAfter)
                 }
 
-                // Step4コンテンツ最下部に余白を置く。
                 Color.clear.frame(height: 18)
             }
-        case 4:
+        case 5:
             SharpeningStepView(
                 methods: $sharpeningMethods, showBeforeAfter: $showBeforeAfter,
-                hasStack: stackedImage != nil, applied: appliedSharpening, isProcessing: isProcessing,
+                hasStack: stackedImage != nil, applied: sharpenedImage == nil ? [] : savedSharpening?.methods ?? [],
+                isProcessing: isProcessing,
                 externalMethod: sharpeningHandoff?.method,
                 onApply: { Task { await runSharpening() } },
                 onReset: {
                     sharpenedImage = nil
-                    appliedSharpening = []
+                    savedSharpening = nil
                     statusMessage = "鮮鋭化前のスタックに戻しました。"
+                    persistProjectState()
                 },
                 onExport: {
                     guard let handoff = sharpeningHandoff else { throw SharpeningProcessor.Failure.invalidImage }
@@ -1667,7 +1732,7 @@ struct ContentView: View {
                 },
                 onError: reportSharpeningError
             )
-        case 5:
+        case 6:
             if sharpeningHandoff != nil {
                 Label("鮮鋭化ステップで処理後のTIFFを読み込むか、処理を中止してください。", systemImage: "info.circle")
             } else {
@@ -1690,8 +1755,9 @@ struct ContentView: View {
         case 1: return 250
         case 2: return 390
         case 3: return 430
-        case 4: return 360
-        case 5: return 220
+        case 4: return 430
+        case 5: return 360
+        case 6: return 220
         default: return 260
         }
     }
@@ -1722,13 +1788,15 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     content()
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 6)
                 //    .padding(.bottom, stepScrollBottomInset)
             }
+            .contentMargins(.trailing, 16, for: .scrollContent)
             .scrollIndicators(.visible)
         }
         //    .frame(maxWidth: .infinity, minHeight: pageHeight, maxHeight: pageHeight, alignment: .topLeading)
-        .padding()
+        .padding([.top, .bottom, .leading], 16)
         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
@@ -1837,6 +1905,7 @@ struct ContentView: View {
     private func applyImportedImages(
         _ images: [StackImage], data: [Data], names: [String], exif: [PhotoExifSummary], properties: [[CFString: Any]]
     ) {
+        starProtection.excludedFrames = []
         sourceImages = images
         sourceImageNames = names
         sourceExifSummaries = exif
@@ -1869,6 +1938,8 @@ struct ContentView: View {
         if state.hasSavedSession {
             selectedAssetIdentifiers = state.selectedAssetIdentifiers
             cachedImageFileNames = state.cachedImageFileNames
+            stackedImageFileName = state.stackedImageFileName
+            savedSharpening = state.savedSharpening
             detectedStars = state.detectedStars
             lastDetectedStarMaxDimension = state.lastDetectedStarMaxDimension
             starTapSelectionMode = state.starTapSelectionMode
@@ -1904,6 +1975,7 @@ struct ContentView: View {
             currentStep = Self.editorStep(forStoredStep: state.currentStep)
             var uniqueMethods = Set<SharpeningMethod>()
             sharpeningMethods = (state.sharpeningMethods ?? []).filter { uniqueMethods.insert($0).inserted }
+            starProtection = state.starProtection ?? StarProtection()
             brushMode = state.brushMode
             brushSize = state.brushSize
             brushStrength = state.brushStrength
@@ -1923,6 +1995,7 @@ struct ContentView: View {
             beforeAfterSplit = state.beforeAfterSplit
         } else {
             stackMode = project.settings.defaultStackMode
+            starProtection = StarProtection()
             groundStackMode = project.settings.defaultGroundStackMode ?? .median
             blendPolicy = project.settings.defaultBlendPolicy ?? .alphaBlend
             percentileValue = 0.85
@@ -1963,13 +2036,18 @@ struct ContentView: View {
         if !selectedAssetIdentifiers.isEmpty {
             await loadImagesFromSavedAssets(selectedAssetIdentifiers)
             if !sourceImages.isEmpty {
+                isHydratingProjectState = false
+                await restoreStackedImageIfNeeded()
                 return
             }
         }
         #endif
 
-        guard !cachedImageFileNames.isEmpty else { return }
-        await loadImagesFromCacheIfNeeded(cachedImageFileNames)
+        if !cachedImageFileNames.isEmpty {
+            await loadImagesFromCacheIfNeeded(cachedImageFileNames)
+        }
+        isHydratingProjectState = false
+        await restoreStackedImageIfNeeded()
     }
 
     private func persistComparisonSplitAfterPause() async {
@@ -2010,6 +2088,7 @@ struct ContentView: View {
         state.hasSavedSession = true
         state.selectedAssetIdentifiers = selectedAssetIdentifiers
         state.cachedImageFileNames = cachedImageFileNames
+        state.stackedImageFileName = stackedImageFileName
         state.hasAppliedSingleRotation = hasAppliedSingleRotation
         if let importedImageNames {
             state.sourceImageNames = importedImageNames
@@ -2033,8 +2112,10 @@ struct ContentView: View {
         state.baseImageIndex = savedBaseImageIndex
         state.protectForeground = true
         state.showOverview = showOverview
-        state.currentStep = Self.editorStep(forStoredStep: savedStep)
+        state.currentStep = Self.storedStep(forEditorStep: savedStep)
         state.sharpeningMethods = sharpeningMethods
+        state.savedSharpening = savedSharpening
+        state.starProtection = starProtection
         state.brushMode = brushMode
         state.brushSize = brushSize
         state.brushStrength = brushStrength
@@ -2210,6 +2291,34 @@ struct ContentView: View {
         }
 
         statusMessage = "前回の画像セットをキャッシュから復元しました（\(sourceImages.count)枚）。"
+    }
+
+    private func restoreStackedImageIfNeeded() async {
+        guard stackedImage == nil, let stackedImageFileName else { return }
+        isProcessing = true
+        defer { isProcessing = false }
+        let directory = projectCacheDirectoryURL()
+        let restoredStack = await ProjectImageCache.loadImage(named: stackedImageFileName, in: directory)
+        guard !Task.isCancelled else { return }
+        guard let image = restoredStack else {
+            self.stackedImageFileName = nil
+            savedSharpening = nil
+            persistProjectState()
+            statusMessage = "保存済みのスタック結果を復元できませんでした。"
+            return
+        }
+
+        stackedImage = image
+        guard let savedSharpening else { return }
+        let restoredSharpening = await ProjectImageCache.loadSharpenedImage(savedSharpening, in: directory)
+        guard !Task.isCancelled else { return }
+        guard let restoredSharpening else {
+            sharpeningErrorMessage = "保存済みの鮮鋭化結果を復元できませんでした。"
+            statusMessage = sharpeningErrorMessage
+            showingSharpeningError = true
+            return
+        }
+        sharpenedImage = restoredSharpening
     }
 
     private func projectCacheDirectoryURL() -> URL {
@@ -2398,7 +2507,24 @@ struct ContentView: View {
         }
         statusMessage = "解析→星位置合わせ→スタック処理中..."
 
-        let images = stackImageOrder.map { sourceImages[$0] }
+        let order = stackImageOrder
+        let images = order.map { sourceImages[$0] }
+        var options = starProtection
+        options.excludedFrames = Set(order.indices.filter { starProtection.excludedFrames.contains(order[$0]) })
+        if stackMode != .mean && stackMode != .weightedMean { options.weighting = .none }
+        guard images.count - options.excludedFrames.count >= 2 else {
+            reportStackError("空のスタックには、除外していない写真が2枚以上必要です。")
+            return
+        }
+        if options.sampling.scale > 1, let reference = images.first,
+            let extent = ImageStackProcessor.normalizedCIImage(from: reference)?.extent
+        {
+            if extent.width * extent.height * options.sampling.scale * options.sampling.scale > 160_000_000 {
+                reportStackError("Drizzle出力が1億6000万画素を超えます。倍率を下げてください。")
+                return
+            }
+        }
+        let selectedProtection = options
 
         let mode = stackMode
         let groundMode = groundStackMode
@@ -2429,6 +2555,7 @@ struct ContentView: View {
                 selectedDetectedStars: selectedStars,
                 groundBrushMask: brushMask,
                 brushMaskResolution: Self.brushMaskResolution,
+                starProtection: selectedProtection,
                 progress: { continuation.yield($0) }
             )
         }
@@ -2448,25 +2575,69 @@ struct ContentView: View {
         if let result {
             replaceStack(with: result.image)
             statusMessage = "スタック完了: 空 \(result.alignedFrameCount)/\(images.count)枚 (ベース: \(baseImageIndex + 1)枚目)"
+            await persistStackedImage(result.image)
         } else {
-            statusMessage = "合成に失敗しました。画像を読み込めることと、2枚以上に共通の星が写っていることを確認してください。"
+            reportStackError("合成に失敗しました。共通の星が写っていて、選別条件を満たす写真が2枚以上あることを確認してください。")
         }
     }
 
-    private static func editorStep(forStoredStep step: Int) -> Int {
-        // Keep the saved export identifier (4) for projects created before sharpening.
+    private func reportStackError(_ message: String) {
+        stackErrorTitle = "スタックに失敗しました"
+        stackErrorMessage = message
+        statusMessage = message
+    }
+
+    private func reportStackPersistenceError(_ error: Error) {
+        let message = "スタックは完了しましたが、結果を保存できませんでした: \(error.localizedDescription)"
+        stackErrorTitle = "結果の保存に失敗しました"
+        stackErrorMessage = message
+        statusMessage = message
+    }
+
+    static func editorStep(forStoredStep step: Int) -> Int {
+        // Preserve saved identifiers for the existing steps.
         switch step {
-        case 4: 5
-        case 5: 4
-        default: max(0, step)
+        case 3: 4
+        case 4: 6
+        case 5: 5
+        case 6: 3
+        default: min(max(0, step), 6)
+        }
+    }
+
+    static func storedStep(forEditorStep step: Int) -> Int {
+        switch step {
+        case 3: 6
+        case 4: 3
+        case 5: 5
+        case 6: 4
+        default: min(max(0, step), 6)
         }
     }
 
     private func replaceStack(with image: StackImage?) {
         stackedImage = image
+        stackedImageRotation = nil
+        if image == nil {
+            stackedImageFileName = nil
+        }
         sharpenedImage = nil
-        appliedSharpening = []
+        savedSharpening = nil
         sharpeningHandoff = nil
+    }
+
+    private func persistStackedImage(_ image: StackImage) async {
+        let fileName = "stacked_image.tiff"
+        stackedImageFileName = nil
+        persistProjectState()
+
+        do {
+            try await ProjectImageCache.saveImage(image, named: fileName, in: projectCacheDirectoryURL())
+            stackedImageFileName = fileName
+            persistProjectState()
+        } catch {
+            reportStackPersistenceError(error)
+        }
     }
 
     private func runSharpening(externalOutput: URL? = nil) async {
@@ -2499,8 +2670,11 @@ struct ContentView: View {
                 statusMessage = "\(next.rawValue)の処理後のTIFFを読み込んでください。"
             } else {
                 sharpeningHandoff = nil
+                try await ProjectImageCache.saveImage(
+                    result, named: ProjectImageCache.sharpenedImageFileName, in: projectCacheDirectoryURL())
                 sharpenedImage = result
-                appliedSharpening = methods
+                savedSharpening = .init(methods: methods, rotateClockwiseOnRestore: stackedImageRotation.map { !$0 })
+                persistProjectState()
                 statusMessage = "鮮鋭化が完了しました。"
             }
         } catch {
@@ -2686,6 +2860,7 @@ struct ContentView: View {
             self.stackedImage = autoreleasepool {
                 stackedImage.rotated(clockwise: !shouldRotateBack)
             }
+            stackedImageRotation = if stackedImageRotation == nil { !shouldRotateBack } else { nil }
             sharpenedImage = sharpenedImage?.rotated(clockwise: !shouldRotateBack)
             sharpeningHandoff = nil
             didRotateAnyImage = true

@@ -87,6 +87,7 @@ struct SharpeningStepView: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .disabled(isProcessing || preparingTIFF)
         .fileExporter(
             isPresented: $showingExporter, document: document, contentTypes: [.tiff],

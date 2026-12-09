@@ -29,8 +29,14 @@ nonisolated enum StackImageExporter {
             cgImage = rendered
         }
         #else
-        guard let source = image.cgImage else { throw ExportError.encodingFailed }
-        cgImage = source
+        if image.imageOrientation == .up, let source = image.cgImage {
+            cgImage = source
+        } else {
+            guard let oriented = ImageStackProcessor.normalizedCIImage(from: image),
+                let rendered = context.createCGImage(oriented, from: oriented.extent)
+            else { throw ExportError.encodingFailed }
+            cgImage = rendered
+        }
         #endif
 
         if format == .psd {

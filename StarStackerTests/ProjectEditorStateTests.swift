@@ -10,10 +10,16 @@ struct ProjectEditorStateTests {
         let legacy = try JSONEncoder().encode(state)
         let restoredLegacy = try JSONDecoder().decode(ProjectEditorState.self, from: legacy)
         #expect(restoredLegacy.sharpeningMethods == nil)
+        #expect(restoredLegacy.savedSharpening == nil)
+        #expect(restoredLegacy.stackedImageFileName == nil)
         state.sharpeningMethods = [.wiener, .blurXTerminator, .unsharp]
+        state.savedSharpening = .init(methods: [.unsharp, .wiener], rotateClockwiseOnRestore: false)
+        state.stackedImageFileName = "stacked_image.tiff"
         let updated = try JSONEncoder().encode(state)
         let restored = try JSONDecoder().decode(ProjectEditorState.self, from: updated)
         #expect(restored.sharpeningMethods == state.sharpeningMethods)
+        #expect(restored.savedSharpening == state.savedSharpening)
+        #expect(restored.stackedImageFileName == state.stackedImageFileName)
     }
 
     @MainActor

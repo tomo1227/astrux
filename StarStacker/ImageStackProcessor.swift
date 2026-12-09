@@ -72,23 +72,34 @@ nonisolated struct ImageStackProcessor {
         selectedDetectedStars: [DetectedStarState],
         groundBrushMask: [UInt8],
         brushMaskResolution: Int,
+        starProtection: StarProtection = StarProtection(),
         progress: @Sendable (Double) -> Void = { _ in }
     ) -> (image: StackImage, alignedFrameCount: Int)? {
         guard let first = images.first,
             let prepared = prepareAlignment(
-                images, groundBrushMask: preserveForeground ? groundBrushMask : [],
+                images, groundBrushMask: preserveForeground && starProtection.freezeGround ? groundBrushMask : [],
                 brushMaskResolution: brushMaskResolution
             )
         else { return nil }
-        let (preparedImages, targetExtent, groundMask) = prepared
+        let (preparedImages, sourceExtent, sourceGroundMask) = prepared
+        let scale = starProtection.sampling.scale
+        let upscale = CGAffineTransform(scaleX: scale, y: scale)
+        let targetExtent = sourceExtent.applying(upscale)
+        guard targetExtent.width * targetExtent.height <= 160_000_000 || scale == 1 else { return nil }
         let context = CIContext(options: [.cacheIntermediates: false])
+        let sourceSkyMask = sourceGroundMask.map { invertMask($0, extent: sourceExtent) }
+        let groundMask = sourceGroundMask.map { $0.transformed(by: upscale).cropped(to: targetExtent) }
         let skyMask = groundMask.map { invertMask($0, extent: targetExtent) }
-        let alignedImages = alignImages(preparedImages, skyMask: skyMask, context: context, extent: targetExtent)
-        guard alignedImages.count >= 2 else { return nil }
+        let fractionalCoverage = scale > 1
+        guard
+            let aligned = protectedSky(
+                preparedImages, skyMask: sourceSkyMask, context: context, extent: sourceExtent, options: starProtection)
+        else { return nil }
 
         guard
             let sky = StackBackgroundNormalizer.normalize(
-                alignedImages, mask: skyMask, extent: targetExtent, context: context
+                aligned.images, mask: skyMask, extent: targetExtent, context: context,
+                fractionalCoverage: fractionalCoverage
             )
         else { return nil }
 
@@ -97,7 +108,9 @@ nonisolated struct ImageStackProcessor {
             // For a fixed camera, the foreground is already in the reference coordinate system.
             guard
                 let prepared = StackBackgroundNormalizer.normalize(
-                    preparedImages, mask: groundMask, extent: targetExtent, context: context
+                    scale == 1
+                        ? preparedImages : preparedImages.map { $0.transformed(by: upscale).cropped(to: targetExtent) },
+                    mask: groundMask, extent: targetExtent, context: context
                 )
             else { return nil }
             ground = prepared
@@ -107,27 +120,39 @@ nonisolated struct ImageStackProcessor {
 
         let featherPixels = max(1, targetExtent.width * max(0.0001, min(featherRadius, 0.08)))
         let softenedSkyMask = skyMask.map { mask in
-            switch blendPolicy {
-            case .hardMask: mask
-            case .alphaBlend: softenedMask(mask, radius: 2.5, extent: targetExtent)
-            case .featherBlend, .exposureMerge, .luminanceGuidedBlend:
-                softenedMask(mask, radius: featherPixels, extent: targetExtent)
+            switch (starProtection.horizon, blendPolicy) {
+            case (.accuracy, _): return mask
+            case (.noise, _): return softenedMask(mask, radius: max(2.5 * scale, featherPixels), extent: targetExtent)
+            case (_, .hardMask): return mask
+            case (_, .alphaBlend): return softenedMask(mask, radius: 2.5 * scale, extent: targetExtent)
+            case (_, .featherBlend), (_, .exposureMerge), (_, .luminanceGuidedBlend):
+                return softenedMask(mask, radius: featherPixels, extent: targetExtent)
             }
         }
+        let finalBlend: BlendPolicy =
+            switch (starProtection.horizon, blendPolicy) {
+            case (.accuracy, _): .hardMask
+            case (.noise, .hardMask): .featherBlend
+            default: blendPolicy
+            }
+        let effectiveSkyMode = starProtection.weighting != .none && skyMode == .mean ? .weightedMean : skyMode
+        let skyWeights = skyMode == .mean ? aligned.weights : zip(sky.weights, aligned.weights).map { $0 * $1 }
         let rendered = StackPixelCombiner.renderImage(
             extent: targetExtent, frameCount: ground?.images.count ?? sky.images.count,
             context: context, progress: progress
         ) { bounds in
             func combineSky() -> CIImage? {
-                StackPixelCombiner.combine(
-                    sky.images, weights: sky.weights, mode: skyMode, percentile: percentile,
-                    sigma: sigmaClipSigma, extent: bounds, context: context
-                )
+                guard
+                    let combined = StackPixelCombiner.combine(
+                        sky.images, weights: skyWeights, mode: effectiveSkyMode, percentile: percentile,
+                        sigma: sigmaClipSigma, extent: bounds, context: context, fractionalCoverage: fractionalCoverage)
+                else { return nil }
+                return aligned.fallback.map { combined.composited(over: $0.cropped(to: bounds)) } ?? combined
             }
             guard let ground, let skyMask, let softenedSkyMask else { return combineSky() }
             let soft = StackPixelCombiner.maskExtrema(softenedSkyMask, bounds: bounds, context: context)
             let hard =
-                blendPolicy == .luminanceGuidedBlend
+                finalBlend == .luminanceGuidedBlend
                 ? StackPixelCombiner.maskExtrema(skyMask, bounds: bounds, context: context) : soft
             if soft?.min == 1, hard?.min == 1 { return combineSky() }
             guard
@@ -137,22 +162,92 @@ nonisolated struct ImageStackProcessor {
                 )
             else { return nil }
             if soft?.max == 0, hard?.max == 0 {
-                return blendPolicy == .exposureMerge
+                return finalBlend == .exposureMerge
                     ? adjustGroundExposure(groundImage, compensation: exposureCompensation) : groundImage
             }
             guard let stackedSky = combineSky() else { return nil }
             return blendSkyAndGround(
                 sky: stackedSky, ground: groundImage, skyMask: skyMask, softenedSkyMask: softenedSkyMask,
-                policy: blendPolicy, exposureCompensation: exposureCompensation, extent: bounds
+                policy: finalBlend, exposureCompensation: exposureCompensation, extent: bounds
             )
         }
         guard let cgImage = rendered else { return nil }
 
         #if os(macOS)
-        return (StackImage(cgImage: cgImage), alignedImages.count)
+        return (StackImage(cgImage: cgImage), aligned.images.count)
         #else
-        return (StackImage(cgImage: cgImage, scale: first.scale, orientation: .up), alignedImages.count)
+        return (StackImage(cgImage: cgImage, scale: first.scale, orientation: .up), aligned.images.count)
         #endif
+    }
+
+    private struct ProtectedSky {
+        let images: [CIImage]
+        let weights: [Float]
+        let fallback: CIImage?
+    }
+
+    private static func protectedSky(
+        _ images: [CIImage], skyMask: CIImage?, context: CIContext, extent: CGRect, options: StarProtection
+    ) -> ProtectedSky? {
+        guard let reference = images.first,
+            let registration = registerImages(
+                reference: reference, moving: images.dropFirst(), skyMask: skyMask, context: context, extent: extent)
+        else { return nil }
+        let estimates = [nil] + registration.estimates
+        let indices = images.indices.filter { index in
+            !options.excludedFrames.contains(index) && (index == 0 || estimates[index] != nil)
+        }
+        guard
+            let selection = selectSkyFrames(
+                images, estimates: estimates, eligible: indices,
+                options: options, context: context), selection.count >= 2
+        else { return nil }
+        let warped = selection.compactMap { index, _ -> CIImage? in
+            let source =
+                options.horizon == .accuracy && skyMask != nil
+                ? maskSky(images[index], using: skyMask, extent: extent) : images[index]
+            guard let source else { return nil }
+            return StackResampler.warp(
+                source, alignment: estimates[index], extent: extent,
+                sampling: options.sampling, reduceDistortion: options.reduceDistortion)
+        }
+        guard warped.count == selection.count else { return nil }
+        let scale = options.sampling.scale
+        let firstIndex = selection[0].0
+        let fallback =
+            options.horizon == .accuracy && skyMask != nil || scale > 1
+            ? StackResampler.warp(
+                images[firstIndex], alignment: estimates[firstIndex], extent: extent,
+                sampling: .automatic, reduceDistortion: false
+            )?.transformed(by: CGAffineTransform(scaleX: scale, y: scale)) : nil
+        return ProtectedSky(images: warped, weights: selection.map(\.1), fallback: fallback)
+    }
+
+    private static func maskSky(_ image: CIImage, using mask: CIImage?, extent: CGRect) -> CIImage? {
+        guard let mask else { return image }
+        let filter = CIFilter.blendWithMask()
+        filter.inputImage = image
+        filter.backgroundImage = CIImage.empty()
+        filter.maskImage = mask
+        return filter.outputImage?.cropped(to: extent)
+    }
+
+    private static func selectSkyFrames(
+        _ images: [CIImage], estimates: [StarAlignment?], eligible: [Int], options: StarProtection, context: CIContext
+    ) -> [(Int, Float)]? {
+        guard options.needsQuality else { return eligible.map { ($0, 1) } }
+        let referenceStars =
+            estimates.compactMap { $0 }.max { $0.matches.count < $1.matches.count }?
+            .matches.map(\.reference) ?? []
+        let measured = eligible.compactMap { index -> (Int, StackFrameQuality)? in
+            let stars = estimates[index]?.matches.map(\.moving) ?? referenceStars
+            return StackFrameQuality.measure(images[index], at: stars, context: context).map { (index, $0) }
+        }
+        guard measured.count >= 2 else { return nil }
+        let selected = StackFrameQuality.select(measured.map(\.1), using: options).map { measured[$0] }
+        let weights = selected.map { $0.1.weight(options.weighting) }
+        let maximum = weights.max() ?? 1
+        return zip(selected, weights).map { ($0.0.0, max(0.001, $0.1 / maximum)) }
     }
 
     static func alignImages(_ images: [CIImage], skyMask: CIImage? = nil, context: CIContext, extent: CGRect)
