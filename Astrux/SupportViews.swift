@@ -19,6 +19,7 @@ enum TwoFingerPanPhase {
 struct BeforeAfterSplitView: View {
     let beforeImage: StackImage
     let afterImage: StackImage
+    let isDragEnabled: Bool
     @Binding var split: Double
 
     private var usesHorizontalDivider: Bool {
@@ -66,7 +67,8 @@ struct BeforeAfterSplitView: View {
                         let normalized =
                             usesHorizontalDivider ? (value.location.y / height) : (value.location.x / width)
                         split = min(max(normalized, 0), 1)
-                    }
+                    },
+                isEnabled: isDragEnabled
             )
         }
     }

@@ -151,10 +151,14 @@ struct ContentView: View {
     @State private var verticalAdjustment = 0.00
 
     @State private var showBeforeAfter = true
+    @State private var comparisonMode: PreviewComparisonMode = .color
+    @State private var isShowingLuminanceHistogram = false
     @State private var beforeAfterSplit = 0.5
 
     #if !os(macOS)
     @State private var shareItem: ExportShareItem?
+    @State private var isStepPanelSwipeArmed = false
+    @State private var stepPanelSwipeHintID: UUID?
     #endif
     @State private var lastBrushOverlayRefresh = Date.distantPast
     @State private var isStepPanelCollapsed = false
@@ -224,6 +228,14 @@ struct ContentView: View {
         isPortraitPreview && previewImageForDisplay != nil
     }
 
+    private var isPortraitStepPanelSwipeArmed: Bool {
+        #if os(macOS)
+        false
+        #else
+        hideNonPreviewContent && isStepPanelSwipeArmed
+        #endif
+    }
+
     private var maxAllowedStep: Int {
         if sourceImages.isEmpty { return 0 }
         if sourceImages.count == 1 { return 2 }
@@ -254,10 +266,15 @@ struct ContentView: View {
         currentStep == 1 && showStarOverview && stackedImage == nil
     }
 
+    private var beforeComparisonImage: StackImage? {
+        guard showBeforeAfter else { return nil }
+        if currentStep == 5 { return sharpenedImage == nil ? nil : stackedImage }
+        guard currentStep == 4 || currentStep == 6, stackedImage != nil else { return nil }
+        return baseImage
+    }
+
     private var canShowBeforeAfterPreview: Bool {
-        guard showBeforeAfter else { return false }
-        if currentStep == 5 { return sharpenedImage != nil && stackedImage != nil }
-        return (currentStep == 4 || currentStep == 6) && stackedImage != nil && baseImage != nil
+        beforeComparisonImage != nil
     }
 
     private var canOpenStep2OrLater: Bool {
@@ -354,6 +371,13 @@ struct ContentView: View {
         )
         .sheet(item: $manualTopic) { topic in
             ManualView(initialTopic: topic)
+        }
+        .sheet(isPresented: $isShowingLuminanceHistogram) {
+            if let before = beforeComparisonImage, let after = previewImageForDisplay {
+                LuminanceHistogramView(before: before, after: after)
+            } else {
+                ContentUnavailableView("比較できる画像がありません", systemImage: "chart.bar.xaxis")
+            }
         }
         .sheet(isPresented: $showingAlignmentPreview) {
             let order = stackImageOrder
@@ -526,6 +550,21 @@ struct ContentView: View {
                 }
                 #endif
 
+                if canShowBeforeAfterPreview {
+                    ToolbarItem(placement: editorActionPlacement) {
+                        Menu("比較表示", systemImage: "circle.lefthalf.filled") {
+                            Picker("比較表示", selection: $comparisonMode) {
+                                Text("カラー").tag(PreviewComparisonMode.color)
+                                Text("白黒").tag(PreviewComparisonMode.monochrome)
+                                Text("減算（After − Before）").tag(PreviewComparisonMode.subtraction)
+                            }
+                            Button("輝度ヒストグラム", systemImage: "chart.bar.xaxis") {
+                                isShowingLuminanceHistogram = true
+                            }
+                        }
+                    }
+                }
+
                 ToolbarItem(placement: editorActionPlacement) {
                     Button("この工程のマニュアル", systemImage: "book") {
                         manualTopic = ManualTopic(rawValue: currentStep)
@@ -590,15 +629,40 @@ struct ContentView: View {
                 .padding(.horizontal)
                 .padding(.bottom, 8)
         }
+        .overlay(alignment: .bottom) {
+            if let hintID = stepPanelSwipeHintID, hideNonPreviewContent, isStepPanelCollapsed {
+                Text(stepPanelSwipeHint)
+                    .font(.footnote)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(.regularMaterial, in: .rect(cornerRadius: 12))
+                    .padding()
+                    .allowsHitTesting(false)
+                    .task(id: hintID) {
+                        try? await Task.sleep(for: .seconds(3))
+                        guard !Task.isCancelled else { return }
+                        stepPanelSwipeHintID = nil
+                    }
+            }
+        }
         .safeAreaBar(edge: .bottom, spacing: 0) {
             if !isStepPanelCollapsed {
                 stepBottomBar
             }
         }
+        .onChange(of: hideNonPreviewContent) {
+            isStepPanelSwipeArmed = false
+            stepPanelSwipeHintID = nil
+        }
         #endif
     }
 
     #if !os(macOS)
+    private var stepPanelSwipeHint: String {
+        String(localized: "工程パネルを表示するには、画像をタップしてから上にスワイプしてください。")
+    }
+
     private func editorMainContent(for proxy: GeometryProxy) -> some View {
         ZStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: hideNonPreviewContent ? 0 : 16) {
@@ -626,10 +690,6 @@ struct ContentView: View {
                     .foregroundStyle(.primary)
 
                 Spacer()
-
-                if canShowBeforeAfterPreview {
-                    stepPanelVisibilityButton
-                }
             }
 
             stepPager
@@ -638,23 +698,6 @@ struct ContentView: View {
         .opacity(isStepPanelCollapsed ? 0 : 1)
         .allowsHitTesting(!isStepPanelCollapsed)
         .accessibilityHidden(isStepPanelCollapsed)
-        .overlay(alignment: .bottomTrailing) {
-            if isStepPanelCollapsed && canShowBeforeAfterPreview {
-                stepPanelVisibilityButton
-            }
-        }
-    }
-
-    private var stepPanelVisibilityButton: some View {
-        Button(
-            isStepPanelCollapsed ? "工程パネルを表示" : "工程パネルを隠す",
-            systemImage: isStepPanelCollapsed ? "chevron.up" : "chevron.down"
-        ) {
-            setStepPanelCollapsed(!isStepPanelCollapsed)
-        }
-        .labelStyle(.iconOnly)
-        .frame(minWidth: 44, minHeight: 44)
-        .buttonStyle(.glass)
     }
     #endif
 
@@ -738,7 +781,9 @@ struct ContentView: View {
     private func previewWithInteraction(_ image: StackImage) -> some View {
         EditorPreview(
             image: image,
-            comparisonImage: canShowBeforeAfterPreview ? (currentStep == 5 ? stackedImage : baseImage) : nil,
+            comparisonImage: beforeComparisonImage,
+            comparisonMode: comparisonMode,
+            isComparisonDragEnabled: !isPortraitStepPanelSwipeArmed,
             scale: effectivePreviewScale,
             offset: previewBaseOffset,
             overlay: ZStack {
@@ -767,6 +812,10 @@ struct ContentView: View {
                         }
                     },
                     onSingleFingerTap: { location, canvasSize in
+                        if hideNonPreviewContent, isStepPanelCollapsed, effectivePreviewScale <= 1.01 {
+                            stepPanelSwipeHintID = nil
+                            isStepPanelSwipeArmed.toggle()
+                        }
                         guard canShowStarOverviewOverlay,
                             appSettings.enableStarOverviewTapSelection
                         else {
@@ -786,7 +835,7 @@ struct ContentView: View {
         .simultaneousGesture(previewZoomGesture)
         #if !os(macOS)
         .simultaneousGesture(previewSwipeGesture)
-        .simultaneousGesture(previewStepPanelGesture, isEnabled: !canShowBeforeAfterPreview)
+        .simultaneousGesture(previewStepPanelGesture)
         #endif
     }
 
@@ -859,7 +908,9 @@ struct ContentView: View {
 
     private func singleFingerDragHandler() -> ((CGPoint, CGSize) -> Void)? {
         if canShowBeforeAfterPreview {
+            guard comparisonMode != .subtraction else { return nil }
             return { location, canvasSize in
+                guard !isPortraitStepPanelSwipeArmed else { return }
                 let adjustedLocation = locationInPreviewContent(from: location, canvasSize: canvasSize)
                 guard let image = previewImageForDisplay else { return }
                 let usesHorizontalDivider = image.size.height > image.size.width
@@ -1097,27 +1148,33 @@ struct ContentView: View {
             }
     }
 
+    #if !os(macOS)
     private var previewStepPanelGesture: some Gesture {
         DragGesture(minimumDistance: 20)
             .onEnded { value in
                 guard effectivePreviewScale <= 1.01 else { return }
                 let dx = value.translation.width
                 let dy = value.translation.height
-                guard abs(dy) > abs(dx), previewImageForDisplay != nil else { return }
+                guard abs(dy) > abs(dx), abs(dy) > 70 else { return }
 
-                if dy > 70 {
-                    setStepPanelCollapsed(true)
-                } else if dy < -70 {
-                    setStepPanelCollapsed(false)
+                let shouldCollapse = dy > 0
+                guard shouldCollapse != isStepPanelCollapsed else { return }
+                if !shouldCollapse, hideNonPreviewContent, !isStepPanelSwipeArmed {
+                    if stepPanelSwipeHintID == nil {
+                        AccessibilityNotification.Announcement(stepPanelSwipeHint).post()
+                    }
+                    stepPanelSwipeHintID = UUID()
+                    return
+                }
+
+                isStepPanelSwipeArmed = false
+                stepPanelSwipeHintID = nil
+                withAnimation(reduceMotion ? nil : .spring(response: 0.26, dampingFraction: 0.9)) {
+                    isStepPanelCollapsed = shouldCollapse
                 }
             }
     }
-
-    private func setStepPanelCollapsed(_ collapsed: Bool) {
-        withAnimation(reduceMotion ? nil : .spring(response: 0.26, dampingFraction: 0.9)) {
-            isStepPanelCollapsed = collapsed
-        }
-    }
+    #endif
 
     private var previewZoomGesture: some Gesture {
         MagnificationGesture()
@@ -1130,6 +1187,11 @@ struct ContentView: View {
                     previewBaseOffset = .zero
                     previewPanStartOffset = .zero
                 }
+                #if !os(macOS)
+                if previewBaseScale > 1.01 {
+                    isStepPanelSwipeArmed = false
+                }
+                #endif
             }
     }
 
@@ -1138,6 +1200,10 @@ struct ContentView: View {
     }
 
     private func resetPreviewZoom() {
+        #if !os(macOS)
+        isStepPanelSwipeArmed = false
+        stepPanelSwipeHintID = nil
+        #endif
         previewBaseScale = 1
         previewBaseOffset = .zero
         previewPanStartOffset = .zero
@@ -1552,7 +1618,7 @@ struct ContentView: View {
                 .tag(step.rawValue)
             }
         }
-        .tabViewStyle(.page(indexDisplayMode: .never))
+        .tabViewStyle(.page(indexDisplayMode: .always))
         .frame(height: Self.stepBlockMaxHeight, alignment: .top)
     }
     #endif
@@ -1625,7 +1691,7 @@ struct ContentView: View {
                 onClearSelection: {
                     clearDetectedStarSelection()
                 }
-            ).padding(.trailing, 8)
+            )
         case 2:
             ForegroundProtectionStepView(
                 showOverview: $showOverview,
@@ -1652,7 +1718,6 @@ struct ContentView: View {
                     applyBrushMask(emptyMask, recordHistory: true)
                 }
             )
-            .padding(.trailing, 8)
         case 3:
             StarProtectionSettingsView(
                 options: $starProtection, frames: sourceImages, frameNames: sourceImageNames
@@ -1782,15 +1847,14 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     content()
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 6)
                 //    .padding(.bottom, stepScrollBottomInset)
             }
-            .contentMargins(.trailing, 16, for: .scrollContent)
+            .contentMargins(.trailing, 8, for: .scrollContent)
             .scrollIndicators(.visible)
         }
         //    .frame(maxWidth: .infinity, minHeight: pageHeight, maxHeight: pageHeight, alignment: .topLeading)
-        .padding([.top, .bottom, .leading], 16)
+        .padding()
         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
