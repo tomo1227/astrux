@@ -1,7 +1,9 @@
 import SwiftUI
 
 struct AlignmentZoomPreview<Overlay: View>: View {
-    let image: CGImage
+    private let image: Image
+    private let imageSize: CGSize
+    private let maxScale: CGFloat
     @ViewBuilder let overlay: () -> Overlay
 
     @State private var scale: CGFloat = 1
@@ -9,7 +11,19 @@ struct AlignmentZoomPreview<Overlay: View>: View {
     @GestureState private var magnification: CGFloat = 1
     @GestureState private var translation: CGSize = .zero
 
-    private let maxScale: CGFloat = 5
+    init(image: CGImage, @ViewBuilder overlay: @escaping () -> Overlay) {
+        self.image = Image(decorative: image, scale: 1)
+        self.imageSize = CGSize(width: image.width, height: image.height)
+        self.maxScale = 5
+        self.overlay = overlay
+    }
+
+    init(image: StackImage, maxScale: CGFloat, @ViewBuilder overlay: @escaping () -> Overlay) {
+        self.image = Image(stackImage: image)
+        self.imageSize = image.size
+        self.maxScale = maxScale
+        self.overlay = overlay
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -33,13 +47,13 @@ struct AlignmentZoomPreview<Overlay: View>: View {
             .labelStyle(.iconOnly)
 
             Color.clear
-                .aspectRatio(CGFloat(image.width) / CGFloat(image.height), contentMode: .fit)
+                .aspectRatio(imageSize.width / imageSize.height, contentMode: .fit)
                 .overlay {
                     GeometryReader { geometry in
                         let size = geometry.size
                         let displayScale = clampedScale(scale * magnification)
                         let displayOffset = clampedOffset(translatedOffset(by: translation), in: size, at: displayScale)
-                        Image(decorative: image, scale: 1)
+                        image
                             .resizable()
                             .frame(width: size.width, height: size.height)
                             .overlay { overlay() }

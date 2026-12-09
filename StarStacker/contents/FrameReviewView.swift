@@ -1,0 +1,69 @@
+import SwiftUI
+
+struct FrameReviewView: View {
+    let frames: [StackImage]
+    let frameNames: [String]
+    @Binding var excludedFrames: Set<Int>
+    @State var selectedFrame: Int
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Button("前の写真", systemImage: "chevron.left") {
+                        selectedFrame -= 1
+                    }
+                    .disabled(selectedFrame == 0)
+
+                    Text("\(selectedFrame + 1) / \(frames.count)")
+                        .monospacedDigit()
+
+                    Button("次の写真", systemImage: "chevron.right") {
+                        selectedFrame += 1
+                    }
+                    .disabled(selectedFrame == frames.count - 1)
+                    Spacer()
+                }
+                .buttonStyle(.bordered)
+                .labelStyle(.iconOnly)
+
+                Text(frameNames.indices.contains(selectedFrame) ? frameNames[selectedFrame] : "写真 \(selectedFrame + 1)")
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+
+                Toggle(
+                    "空のスタックに含める",
+                    isOn: Binding(
+                        get: { !excludedFrames.contains(selectedFrame) },
+                        set: { included in
+                            if included {
+                                excludedFrames.remove(selectedFrame)
+                            } else {
+                                excludedFrames.insert(selectedFrame)
+                            }
+                        }
+                    ))
+
+                Text("拡大してドラッグすると星を確認できます。写真を切り替えても拡大位置は保持されます。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                AlignmentZoomPreview(image: frames[selectedFrame], maxScale: 32) {
+                    EmptyView()
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .padding()
+            .navigationTitle("写真を拡大して確認")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("閉じる", systemImage: "xmark") { dismiss() }
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 800, minHeight: 600)
+        #endif
+    }
+}

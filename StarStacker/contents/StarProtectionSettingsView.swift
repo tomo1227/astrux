@@ -4,32 +4,53 @@ struct StarProtectionSettingsView: View {
     @Binding var options: StarProtection
     let frames: [StackImage]
     let frameNames: [String]
+    @State private var lastTappedFrame: Int?
+    @State private var showingFrameReview = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             frameSelection
 
-            Picker("星像による重み付け", selection: $options.weighting) {
-                ForEach(StarProtection.Weighting.allCases) { method in
-                    Text(method.rawValue).tag(method)
+            HStack(spacing: 12) {
+                Text("合成時の重み")
+                    .font(.subheadline)
+                Spacer(minLength: 8)
+                Picker("", selection: $options.weighting) {
+                    ForEach(StarProtection.Weighting.allCases) { method in
+                        Text(method.rawValue).tag(method)
+                    }
                 }
+                .labelsHidden()
+                .pickerStyle(.menu)
             }
-            Text("星像による重み付けは、次のステップで平均系のスタック方式を選んだ場合に適用されます。")
-                .font(.caption)
-                .foregroundStyle(.secondary)
 
-            Picker("補間・再構成", selection: $options.sampling) {
-                ForEach(StarProtection.Sampling.allCases) { method in
-                    Text(method.rawValue).tag(method)
+            HStack(spacing: 12) {
+                Text("補間・再構成")
+                    .font(.subheadline)
+                Spacer(minLength: 8)
+                Picker("", selection: $options.sampling) {
+                    ForEach(StarProtection.Sampling.allCases) { method in
+                        Text(method.rawValue).tag(method)
+                    }
                 }
+                .labelsHidden()
+                .pickerStyle(.menu)
             }
             Toggle("画面周辺の歪みを補正", isOn: $options.reduceDistortion)
             Toggle("地上固定", isOn: $options.freezeGround)
-            Picker("地平線付近", selection: $options.horizon) {
-                ForEach(StarProtection.Horizon.allCases) { mode in
-                    Text(mode.rawValue).tag(mode)
+            HStack(spacing: 12) {
+                Text("地平線の合成")
+                    .font(.subheadline)
+                Spacer(minLength: 8)
+                Picker("", selection: $options.horizon) {
+                    ForEach(StarProtection.Horizon.allCases) { mode in
+                        Text(mode.rawValue).tag(mode)
+                    }
                 }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .disabled(!options.freezeGround)
             }
-            .disabled(!options.freezeGround)
             if options.freezeGround && options.horizon != .standard {
                 Text("地上マスクが必要です。地平線付近の合成方法を切り替えます。")
                     .font(.caption)
@@ -42,7 +63,14 @@ struct StarProtectionSettingsView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.trailing, 8)
+        .sheet(isPresented: $showingFrameReview) {
+            if let lastTappedFrame, frames.indices.contains(lastTappedFrame) {
+                FrameReviewView(
+                    frames: frames, frameNames: frameNames, excludedFrames: $options.excludedFrames,
+                    selectedFrame: lastTappedFrame
+                )
+            }
+        }
     }
 
     private var frameSelection: some View {
@@ -51,38 +79,71 @@ struct StarProtectionSettingsView: View {
                 automaticSelection
             }
             DisclosureGroup("フレームを確認・手動除外") {
-                ForEach(frames.indices, id: \.self) { i in
-                    Toggle(
-                        isOn: Binding(
-                            get: { !options.excludedFrames.contains(i) },
-                            set: { included in
-                                if included {
-                                    options.excludedFrames.remove(i)
-                                } else {
-                                    options.excludedFrames.insert(i)
-                                }
-                            })
-                    ) {
-                        HStack {
-                            Image(stackImage: frames[i])
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 64, height: 48)
-                                .accessibilityHidden(true)
-                            if frameNames.indices.contains(i) {
-                                Text("\(i + 1). \(frameNames[i])")
-                            } else {
-                                Text("写真 \(i + 1)")
-                            }
-                        }
-
-                    }
-                }
-                Text("オフにした写真は空のスタックからのみ除外します。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                manualSelection
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var manualSelection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button("拡大して確認", systemImage: "magnifyingglass") {
+                showingFrameReview = true
+            }
+            .buttonStyle(.bordered)
+            .disabled(lastTappedFrame.map { !frames.indices.contains($0) } ?? true)
+
+            Text("チェックした写真は空のスタックからのみ除外します。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 6), count: 3), spacing: 6) {
+                ForEach(frames.indices, id: \.self) { index in
+                    frameTile(index)
+                }
+            }
+        }
+    }
+
+    private func frameTile(_ index: Int) -> some View {
+        let isExcluded = options.excludedFrames.contains(index)
+        let shape = RoundedRectangle(cornerRadius: 6)
+        let label = frameNames.indices.contains(index) ? "\(index + 1). \(frameNames[index])" : "写真 \(index + 1)"
+
+        return Button {
+            lastTappedFrame = index
+            if isExcluded {
+                options.excludedFrames.remove(index)
+            } else {
+                options.excludedFrames.insert(index)
+            }
+        } label: {
+            Color.black
+                .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    Image(stackImage: frames[index])
+                        .resizable()
+                        .scaledToFit()
+                }
+                .overlay(alignment: .topTrailing) {
+                    if isExcluded {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 18))
+                            .foregroundStyle(.white, Color.accentColor)
+                            .padding(4)
+                    }
+                }
+                .clipShape(shape)
+                .overlay {
+                    if lastTappedFrame == index {
+                        shape.strokeBorder(Color.accentColor, lineWidth: 2)
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityValue(isExcluded ? Text("除外") : Text("採用"))
     }
 
     private var automaticSelection: some View {
