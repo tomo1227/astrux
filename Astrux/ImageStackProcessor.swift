@@ -123,23 +123,9 @@ nonisolated struct ImageStackProcessor {
             ground = nil
         }
 
-        let featherPixels = max(1, targetExtent.width * max(0.0001, min(featherRadius, 0.08)))
-        let softenedSkyMask = skyMask.map { mask in
-            switch (starProtection.horizon, blendPolicy) {
-            case (.accuracy, _): return mask
-            case (.noise, _): return softenedMask(mask, radius: max(2.5 * scale, featherPixels), extent: targetExtent)
-            case (_, .hardMask): return mask
-            case (_, .alphaBlend): return softenedMask(mask, radius: 2.5 * scale, extent: targetExtent)
-            case (_, .featherBlend), (_, .exposureMerge), (_, .luminanceGuidedBlend):
-                return softenedMask(mask, radius: featherPixels, extent: targetExtent)
-            }
-        }
-        let finalBlend: BlendPolicy =
-            switch (starProtection.horizon, blendPolicy) {
-            case (.accuracy, _): .hardMask
-            case (.noise, .hardMask): .featherBlend
-            default: blendPolicy
-            }
+        let (softenedSkyMask, finalBlend) = horizonBlend(
+            skyMask: skyMask, horizon: starProtection.horizon, policy: blendPolicy,
+            featherRadius: featherRadius, scale: scale, extent: targetExtent)
         let effectiveSkyMode = starProtection.weighting != .none && skyMode == .mean ? .weightedMean : skyMode
         let skyWeights =
             skyMode == .mean || skyMode == .drizzleIntegration
@@ -185,6 +171,26 @@ nonisolated struct ImageStackProcessor {
         #else
         return (StackImage(cgImage: cgImage, scale: first.scale, orientation: .up), aligned.images.count)
         #endif
+    }
+
+    private static func horizonBlend(
+        skyMask: CIImage?, horizon: StarProtection.Horizon, policy: BlendPolicy,
+        featherRadius: Double, scale: CGFloat, extent: CGRect
+    ) -> (mask: CIImage?, policy: BlendPolicy) {
+        let featherPixels = max(1, extent.width * max(0.0001, min(featherRadius, 0.08)))
+        switch (horizon, policy) {
+        case (.accuracy, _):
+            return (skyMask, .hardMask)
+        case (.noise, _):
+            let mask = skyMask.map { softenedMask($0, radius: max(2.5 * scale, featherPixels), extent: extent) }
+            return (mask, policy == .hardMask ? .featherBlend : policy)
+        case (_, .hardMask):
+            return (skyMask, policy)
+        case (_, .alphaBlend):
+            return (skyMask.map { softenedMask($0, radius: 2.5 * scale, extent: extent) }, policy)
+        case (_, .featherBlend), (_, .exposureMerge), (_, .luminanceGuidedBlend):
+            return (skyMask.map { softenedMask($0, radius: featherPixels, extent: extent) }, policy)
+        }
     }
 
     private struct ProtectedSky {
