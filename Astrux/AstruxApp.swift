@@ -10,6 +10,7 @@ import SwiftUI
 @main
 struct AstruxApp: App {
     @StateObject private var store = ProjectStore()
+    @State private var didFinishLaunch = false
 
     var body: some Scene {
         #if os(macOS)
@@ -29,5 +30,6 @@ struct AstruxApp: App {
     private var home: some View {
         HomeView()
             .environmentObject(store)
+            .modifier(LaunchPresentation(didFinish: $didFinishLaunch))
     }
 }

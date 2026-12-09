@@ -23,6 +23,29 @@ struct ProjectEditorStateTests {
     }
 
     @MainActor
+    struct ProjectStoreTests {
+        @Test func persistsProjectsAndSettingsUsingAstruxKeys() throws {
+            let suite = UUID().uuidString
+            let defaults = try #require(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+
+            let store = ProjectStore(defaults: defaults)
+            let project = StackProject.makeDefault(name: "Astrux project")
+            store.projects = [project]
+            store.appSettings.defaultProjectNamePrefix = "Astrux"
+
+            #expect(defaults.data(forKey: "Astrux.projects.v1") != nil)
+            #expect(defaults.data(forKey: "Astrux.appSettings.v1") != nil)
+            #expect(defaults.object(forKey: "StarStacker.projects.v1") == nil)
+            #expect(defaults.object(forKey: "StarStacker.appSettings.v1") == nil)
+
+            let reloaded = ProjectStore(defaults: defaults)
+            #expect(reloaded.projects.map(\.id) == [project.id])
+            #expect(reloaded.appSettings.defaultProjectNamePrefix == "Astrux")
+        }
+    }
+
+    @MainActor
     @Test(arguments: [true, false, nil] as [Bool?])
     func restoresOverlaysInOriginalOrientation(rotation: Bool?) throws {
         var state = ProjectEditorState()

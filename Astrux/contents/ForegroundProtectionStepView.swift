@@ -43,9 +43,11 @@ struct ForegroundProtectionStepView: View {
 
             Text("ブラシサイズ: \(Int(brushSize * 100))%")
             Slider(value: $brushSize, in: 0.01...0.20)
+                .resetSliderOnDoubleClick($brushSize, to: ProjectEditorState().brushSize)
 
             Text("ブラシ強さ: \(Int(brushStrength * 100))%")
             Slider(value: $brushStrength, in: 0.1...1.0)
+                .resetSliderOnDoubleClick($brushStrength, to: ProjectEditorState().brushStrength)
 
             HStack(spacing: 10) {
                 Button {

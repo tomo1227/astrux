@@ -9,6 +9,36 @@ import SwiftUI
 import UIKit
 #endif
 
+extension View {
+    func prominentButtonForeground(isProminent: Bool = true) -> some View {
+        modifier(ProminentButtonForeground(isProminent: isProminent))
+    }
+
+    @ViewBuilder
+    func resetSliderOnDoubleClick(_ value: Binding<Double>, to defaultValue: Double) -> some View {
+        #if os(macOS)
+        simultaneousGesture(TapGesture(count: 2).onEnded { value.wrappedValue = defaultValue })
+            .accessibilityAction(named: Text("既定値に戻す")) { value.wrappedValue = defaultValue }
+        #else
+        self
+        #endif
+    }
+}
+
+private struct ProminentButtonForeground: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var isEnabled
+    let isProminent: Bool
+
+    func body(content: Content) -> some View {
+        if isProminent && isEnabled && colorScheme == .dark {
+            content.foregroundStyle(.black)
+        } else {
+            content
+        }
+    }
+}
+
 enum TwoFingerPanPhase {
     case began
     case changed
@@ -19,6 +49,7 @@ enum TwoFingerPanPhase {
 struct BeforeAfterSplitView: View {
     let beforeImage: StackImage
     let afterImage: StackImage
+    let isDragEnabled: Bool
     @Binding var split: Double
 
     private var usesHorizontalDivider: Bool {
@@ -66,7 +97,8 @@ struct BeforeAfterSplitView: View {
                         let normalized =
                             usesHorizontalDivider ? (value.location.y / height) : (value.location.x / width)
                         split = min(max(normalized, 0), 1)
-                    }
+                    },
+                isEnabled: isDragEnabled
             )
         }
     }
