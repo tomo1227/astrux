@@ -628,6 +628,10 @@ struct ContentView: View {
                     .foregroundStyle(.primary)
 
                 Spacer()
+
+                if canShowBeforeAfterPreview {
+                    stepPanelVisibilityButton
+                }
             }
 
             stepPager
@@ -636,6 +640,23 @@ struct ContentView: View {
         .opacity(isStepPanelCollapsed ? 0 : 1)
         .allowsHitTesting(!isStepPanelCollapsed)
         .accessibilityHidden(isStepPanelCollapsed)
+        .overlay(alignment: .bottomTrailing) {
+            if isStepPanelCollapsed && canShowBeforeAfterPreview {
+                stepPanelVisibilityButton
+            }
+        }
+    }
+
+    private var stepPanelVisibilityButton: some View {
+        Button(
+            isStepPanelCollapsed ? "工程パネルを表示" : "工程パネルを隠す",
+            systemImage: isStepPanelCollapsed ? "chevron.up" : "chevron.down"
+        ) {
+            setStepPanelCollapsed(!isStepPanelCollapsed)
+        }
+        .labelStyle(.iconOnly)
+        .frame(minWidth: 44, minHeight: 44)
+        .buttonStyle(.glass)
     }
     #endif
 
@@ -767,7 +788,7 @@ struct ContentView: View {
         .simultaneousGesture(previewZoomGesture)
         #if !os(macOS)
         .simultaneousGesture(previewSwipeGesture)
-        .simultaneousGesture(previewStepPanelGesture)
+        .simultaneousGesture(previewStepPanelGesture, isEnabled: !canShowBeforeAfterPreview)
         #endif
     }
 
@@ -1086,14 +1107,18 @@ struct ContentView: View {
                 let dy = value.translation.height
                 guard abs(dy) > abs(dx), previewImageForDisplay != nil else { return }
 
-                withAnimation(reduceMotion ? nil : .spring(response: 0.26, dampingFraction: 0.9)) {
-                    if dy > 70 {
-                        isStepPanelCollapsed = true
-                    } else if dy < -70 {
-                        isStepPanelCollapsed = false
-                    }
+                if dy > 70 {
+                    setStepPanelCollapsed(true)
+                } else if dy < -70 {
+                    setStepPanelCollapsed(false)
                 }
             }
+    }
+
+    private func setStepPanelCollapsed(_ collapsed: Bool) {
+        withAnimation(reduceMotion ? nil : .spring(response: 0.26, dampingFraction: 0.9)) {
+            isStepPanelCollapsed = collapsed
+        }
     }
 
     private var previewZoomGesture: some Gesture {
@@ -1529,7 +1554,7 @@ struct ContentView: View {
                 .tag(step.index)
             }
         }
-        .tabViewStyle(.page(indexDisplayMode: .always))
+        .tabViewStyle(.page(indexDisplayMode: .never))
         .frame(height: Self.stepBlockMaxHeight, alignment: .top)
     }
     #endif
@@ -1757,13 +1782,15 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     content()
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 6)
                 //    .padding(.bottom, stepScrollBottomInset)
             }
+            .contentMargins(.trailing, 16, for: .scrollContent)
             .scrollIndicators(.visible)
         }
         //    .frame(maxWidth: .infinity, minHeight: pageHeight, maxHeight: pageHeight, alignment: .topLeading)
-        .padding()
+        .padding([.top, .bottom, .leading], 16)
         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
