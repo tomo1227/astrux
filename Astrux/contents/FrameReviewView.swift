@@ -49,7 +49,7 @@ struct FrameReviewView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
-                AlignmentZoomPreview(image: frames[selectedFrame], maxScale: 32) {
+                AlignmentZoomPreview(image: frames[selectedFrame], maxScale: PhotoPreviewZoom.maximumScale) {
                     EmptyView()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

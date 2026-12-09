@@ -72,7 +72,6 @@ struct ContentView: View {
     nonisolated private static let brushOverlayRefreshInterval: TimeInterval = 0.16
     nonisolated private static let brushHistoryLimit = 24
     nonisolated private static let stepBlockMaxHeight: CGFloat = 320
-    nonisolated private static let maxPreviewZoomScale: CGFloat = 5
 
     #if os(macOS)
     @State private var showingFileImporter = false
@@ -1197,7 +1196,7 @@ struct ContentView: View {
     }
 
     private func clampedPreviewScale(_ value: CGFloat) -> CGFloat {
-        min(max(value, 1), Self.maxPreviewZoomScale)
+        min(max(value, 1), PhotoPreviewZoom.maximumScale)
     }
 
     private func resetPreviewZoom() {
