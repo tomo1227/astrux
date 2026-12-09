@@ -267,7 +267,9 @@ nonisolated struct ImageStackProcessor {
         let fineScale = min(1, 2048 / max(extent.width, extent.height))
         let fineShrink = CGAffineTransform(scaleX: fineScale, y: fineScale)
         let fineBounds = extent.applying(fineShrink).integral
-        let fineMask = skyMask.map { detectionPixels($0.transformed(by: fineShrink), bounds: fineBounds, context: context) }
+        let fineMask = skyMask.map {
+            detectionPixels($0.transformed(by: fineShrink), bounds: fineBounds, context: context)
+        }
         let fineStars = detectStars(
             in: reference.transformed(by: fineShrink), maskPixels: fineMask, scale: fineScale,
             bounds: fineBounds, context: context,
@@ -294,7 +296,8 @@ nonisolated struct ImageStackProcessor {
             var pairs: [StarAlignment.Match] = []
             for target in referenceCentroids {
                 guard !Task.isCancelled else { return nil }
-                guard let source = StarCentroid.measure(
+                guard
+                    let source = StarCentroid.measure(
                         in: image, near: target.applying(inverse), searchRadius: radius, context: context
                     ),
                     !pairs.contains(where: {

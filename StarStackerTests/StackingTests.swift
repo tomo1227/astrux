@@ -218,19 +218,22 @@ struct StackRegistrationTests {
     func choosesTheSimplestSupportedGeometry(model: StarAlignment.Model) throws {
         let extent = CGRect(x: 0, y: 0, width: 256, height: 256)
         let moving = (0..<25).map { index -> CGPoint in
-            let row = index / 5, column = index % 5
+            let row = index / 5
+            let column = index % 5
             return CGPoint(x: 30 + column * 46 + row, y: 30 + row * 46 + column)
         }
         func target(_ point: CGPoint) -> CGPoint {
-            let x = point.x - extent.midX, y = point.y - extent.midY
+            let x = point.x - extent.midX
+            let y = point.y - extent.midY
             let shear = model == .similarity ? 0.0 : 0.025
             let w = model == .projective ? (1 + 0.00035 * x - 0.0002 * y) : 1
             return CGPoint(x: extent.midX + (x + shear * y) / w, y: extent.midY + y / w)
         }
         let pairs = moving.enumerated().map { index, point in
-            StarAlignment.Match(reference: target(point).applying(
-                index % 8 == 0 ? CGAffineTransform(translationX: 5, y: -3) : .identity
-            ), moving: point)
+            StarAlignment.Match(
+                reference: target(point).applying(
+                    index % 8 == 0 ? CGAffineTransform(translationX: 5, y: -3) : .identity
+                ), moving: point)
         }
         let result = try #require(StarAlignment.refine(pairs, coarse: .identity, extent: extent, searchRadius: 8))
         #expect(result.model == model)
@@ -242,7 +245,8 @@ struct StackRegistrationTests {
         let context = CIContext()
         let stamp = grayImage(
             (0..<169).map {
-                let x = Float($0 % 13 - 6), y = Float($0 / 13 - 6)
+                let x = Float($0 % 13 - 6)
+                let y = Float($0 / 13 - 6)
                 return exp(-(x * x + y * y) / 6)
             }, width: 13, height: 13
         ).transformed(by: CGAffineTransform(translationX: 219, y: 106))
@@ -267,8 +271,10 @@ struct StackRegistrationTests {
 
     @Test func findsDistributedFitEvenWhenALocalFalseMatchHasLessError() throws {
         let extent = CGRect(x: 0, y: 0, width: 1000, height: 1000)
-        let spread = [(150, 140), (510, 90), (820, 220), (120, 520),
-            (860, 560), (220, 860), (500, 810), (850, 900)]
+        let spread = [
+            (150, 140), (510, 90), (820, 220), (120, 520),
+            (860, 560), (220, 860), (500, 810), (850, 900),
+        ]
         let correct = spread.enumerated().map { index, point in
             let offset = index.isMultiple(of: 2) ? 0.15 : -0.15
             return StarAlignment.Match(
@@ -277,7 +283,8 @@ struct StackRegistrationTests {
             )
         }
         let local = (0..<8).map { index -> StarAlignment.Match in
-            let x = 460 + index % 3 * 7, y = 440 + index / 3 * 11
+            let x = 460 + index % 3 * 7
+            let y = 440 + index / 3 * 11
             return .init(reference: CGPoint(x: x - 6, y: y + 5), moving: CGPoint(x: x, y: y))
         }
         let fit = try #require(
@@ -417,7 +424,8 @@ struct StackRegistrationTests {
             let fit = try #require(optional, "img\(i + 2) should align at original resolution")
             let warped = try #require(fit.warp(CIImage(cgImage: images[i + 1].cgImage), to: reference.extent))
             let errors = anchors.compactMap { before -> Double? in
-                guard !fit.matches.contains(where: { hypot(before.x - $0.reference.x, before.y - $0.reference.y) < 25 }),
+                guard
+                    !fit.matches.contains(where: { hypot(before.x - $0.reference.x, before.y - $0.reference.y) < 25 }),
                     let after = StarCentroid.measure(in: warped, near: before, searchRadius: 5, context: context)
                 else { return nil }
                 return hypot(before.x - after.x, before.y - after.y)
@@ -443,7 +451,8 @@ struct StackRegistrationTests {
 
     private func starRMSRadius(_ image: CIImage, at center: CGPoint, context: CIContext) -> Double? {
         let side = 24
-        let x = floor(center.x) - 12, y = floor(center.y) - 12
+        let x = floor(center.x) - 12
+        let y = floor(center.y) - 12
         let bounds = CGRect(x: x, y: y, width: 24, height: 24)
         let row = side * 4
         var rgba = [Float](repeating: 0, count: row * side)

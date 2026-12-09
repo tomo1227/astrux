@@ -106,8 +106,12 @@ nonisolated struct StarAlignment: Sendable {
                     sum += error * error
                 }
             }
-            if let best, best.count > inliers.count
-                || (best.count == inliers.count && best.error <= sum) { return }
+            if let best,
+                best.count > inliers.count
+                    || (best.count == inliers.count && best.error <= sum)
+            {
+                return
+            }
             guard inliers.count >= minimumSupport, spatiallyDistributed(inliers, extent: extent),
                 let (refined, refinedInliers) = fit(model, matches: inliers, coarse: coarse, extent: extent),
                 refinedInliers.count >= minimumSupport, spatiallyDistributed(refinedInliers, extent: extent),
@@ -143,7 +147,9 @@ nonisolated struct StarAlignment: Sendable {
         let points = matches.map { $0.reference }
         let mx = points.reduce(0.0) { $0 + $1.x } / count
         let my = points.reduce(0.0) { $0 + $1.y } / count
-        var xx = 0.0, yy = 0.0, xy = 0.0
+        var xx = 0.0
+        var yy = 0.0
+        var xy = 0.0
         for point in points {
             let x = (point.x - mx) / extent.width
             let y = (point.y - my) / extent.height
@@ -194,8 +200,10 @@ nonisolated struct StarAlignment: Sendable {
         }
         for match in matches {
             let seed = match.moving.applying(coarse)
-            let x = (seed.x - center.x) / scale, y = (seed.y - center.y) / scale
-            let u = (match.reference.x - center.x) / scale, v = (match.reference.y - center.y) / scale
+            let x = (seed.x - center.x) / scale
+            let y = (seed.y - center.y) / scale
+            let u = (match.reference.x - center.x) / scale
+            let v = (match.reference.y - center.y) / scale
             switch model {
             case .similarity:
                 add([x, -y, 1, 0], target: u - x)
@@ -222,11 +230,12 @@ nonisolated struct StarAlignment: Sendable {
             }
         }
         let p = system.map { $0[n] }
-        let coefficients: [Double] = switch model {
-        case .similarity: [1 + p[0], -p[1], p[2], p[1], 1 + p[0], p[3], 0, 0]
-        case .affine: [1 + p[0], p[1], p[2], p[3], 1 + p[4], p[5], 0, 0]
-        case .projective: [1 + p[0], p[1], p[2], p[3], 1 + p[4], p[5], p[6], p[7]]
-        }
+        let coefficients: [Double] =
+            switch model {
+            case .similarity: [1 + p[0], -p[1], p[2], p[1], 1 + p[0], p[3], 0, 0]
+            case .affine: [1 + p[0], p[1], p[2], p[3], 1 + p[4], p[5], 0, 0]
+            case .projective: [1 + p[0], p[1], p[2], p[3], 1 + p[4], p[5], p[6], p[7]]
+            }
         guard coefficients.allSatisfy(\.isFinite) else { return nil }
         return Mapping(coarse: coarse, center: center, scale: scale, coefficients: coefficients)
     }
@@ -239,7 +248,8 @@ nonisolated struct StarAlignment: Sendable {
 
         func project(_ point: CGPoint) -> CGPoint {
             let seed = point.applying(coarse)
-            let x = (seed.x - center.x) / scale, y = (seed.y - center.y) / scale
+            let x = (seed.x - center.x) / scale
+            let y = (seed.y - center.y) / scale
             let p = coefficients
             let w = 1 + p[6] * x + p[7] * y
             return CGPoint(
@@ -258,7 +268,8 @@ nonisolated struct StarAlignment: Sendable {
                 [extent.minY, extent.maxY].allSatisfy { y in
                     let corner = CGPoint(x: x, y: y)
                     let seed = corner.applying(coarse)
-                    let w = 1 + coefficients[6] * (seed.x - center.x) / scale
+                    let w =
+                        1 + coefficients[6] * (seed.x - center.x) / scale
                         + coefficients[7] * (seed.y - center.y) / scale
                     let corrected = project(corner)
                     return (0.8...1.2).contains(w) && hypot(corrected.x - seed.x, corrected.y - seed.y) <= distance

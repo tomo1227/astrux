@@ -123,10 +123,11 @@ struct AlignmentPreviewView: View {
                 let moving = position(showsAligned ? estimate.project(match.moving) : match.moving)
                 lines.move(to: reference)
                 lines.addLine(to: moving)
-                rings.addEllipse(in: CGRect(
-                    x: reference.x - ringRadius, y: reference.y - ringRadius,
-                    width: 2 * ringRadius, height: 2 * ringRadius
-                ))
+                rings.addEllipse(
+                    in: CGRect(
+                        x: reference.x - ringRadius, y: reference.y - ringRadius,
+                        width: 2 * ringRadius, height: 2 * ringRadius
+                    ))
                 crosses.move(to: CGPoint(x: moving.x - crossRadius, y: moving.y))
                 crosses.addLine(to: CGPoint(x: moving.x + crossRadius, y: moving.y))
                 crosses.move(to: CGPoint(x: moving.x, y: moving.y - crossRadius))
