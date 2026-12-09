@@ -36,6 +36,7 @@ struct StarDetectionStepView: View {
             HStack(spacing: 12) {
                 Button(action: onRedetect) {
                     Label("再検出", systemImage: "sparkles")
+                        .prominentButtonForeground()
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)

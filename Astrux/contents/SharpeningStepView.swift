@@ -76,9 +76,12 @@ struct SharpeningStepView: View {
                     }
                 }
                 .disabled(methods.count == SharpeningMethod.allCases.count)
-                Button("鮮鋭化を適用", systemImage: "sparkles", action: onApply)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(methods.isEmpty)
+                Button(action: onApply) {
+                    Label("鮮鋭化を適用", systemImage: "sparkles")
+                        .prominentButtonForeground()
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(methods.isEmpty)
             }
             if !applied.isEmpty {
                 Text("適用済み：\(applied.map(\.rawValue).joined(separator: " → "))")

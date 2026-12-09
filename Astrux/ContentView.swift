@@ -19,7 +19,6 @@ import UIKit
 
 struct ContentView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Binding var project: StackProject
@@ -746,10 +745,7 @@ struct ContentView: View {
             currentStep = item.rawValue
         } label: {
             Label(item.title, systemImage: item.systemImage)
-                .foregroundStyle(
-                    currentStep == item.rawValue && colorScheme == .dark
-                        ? AnyShapeStyle(.black) : AnyShapeStyle(.foreground)
-                )
+                .prominentButtonForeground(isProminent: currentStep == item.rawValue)
                 .fontWeight(currentStep == item.rawValue ? .semibold : .regular)
                 #if os(macOS)
             .frame(maxWidth: .infinity)
@@ -1646,6 +1642,7 @@ struct ContentView: View {
                     showingFileImporter = true
                 } label: {
                     Label("画像ファイルを選択", systemImage: "folder")
+                        .prominentButtonForeground()
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
@@ -1667,6 +1664,7 @@ struct ContentView: View {
                     preferredItemEncoding: .automatic
                 ) {
                     Label("写真を選択", systemImage: "photo.on.rectangle.angled")
+                        .prominentButtonForeground()
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)

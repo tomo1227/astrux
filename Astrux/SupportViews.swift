@@ -9,6 +9,26 @@ import SwiftUI
 import UIKit
 #endif
 
+extension View {
+    func prominentButtonForeground(isProminent: Bool = true) -> some View {
+        modifier(ProminentButtonForeground(isProminent: isProminent))
+    }
+}
+
+private struct ProminentButtonForeground: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var isEnabled
+    let isProminent: Bool
+
+    func body(content: Content) -> some View {
+        if isProminent && isEnabled && colorScheme == .dark {
+            content.foregroundStyle(.black)
+        } else {
+            content
+        }
+    }
+}
+
 enum TwoFingerPanPhase {
     case began
     case changed

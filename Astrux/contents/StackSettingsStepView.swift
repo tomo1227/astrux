@@ -179,6 +179,7 @@ struct StackSettingsStepView: View {
 
             Button(action: onStartStack) {
                 Label("スタック開始", systemImage: "sparkles")
+                    .prominentButtonForeground()
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)

@@ -20,6 +20,7 @@ struct ExportStepView: View {
 
         Button(action: onExportPreferred) {
             Label("既定形式(\(preferredExportFormat.displayName))で書き出し", systemImage: "paperplane")
+                .prominentButtonForeground()
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent)
