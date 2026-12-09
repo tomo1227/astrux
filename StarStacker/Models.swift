@@ -42,7 +42,7 @@ enum StackMode: String, CaseIterable, Identifiable, Codable {
         case .sigmaClipMean:
             return "σクリップ後の平均で外れ値除去と低ノイズを両立。"
         case .weightedMean:
-            return "品質の高いフレームに重みを置いてS/Nを改善。"
+            return "背景の明るさが基準フレームに近い画像を優先して平均化。"
         }
     }
 
@@ -57,7 +57,7 @@ enum StackMode: String, CaseIterable, Identifiable, Codable {
         case .percentile:
             return "I = percentile(F_1 ... F_N, p)"
         case .sigmaClipMean:
-            return "S = {F_i | |F_i-μ| <= kσ}, I = mean(S)"
+            return "S = {F_i | |F_i-median(S)| <= kσ} (反復), I = mean(S)"
         case .weightedMean:
             return "I = Σ(w_i * F_i) / Σw_i"
         }
@@ -94,7 +94,7 @@ enum BlendPolicy: String, CaseIterable, Identifiable, Codable {
         case .exposureMerge:
             return "空と地上の露出差をならして合成。"
         case .luminanceGuidedBlend:
-            return "輝度に応じて空側を優先し星の芯を残す。"
+            return "空の輝度に応じて空と地上の境界だけをなじませる。"
         }
     }
 }
@@ -213,14 +213,6 @@ nonisolated struct StarPoint: Sendable {
     let brightness: Float
 }
 
-nonisolated struct Transform {
-    let dx: Float
-    let dy: Float
-    let rotation: Float
-
-    static let identity = Transform(dx: 0, dy: 0, rotation: 0)
-}
-
 nonisolated enum ExportFormat: String, CaseIterable, Identifiable, Codable {
     case jpeg
     case heif
@@ -320,6 +312,7 @@ struct ProjectEditorState: Codable {
     var selectedAssetIdentifiers: [String] = []
     var cachedImageFileNames: [String] = []
     var sourceImageNames: [String] = []
+    var hasAppliedSingleRotation: Bool?
     var detectedStars: [DetectedStarState] = []
     // 現在は --max-dimension 相当の値を保存する。
     var starDetectionSensitivity: Double = 1536
@@ -351,6 +344,40 @@ struct ProjectEditorState: Codable {
     var verticalAdjustment: Double = 0.00
     var showBeforeAfter: Bool = true
     var beforeAfterSplit: Double = 0.5
+
+    func restoredInOriginalOrientation(brushMaskResolution: Int) -> Self {
+        guard hasAppliedSingleRotation == true else { return self }
+        var restored = self
+        restored.hasAppliedSingleRotation = false
+        restored.detectedStars = Self.rotatedDetectedStars(detectedStars, clockwise: false)
+        restored.groundBrushMask = Self.rotatedBrushMask(
+            groundBrushMask, resolution: brushMaskResolution, clockwise: false)
+        restored.manualGroundPoints = []
+        restored.verticalAdjustment = 0
+        return restored
+    }
+
+    static func rotatedDetectedStars(_ stars: [DetectedStarState], clockwise: Bool) -> [DetectedStarState] {
+        stars.map { star in
+            var rotated = star
+            rotated.x = min(max(clockwise ? 1 - star.y : star.y, 0), 1)
+            rotated.y = min(max(clockwise ? star.x : 1 - star.x, 0), 1)
+            return rotated
+        }
+    }
+
+    static func rotatedBrushMask(_ mask: [UInt8], resolution: Int, clockwise: Bool) -> [UInt8] {
+        guard resolution > 0, mask.count == resolution * resolution else { return mask }
+        var rotated = [UInt8](repeating: 0, count: mask.count)
+        for y in 0..<resolution {
+            for x in 0..<resolution {
+                let nx = clockwise ? resolution - 1 - y : y
+                let ny = clockwise ? x : resolution - 1 - x
+                rotated[ny * resolution + nx] = mask[y * resolution + x]
+            }
+        }
+        return rotated
+    }
 }
 
 struct DetectedStarState: Codable, Identifiable {
