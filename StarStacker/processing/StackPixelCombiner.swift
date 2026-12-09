@@ -145,33 +145,8 @@ nonisolated enum StackPixelCombiner {
                     case .max:
                         rgb = maximum.x.isFinite ? maximum : .zero
                     case .median, .percentile, .sigmaClipMean:
-                        var combined = SIMD3<Float>.zero
-                        if count > 0 {
-                            for component in 0..<3 {
-                                if count <= 16 {
-                                    for index in 0..<count {
-                                        let value = samples[index][component]
-                                        var position = index
-                                        while position > 0, channel[position - 1] > value {
-                                            channel[position] = channel[position - 1]
-                                            position -= 1
-                                        }
-                                        channel[position] = value
-                                    }
-                                } else {
-                                    for index in 0..<count {
-                                        channel[index] = samples[index][component]
-                                    }
-                                    channel.withUnsafeMutableBufferPointer { $0[..<count].sort() }
-                                }
-                                let sorted = channel.prefix(count)
-                                combined[component] =
-                                    mode == .sigmaClipMean
-                                    ? clippedMean(sorted, sigma: k)
-                                    : quantile(sorted, percentile: mode == .median ? 0.5 : p)
-                            }
-                        }
-                        rgb = combined
+                        rgb = combineSamples(
+                            samples, count: count, channel: &channel, mode: mode, percentile: p, sigma: k)
                     }
                     stripOutput[offset] = rgb.x
                     stripOutput[offset + 1] = rgb.y
@@ -198,6 +173,37 @@ nonisolated enum StackPixelCombiner {
             bitmapData: output, bytesPerRow: stride * MemoryLayout<UInt16>.stride,
             size: extent.size, format: .RGBAh, colorSpace: colorSpace
         ).transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY))
+    }
+
+    private static func combineSamples(
+        _ samples: [SIMD3<Float>], count: Int, channel: inout [Float], mode: StackMode, percentile: Float, sigma: Float
+    ) -> SIMD3<Float> {
+        guard count > 0 else { return .zero }
+        var combined = SIMD3<Float>.zero
+        for component in 0..<3 {
+            if count <= 16 {
+                for index in 0..<count {
+                    let value = samples[index][component]
+                    var position = index
+                    while position > 0, channel[position - 1] > value {
+                        channel[position] = channel[position - 1]
+                        position -= 1
+                    }
+                    channel[position] = value
+                }
+            } else {
+                for index in 0..<count {
+                    channel[index] = samples[index][component]
+                }
+                channel.withUnsafeMutableBufferPointer { $0[..<count].sort() }
+            }
+            let sorted = channel.prefix(count)
+            combined[component] =
+                mode == .sigmaClipMean
+                ? clippedMean(sorted, sigma: sigma)
+                : quantile(sorted, percentile: mode == .median ? 0.5 : percentile)
+        }
+        return combined
     }
 
     static func quantile(_ sorted: [Float], percentile: Float) -> Float {
