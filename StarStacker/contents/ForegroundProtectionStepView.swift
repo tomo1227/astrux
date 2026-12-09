@@ -5,6 +5,10 @@ struct ForegroundProtectionStepView: View {
     @Binding var brushMode: GroundBrushMode
     @Binding var brushSize: Double
     @Binding var brushStrength: Double
+    let canDetectGround: Bool
+    let isDetectingGround: Bool
+    let detectionMessage: String?
+    let onDetectGround: () -> Void
     let canUndoBrush: Bool
     let canRedoBrush: Bool
     let onUndoBrush: () -> Void
@@ -14,6 +18,18 @@ struct ForegroundProtectionStepView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Toggle("overview表示", isOn: $showOverview)
+
+            Button("地上を自動検出", systemImage: "wand.and.stars", action: onDetectGround)
+                .buttonStyle(.bordered)
+                .disabled(!canDetectGround || isDetectingGround)
+
+            if isDetectingGround {
+                ProgressView("地上を検出中…")
+            } else if let detectionMessage {
+                Text(detectionMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
 
             Text("ブラシ設定")
                 .font(.subheadline)

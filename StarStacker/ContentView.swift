@@ -129,6 +129,8 @@ struct ContentView: View {
     @State private var brushRedoHistory: [[UInt8]] = []
     @State private var brushStrokeStarted = false
     @State private var strokeStartMask: [UInt8]?
+    @State private var isDetectingGround = false
+    @State private var groundDetectionMessage: String?
 
     @State private var manualGroundPoints = Array(repeating: 0.62, count: groundPointCount)
 
@@ -420,12 +422,12 @@ struct ContentView: View {
                     }
                 }
 
-                if currentStep == 2, !showOverview {
-                    showOverview = true
                 if clampedStep != previousStep {
                     resetPreviewZoom()
                 }
 
+                if currentStep == 2, !showOverview {
+                    showOverview = true
                 }
                 persistProjectState()
             }
@@ -1198,6 +1200,38 @@ struct ContentView: View {
         persistProjectState()
     }
 
+    private func detectGround() async {
+        guard !isDetectingGround, let reference = baseImage else { return }
+        guard let input = ImageStackProcessor.normalizedCIImage(from: reference) else {
+            groundDetectionMessage = GroundMaskDetector.Failure.invalidImage.localizedDescription
+            return
+        }
+
+        finishBrushStroke()
+        let originalMask = groundBrushMask
+        isDetectingGround = true
+        groundDetectionMessage = nil
+        defer { isDetectingGround = false }
+
+        do {
+            let result = try await GroundMaskDetector.detect(in: input, resolution: Self.brushMaskResolution)
+            guard let current = baseImage, currentStep == 2 else { return }
+            #if os(macOS)
+            let sameReference = current.cgImage === reference.cgImage && current.orientation == reference.orientation
+            #else
+            let sameReference = current === reference
+            #endif
+            guard sameReference, originalMask == groundBrushMask, !brushStrokeStarted else {
+                groundDetectionMessage = String(localized: "基準画像かマスクが変更されたため、検出結果を適用しませんでした。")
+                return
+            }
+            applyBrushMask(result.mask, recordHistory: true)
+            showOverview = true
+        } catch {
+            groundDetectionMessage = error.localizedDescription
+        }
+    }
+
     private func applyBrush(at location: CGPoint, in size: CGSize) {
         guard size.width > 0, size.height > 0 else { return }
         let adjustedLocation = locationInPreviewContent(from: location, canvasSize: size)
@@ -1514,6 +1548,12 @@ struct ContentView: View {
                 brushMode: $brushMode,
                 brushSize: $brushSize,
                 brushStrength: $brushStrength,
+                canDetectGround: baseImage != nil && !isProcessing,
+                isDetectingGround: isDetectingGround,
+                detectionMessage: groundDetectionMessage,
+                onDetectGround: {
+                    Task { await detectGround() }
+                },
                 canUndoBrush: !brushUndoHistory.isEmpty,
                 canRedoBrush: !brushRedoHistory.isEmpty,
                 onUndoBrush: {

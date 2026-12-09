@@ -64,6 +64,9 @@ fastlane/test_output
 output
 rust
 
+# Generated sky segmentation models
+/StarStacker/SkyWaterSeg.mlpackage/
+/StarStacker/SkyWaterModels.bundle/
 
 # APM dependencies
 apm_modules/

@@ -461,7 +461,7 @@ nonisolated struct ImageStackProcessor {
         return StackImage(cgImage: cgImage)
     }
 
-    private static func normalizedCIImage(from image: StackImage) -> CIImage? {
+    static func normalizedCIImage(from image: StackImage) -> CIImage? {
         #if os(macOS)
         return image.normalizedCIImage
         #else
