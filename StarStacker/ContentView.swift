@@ -89,6 +89,9 @@ struct ContentView: View {
     #endif
     @State private var selectedAssetIdentifiers: [String] = []
     @State private var cachedImageFileNames: [String] = []
+    @State private var stackedImageFileName: String?
+    // The orientation delta from the persisted stack, not from the source photos.
+    @State private var stackedImageRotation: Bool?
     @State private var sourceImages: [StackImage] = []
     @State private var sourceImageNames: [String] = []
     @State private var sourceExifSummaries: [PhotoExifSummary] = []
@@ -97,11 +100,12 @@ struct ContentView: View {
     @State private var sharpenedImage: StackImage?
     @State private var sharpeningMethods: [SharpeningMethod] = []
     @State private var starProtection = StarProtection()
-    @State private var appliedSharpening: [SharpeningMethod] = []
+    @State private var savedSharpening: ProjectEditorState.SavedSharpening?
     @State private var sharpeningHandoff: SharpeningHandoff?
     @State private var isSharpening = false
     @State private var showingSharpeningError = false
     @State private var sharpeningErrorMessage = ""
+    @State private var stackErrorTitle = "スタックに失敗しました"
     @State private var stackErrorMessage: String?
     @State private var showingAlignmentPreview = false
 
@@ -378,7 +382,7 @@ struct ContentView: View {
             Text(sharpeningErrorMessage)
         }
         .alert(
-            "スタックに失敗しました",
+            stackErrorTitle,
             isPresented: Binding(
                 get: { stackErrorMessage != nil },
                 set: { if !$0 { stackErrorMessage = nil } }
@@ -1707,13 +1711,15 @@ struct ContentView: View {
         case 5:
             SharpeningStepView(
                 methods: $sharpeningMethods, showBeforeAfter: $showBeforeAfter,
-                hasStack: stackedImage != nil, applied: appliedSharpening, isProcessing: isProcessing,
+                hasStack: stackedImage != nil, applied: sharpenedImage == nil ? [] : savedSharpening?.methods ?? [],
+                isProcessing: isProcessing,
                 externalMethod: sharpeningHandoff?.method,
                 onApply: { Task { await runSharpening() } },
                 onReset: {
                     sharpenedImage = nil
-                    appliedSharpening = []
+                    savedSharpening = nil
                     statusMessage = "鮮鋭化前のスタックに戻しました。"
+                    persistProjectState()
                 },
                 onExport: {
                     guard let handoff = sharpeningHandoff else { throw SharpeningProcessor.Failure.invalidImage }
@@ -1932,6 +1938,8 @@ struct ContentView: View {
         if state.hasSavedSession {
             selectedAssetIdentifiers = state.selectedAssetIdentifiers
             cachedImageFileNames = state.cachedImageFileNames
+            stackedImageFileName = state.stackedImageFileName
+            savedSharpening = state.savedSharpening
             detectedStars = state.detectedStars
             lastDetectedStarMaxDimension = state.lastDetectedStarMaxDimension
             starTapSelectionMode = state.starTapSelectionMode
@@ -2028,13 +2036,18 @@ struct ContentView: View {
         if !selectedAssetIdentifiers.isEmpty {
             await loadImagesFromSavedAssets(selectedAssetIdentifiers)
             if !sourceImages.isEmpty {
+                isHydratingProjectState = false
+                await restoreStackedImageIfNeeded()
                 return
             }
         }
         #endif
 
-        guard !cachedImageFileNames.isEmpty else { return }
-        await loadImagesFromCacheIfNeeded(cachedImageFileNames)
+        if !cachedImageFileNames.isEmpty {
+            await loadImagesFromCacheIfNeeded(cachedImageFileNames)
+        }
+        isHydratingProjectState = false
+        await restoreStackedImageIfNeeded()
     }
 
     private func persistComparisonSplitAfterPause() async {
@@ -2075,6 +2088,7 @@ struct ContentView: View {
         state.hasSavedSession = true
         state.selectedAssetIdentifiers = selectedAssetIdentifiers
         state.cachedImageFileNames = cachedImageFileNames
+        state.stackedImageFileName = stackedImageFileName
         state.hasAppliedSingleRotation = hasAppliedSingleRotation
         if let importedImageNames {
             state.sourceImageNames = importedImageNames
@@ -2100,6 +2114,7 @@ struct ContentView: View {
         state.showOverview = showOverview
         state.currentStep = Self.storedStep(forEditorStep: savedStep)
         state.sharpeningMethods = sharpeningMethods
+        state.savedSharpening = savedSharpening
         state.starProtection = starProtection
         state.brushMode = brushMode
         state.brushSize = brushSize
@@ -2276,6 +2291,34 @@ struct ContentView: View {
         }
 
         statusMessage = "前回の画像セットをキャッシュから復元しました（\(sourceImages.count)枚）。"
+    }
+
+    private func restoreStackedImageIfNeeded() async {
+        guard stackedImage == nil, let stackedImageFileName else { return }
+        isProcessing = true
+        defer { isProcessing = false }
+        let directory = projectCacheDirectoryURL()
+        let restoredStack = await ProjectImageCache.loadImage(named: stackedImageFileName, in: directory)
+        guard !Task.isCancelled else { return }
+        guard let image = restoredStack else {
+            self.stackedImageFileName = nil
+            savedSharpening = nil
+            persistProjectState()
+            statusMessage = "保存済みのスタック結果を復元できませんでした。"
+            return
+        }
+
+        stackedImage = image
+        guard let savedSharpening else { return }
+        let restoredSharpening = await ProjectImageCache.loadSharpenedImage(savedSharpening, in: directory)
+        guard !Task.isCancelled else { return }
+        guard let restoredSharpening else {
+            sharpeningErrorMessage = "保存済みの鮮鋭化結果を復元できませんでした。"
+            statusMessage = sharpeningErrorMessage
+            showingSharpeningError = true
+            return
+        }
+        sharpenedImage = restoredSharpening
     }
 
     private func projectCacheDirectoryURL() -> URL {
@@ -2532,12 +2575,21 @@ struct ContentView: View {
         if let result {
             replaceStack(with: result.image)
             statusMessage = "スタック完了: 空 \(result.alignedFrameCount)/\(images.count)枚 (ベース: \(baseImageIndex + 1)枚目)"
+            await persistStackedImage(result.image)
         } else {
             reportStackError("合成に失敗しました。共通の星が写っていて、選別条件を満たす写真が2枚以上あることを確認してください。")
         }
     }
 
     private func reportStackError(_ message: String) {
+        stackErrorTitle = "スタックに失敗しました"
+        stackErrorMessage = message
+        statusMessage = message
+    }
+
+    private func reportStackPersistenceError(_ error: Error) {
+        let message = "スタックは完了しましたが、結果を保存できませんでした: \(error.localizedDescription)"
+        stackErrorTitle = "結果の保存に失敗しました"
         stackErrorMessage = message
         statusMessage = message
     }
@@ -2565,9 +2617,27 @@ struct ContentView: View {
 
     private func replaceStack(with image: StackImage?) {
         stackedImage = image
+        stackedImageRotation = nil
+        if image == nil {
+            stackedImageFileName = nil
+        }
         sharpenedImage = nil
-        appliedSharpening = []
+        savedSharpening = nil
         sharpeningHandoff = nil
+    }
+
+    private func persistStackedImage(_ image: StackImage) async {
+        let fileName = "stacked_image.tiff"
+        stackedImageFileName = nil
+        persistProjectState()
+
+        do {
+            try await ProjectImageCache.saveImage(image, named: fileName, in: projectCacheDirectoryURL())
+            stackedImageFileName = fileName
+            persistProjectState()
+        } catch {
+            reportStackPersistenceError(error)
+        }
     }
 
     private func runSharpening(externalOutput: URL? = nil) async {
@@ -2600,8 +2670,11 @@ struct ContentView: View {
                 statusMessage = "\(next.rawValue)の処理後のTIFFを読み込んでください。"
             } else {
                 sharpeningHandoff = nil
+                try await ProjectImageCache.saveImage(
+                    result, named: ProjectImageCache.sharpenedImageFileName, in: projectCacheDirectoryURL())
                 sharpenedImage = result
-                appliedSharpening = methods
+                savedSharpening = .init(methods: methods, rotateClockwiseOnRestore: stackedImageRotation.map { !$0 })
+                persistProjectState()
                 statusMessage = "鮮鋭化が完了しました。"
             }
         } catch {
@@ -2787,6 +2860,7 @@ struct ContentView: View {
             self.stackedImage = autoreleasepool {
                 stackedImage.rotated(clockwise: !shouldRotateBack)
             }
+            stackedImageRotation = if stackedImageRotation == nil { !shouldRotateBack } else { nil }
             sharpenedImage = sharpenedImage?.rotated(clockwise: !shouldRotateBack)
             sharpeningHandoff = nil
             didRotateAnyImage = true

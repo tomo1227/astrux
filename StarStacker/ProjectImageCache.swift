@@ -14,6 +14,7 @@ nonisolated enum ProjectImageCache {
     }
 
     private static let logger = Logger(subsystem: "StarStacker", category: "ProjectImageCache")
+    static let sharpenedImageFileName = "sharpened_image.tiff"
 
     @concurrent static func loadImages(
         named fileNames: [String], displayNames: [String], in directory: URL
@@ -38,5 +39,36 @@ nonisolated enum ProjectImageCache {
             }
         }
         return loaded
+    }
+
+    @concurrent static func loadImage(named fileName: String, in directory: URL) async -> StackImage? {
+        let url = directory.appendingPathComponent(fileName)
+        do {
+            let data = try Data(contentsOf: url)
+            guard let image = StackImage(data: data) else {
+                logger.error("Could not decode cached image \(fileName)")
+                return nil
+            }
+            return image
+        } catch {
+            logger.error("Could not read cached image \(fileName): \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    @concurrent static func saveImage(_ image: StackImage, named fileName: String, in directory: URL) async throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try await StackImageExporter.write(
+            image, format: .tiff, metadata: nil, to: directory.appendingPathComponent(fileName))
+    }
+
+    @MainActor static func loadSharpenedImage(
+        _ saved: ProjectEditorState.SavedSharpening, in directory: URL
+    ) async -> StackImage? {
+        guard let image = await loadImage(named: sharpenedImageFileName, in: directory) else { return nil }
+        if let clockwise = saved.rotateClockwiseOnRestore {
+            return image.rotated(clockwise: clockwise)
+        }
+        return image
     }
 }
