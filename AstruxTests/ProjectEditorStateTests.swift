@@ -5,6 +5,20 @@ import Testing
 
 struct ProjectEditorStateTests {
     @MainActor
+    @Test func preservesKappaSigmaStackPoliciesAndThreshold() throws {
+        var state = ProjectEditorState()
+        state.stackMode = .kappaSigmaClipping
+        state.groundStackMode = .kappaSigmaClipping
+        state.sigmaClipSigma = 1.8
+
+        let data = try JSONEncoder().encode(state)
+        let restored = try JSONDecoder().decode(ProjectEditorState.self, from: data)
+        #expect(restored.stackMode == .kappaSigmaClipping)
+        #expect(restored.groundStackMode == .kappaSigmaClipping)
+        #expect(restored.sigmaClipSigma == 1.8)
+    }
+
+    @MainActor
     @Test func preservesSharpeningOrderAndAcceptsOlderProjects() throws {
         var state = ProjectEditorState()
         let legacy = try JSONEncoder().encode(state)

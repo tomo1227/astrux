@@ -3,6 +3,8 @@ import os
 import simd
 
 nonisolated enum StackResampler {
+    static let maximumDrizzlePixelCount: CGFloat = 160_000_000
+
     static func warp(
         _ image: CIImage, alignment: StarAlignment?, extent: CGRect,
         sampling: StarProtection.Sampling, reduceDistortion: Bool

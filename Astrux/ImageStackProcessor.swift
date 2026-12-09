@@ -72,20 +72,24 @@ nonisolated struct ImageStackProcessor {
         selectedDetectedStars: [DetectedStarState],
         groundBrushMask: [UInt8],
         brushMaskResolution: Int,
-        starProtection: StarProtection = StarProtection(),
+        starProtection savedProtection: StarProtection = StarProtection(),
         progress: @Sendable (Double) -> Void = { _ in }
     ) -> (image: StackImage, alignedFrameCount: Int)? {
-        guard let first = images.first,
+        var starProtection = savedProtection
+        if let horizon = skyMode.horizonOverride { starProtection.horizon = horizon }
+        guard !groundMode.isSkyOnly, let first = images.first,
             let prepared = prepareAlignment(
                 images, groundBrushMask: preserveForeground && starProtection.freezeGround ? groundBrushMask : [],
                 brushMaskResolution: brushMaskResolution
             )
         else { return nil }
         let (preparedImages, sourceExtent, sourceGroundMask) = prepared
-        let scale = starProtection.sampling.scale
+        let sampling = skyMode.skySampling(using: starProtection.sampling)
+        let scale = sampling.scale
         let upscale = CGAffineTransform(scaleX: scale, y: scale)
         let targetExtent = sourceExtent.applying(upscale)
-        guard targetExtent.width * targetExtent.height <= 160_000_000 || scale == 1 else { return nil }
+        guard scale == 1 || targetExtent.width * targetExtent.height <= StackResampler.maximumDrizzlePixelCount
+        else { return nil }
         let context = CIContext(options: [.cacheIntermediates: false])
         let sourceSkyMask = sourceGroundMask.map { invertMask($0, extent: sourceExtent) }
         let groundMask = sourceGroundMask.map { $0.transformed(by: upscale).cropped(to: targetExtent) }
@@ -93,7 +97,8 @@ nonisolated struct ImageStackProcessor {
         let fractionalCoverage = scale > 1
         guard
             let aligned = protectedSky(
-                preparedImages, skyMask: sourceSkyMask, context: context, extent: sourceExtent, options: starProtection)
+                preparedImages, skyMask: sourceSkyMask, context: context, extent: sourceExtent,
+                sampling: sampling, options: starProtection)
         else { return nil }
 
         guard
@@ -136,7 +141,9 @@ nonisolated struct ImageStackProcessor {
             default: blendPolicy
             }
         let effectiveSkyMode = starProtection.weighting != .none && skyMode == .mean ? .weightedMean : skyMode
-        let skyWeights = skyMode == .mean ? aligned.weights : zip(sky.weights, aligned.weights).map { $0 * $1 }
+        let skyWeights =
+            skyMode == .mean || skyMode == .drizzleIntegration
+            ? aligned.weights : zip(sky.weights, aligned.weights).map { $0 * $1 }
         let rendered = StackPixelCombiner.renderImage(
             extent: targetExtent, frameCount: ground?.images.count ?? sky.images.count,
             context: context, progress: progress
@@ -187,7 +194,8 @@ nonisolated struct ImageStackProcessor {
     }
 
     private static func protectedSky(
-        _ images: [CIImage], skyMask: CIImage?, context: CIContext, extent: CGRect, options: StarProtection
+        _ images: [CIImage], skyMask: CIImage?, context: CIContext, extent: CGRect,
+        sampling: StarProtection.Sampling, options: StarProtection
     ) -> ProtectedSky? {
         guard let reference = images.first,
             let registration = registerImages(
@@ -209,10 +217,10 @@ nonisolated struct ImageStackProcessor {
             guard let source else { return nil }
             return StackResampler.warp(
                 source, alignment: estimates[index], extent: extent,
-                sampling: options.sampling, reduceDistortion: options.reduceDistortion)
+                sampling: sampling, reduceDistortion: options.reduceDistortion)
         }
         guard warped.count == selection.count else { return nil }
-        let scale = options.sampling.scale
+        let scale = sampling.scale
         let firstIndex = selection[0].0
         let fallback =
             options.horizon == .accuracy && skyMask != nil || scale > 1
