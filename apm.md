@@ -9,6 +9,14 @@ VS Code で StarStacker を開き、Copilot Chat の入力欄で `/` を入力�
 | `/apm-usage` | APM の設定・復元・トラブル対応 | `/apm-usage 固定済みの依存を復元する手順を教えて` |
 | `/git-commit` | 選んだ変更を実際にコミットする | `/git-commit 今回のドキュメント変更だけコミットして。push はしないで` |
 
+## 日本語の技術文書
+
+| コマンド | 説明 | 入力例 |
+| --- | --- | --- |
+| `/japanese-tech-writing` | 日本語の技術記事や解説の執筆・推敲 | `/japanese-tech-writing この解説の論理と段落構成を見直して` |
+
+[`japanese-tech-writing`](.apm/skills/japanese-tech-writing/SKILL.md) は [k16shikano の Gist](https://gist.github.com/k16shikano/fd287c3133457c4fd8f5601d34aa817d/8f2d57610a73efc97d743c9b0b0ecb1002e09fa4)（Unlicense）を取り込んだローカルスキルです。フォルダ名を変える場合は、`.apm/skills/` 配下のフォルダ名と `SKILL.md` の `name:` を揃え、[`apm.yml`](./apm.yml) の `includes` 内のパスも更新してから `apm install` を実行します。
+
 ## Swift・SwiftUI
 
 | コマンド | 説明 | 入力例 |

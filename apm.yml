@@ -20,5 +20,6 @@ dependencies:
     - FloWritesCode/fwc-swiftui-skills#3a6c74be7bf9cbc6b19c2025922f6b364542c000
   mcp: []
 # apm pack に含めるローカルコンテンツ
-includes: []
+includes:
+  - .apm/skills/japanese-tech-writing/SKILL.md
 scripts: {}
