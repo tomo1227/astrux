@@ -24,11 +24,19 @@ StarStackerは、星の中心の位置合わせ誤差が大きいコマを空の
 
 | 処理 | StarStacker | Siril | PixInsight | Sequator | DeepSkyStacker | ASTAP | Astro-Stack | Astro Stacker | Astra | Astraios | Seti Astro Suite Pro | Starry Landscape Stacker | 説明 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 古典的デコンボリューション | × | Richardson–Lucy / Split Bregman / Wiener | `Deconvolution`：正則化Richardson–Lucyなど | — | — | — | — | — | — | Richardson–Lucy、空間変動PSF | — | — | ぼけを推定して補正する。強くかけると星の周囲にリングが出たり、ノイズが目立ったりする。 |
-| アンシャープマスク | × | `unsharp` | `UnsharpMask` | — | — | — | — | — | — | — | — | — | 元画像とぼかした画像の差を加え、局所コントラストを高める。 |
-| ウェーブレットによる強調 | × | À Trous Wavelets Transform | `MultiscaleLinearTransform` | — | — | — | — | — | — | Wavelets | — | — | 細部を大きさ別の層に分け、指定した層のコントラストを変える。 |
-| マルチスケール中央値変換による強調 | × | — | `MultiscaleMedianTransform` | — | — | — | — | — | — | — | — | — | 中央値フィルターで作った層を強調する。ウェーブレットの線形処理とは異なる。 |
-| 学習済みモデルによる補正・鮮鋭化 | × | BlurXTerminator（外部CLI連携） | BlurXTerminator（外部モジュール） | — | — | — | — | `AI Star Deconvolution` | — | — | `Cosmic Clarity Sharpen`、BlurXTerminator連携 | — | 製品ごとに対象や出力が異なる。BlurXTerminatorは星とそれ以外の補正量を分けられ、Astro StackerはプレビューとPNG/TIFFに適用し、線形FITには適用しない。 |
+| 古典的デコンボリューション | Richardson–Lucy / Split Bregman / Wiener / 空間変動PSF | Richardson–Lucy / Split Bregman / Wiener | `Deconvolution`：正則化Richardson–Lucyなど | — | — | — | — | — | — | Richardson–Lucy、空間変動PSF | — | — | ぼけを推定して補正する。強くかけると星の周囲にリングが出たり、ノイズが目立ったりする。 |
+| アンシャープマスク | アンシャープマスク | `unsharp` | `UnsharpMask` | — | — | — | — | — | — | — | — | — | 元画像とぼかした画像の差を加え、局所コントラストを高める。 |
+| ウェーブレット・線形多重解像度による強調 | À Trous Wavelets Transform / Multiscale Linear Transform | À Trous Wavelets Transform | `MultiscaleLinearTransform` | — | — | — | — | — | — | Wavelets | — | — | 細部を大きさ別の層に分け、指定した層のコントラストを変える。 |
+| マルチスケール中央値変換による強調 | Multiscale Median Transform | — | `MultiscaleMedianTransform` | — | — | — | — | — | — | — | — | — | 中央値フィルターで作った層を強調する。ウェーブレットの線形処理とは異なる。 |
+| 学習済みモデルによる補正・鮮鋭化 | BlurXTerminator / Cosmic Clarity Sharpen（TIFFで手動連携） | BlurXTerminator（外部CLI連携） | BlurXTerminator（外部モジュール） | — | — | — | — | `AI Star Deconvolution` | — | — | `Cosmic Clarity Sharpen`、BlurXTerminator連携 | — | 製品ごとに対象や出力が異なる。BlurXTerminatorは星とそれ以外の補正量を分けられ、Astro StackerはプレビューとPNG/TIFFに適用し、線形FITには適用しない。 |
+
+### StarStackerの鮮鋭化ステップ
+
+スタックの次にある「鮮鋭化」で方式を追加し、上から適用する順に並べます。処理は空と地上を合成した画像全体に適用します。元のスタックは保持され、「元のスタックに戻す」で鮮鋭化結果を外せます。方式を適用しなければ、従来どおりスタック結果を書き出します。
+
+内蔵方式は固定のパラメータでリニア輝度を処理します。空間変動PSFは中心側と周辺側で異なるガウスPSFを使う近似で、画像からPSFを測定する方式ではありません。多重解像度の各方式も比較先のソフトの設定や実装を再現するものではありません。タイルの周囲を余分に処理して境界の影響を減らします。
+
+外部方式まで進むと、StarStackerは処理を一時停止します。16ビットのリニアTIFFを書き出し、別途用意したBlurXTerminatorまたはSeti Astro Suite Proで、ストレッチやリサイズをせずに処理します。同じ縦横サイズのTIFFを読み込むと残りの方式を続けます。実行ファイルやモデルは同梱していません。TIFFのビット深度を増やしても、スタック出力の時点で失われた階調は戻りません。
 
 ## StarStackerで切り分ける箇所
 
