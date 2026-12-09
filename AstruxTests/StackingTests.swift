@@ -528,7 +528,8 @@ struct StackRegistrationTests {
         protection.horizon = .accuracy
         let noise = try #require(stack(images, groundMask: mask, skyMode: .minHorizonNoise, protection: protection))
         protection.horizon = .noise
-        let accuracy = try #require(stack(images, groundMask: mask, skyMode: .maxHorizonAccuracy, protection: protection))
+        let accuracy = try #require(
+            stack(images, groundMask: mask, skyMode: .maxHorizonAccuracy, protection: protection))
         let noiseImage = try #require(ciImage(noise.image))
         let accuracyImage = try #require(ciImage(accuracy.image))
 
@@ -585,9 +586,11 @@ struct StackRegistrationTests {
         let alignment = try #require(
             StarAlignment.refine(matches, coarse: .identity, extent: bounds, searchRadius: 5))
         let fixed = try #require(
-            StackResampler.warp(reference, alignment: nil, extent: bounds, sampling: .drizzle2, reduceDistortion: false))
+            StackResampler.warp(reference, alignment: nil, extent: bounds, sampling: .drizzle2, reduceDistortion: false)
+        )
         let shifted = try #require(
-            StackResampler.warp(moving, alignment: alignment, extent: bounds, sampling: .drizzle2, reduceDistortion: false))
+            StackResampler.warp(
+                moving, alignment: alignment, extent: bounds, sampling: .drizzle2, reduceDistortion: false))
         let result = try #require(
             StackPixelCombiner.combine(
                 [fixed, shifted], weights: [1, 3], mode: .drizzleIntegration, percentile: 0.5, sigma: 2.5,

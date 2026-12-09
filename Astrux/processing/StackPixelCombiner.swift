@@ -157,7 +157,8 @@ nonisolated enum StackPixelCombiner {
                         rgb = extreme.x.isFinite ? extreme : .zero
                     case .sum:
                         rgb = sum
-                    case .median, .percentile, .sigmaClipMean, .kappaSigmaClipping, .minHorizonNoise, .maxHorizonAccuracy,
+                    case .median, .percentile, .sigmaClipMean, .kappaSigmaClipping, .minHorizonNoise,
+                        .maxHorizonAccuracy,
                         .percentileClipMean, .madClipMean, .medianSigmaClipMean, .winsorizedSigmaClipMean,
                         .linearFitClipMean, .generalizedESDMean:
                         rgb = combineSamples(
@@ -251,7 +252,8 @@ nonisolated enum StackPixelCombiner {
         return sorted[low] + (sorted[high] - sorted[low]) * (index - Float(low))
     }
 
-    private static func sigmaClipped(_ sorted: ArraySlice<Float>, sigma: Float, centerOnMean: Bool) -> ArraySlice<Float> {
+    private static func sigmaClipped(_ sorted: ArraySlice<Float>, sigma: Float, centerOnMean: Bool) -> ArraySlice<Float>
+    {
         var values = sorted
         for _ in 0..<5 where values.count >= 3 {
             let mid = values.startIndex + values.count / 2
