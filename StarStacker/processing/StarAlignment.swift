@@ -1,6 +1,7 @@
 import CoreGraphics
 import CoreImage
 import CoreImage.CIFilterBuiltins
+import simd
 
 nonisolated struct StarAlignment: Sendable {
     typealias Match = StarRegistration.Correspondence
@@ -24,6 +25,27 @@ nonisolated struct StarAlignment: Sendable {
     private let mapping: Mapping
 
     func project(_ point: CGPoint) -> CGPoint { mapping.project(point) }
+
+    var homography: simd_double3x3 {
+        let p = mapping.coefficients
+        let t = mapping.coarse
+        let c = mapping.center
+        let s = mapping.scale
+        let normalize = simd_double3x3(
+            columns: (
+                SIMD3(t.a / s, t.b / s, 0), SIMD3(t.c / s, t.d / s, 0),
+                SIMD3((t.tx - c.x) / s, (t.ty - c.y) / s, 1)
+            ))
+        let model = simd_double3x3(
+            columns: (
+                SIMD3(p[0], p[3], p[6]), SIMD3(p[1], p[4], p[7]), SIMD3(p[2], p[5], 1)
+            ))
+        let denormalize = simd_double3x3(
+            columns: (
+                SIMD3(s, 0, 0), SIMD3(0, s, 0), SIMD3(c.x, c.y, 1)
+            ))
+        return denormalize * model * normalize
+    }
 
     func warp(_ image: CIImage, to extent: CGRect) -> CIImage? {
         if model != .projective {

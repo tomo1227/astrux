@@ -69,7 +69,7 @@ nonisolated enum StackPixelCombiner {
 
     static func combine(
         _ images: [CIImage], weights: [Float], mode: StackMode, percentile: Double, sigma: Double,
-        extent: CGRect, context: CIContext
+        extent: CGRect, context: CIContext, fractionalCoverage: Bool = false
     ) -> CIImage? {
         guard !images.isEmpty, images.count == weights.count,
             !extent.isEmpty, !extent.isInfinite, extent == extent.integral,
@@ -121,13 +121,13 @@ nonisolated enum StackPixelCombiner {
                     for index in images.indices {
                         let i = index * stripSize + offset
                         let alpha = inputs[i + 3]
-                        guard alpha >= 0.999 else { continue }
+                        guard alpha >= (fractionalCoverage ? 0.0001 : 0.999) else { continue }
                         let premultiplied = SIMD3(inputs[i], inputs[i + 1], inputs[i + 2])
                         let rgb = alpha == 1 ? premultiplied : premultiplied / alpha
                         guard rgb.x.isFinite, rgb.y.isFinite, rgb.z.isFinite else { continue }
 
                         if isMean {
-                            let weight = effectiveWeights[index]
+                            let weight = effectiveWeights[index] * (fractionalCoverage ? alpha : 1)
                             sum += rgb * weight
                             totalWeight += weight
                         } else if isMax {
