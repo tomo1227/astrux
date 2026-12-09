@@ -1,6 +1,6 @@
 //
 //  Models.swift
-//  StarStacker
+//  Astrux
 //
 
 import Combine

@@ -12,24 +12,24 @@
 			containerPortal = 55430C942FD3693700580A32 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 55430C9B2FD3693700580A32;
-			remoteInfo = StarStacker;
+			remoteInfo = Astrux;
 		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		55430C9C2FD3693700580A32 /* StarStacker.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = StarStacker.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		55430CB12FD3693800580A32 /* StarStackerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StarStackerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		55430C9C2FD3693700580A32 /* Astrux.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Astrux.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		55430CB12FD3693800580A32 /* AstruxTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AstruxTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		55430C9E2FD3693700580A32 /* StarStacker */ = {
+		55430C9E2FD3693700580A32 /* Astrux */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = StarStacker;
+			path = Astrux;
 			sourceTree = "<group>";
 		};
-		55430CB22FD3693800580A32 /* StarStackerTests */ = {
+		55430CB22FD3693800580A32 /* AstruxTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = StarStackerTests;
+			path = AstruxTests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -55,8 +55,8 @@
 		55430C932FD3693700580A32 = {
 			isa = PBXGroup;
 			children = (
-				55430C9E2FD3693700580A32 /* StarStacker */,
-				55430CB22FD3693800580A32 /* StarStackerTests */,
+				55430C9E2FD3693700580A32 /* Astrux */,
+				55430CB22FD3693800580A32 /* AstruxTests */,
 				55430C9D2FD3693700580A32 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -64,8 +64,8 @@
 		55430C9D2FD3693700580A32 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				55430C9C2FD3693700580A32 /* StarStacker.app */,
-				55430CB12FD3693800580A32 /* StarStackerTests.xctest */,
+				55430C9C2FD3693700580A32 /* Astrux.app */,
+				55430CB12FD3693800580A32 /* AstruxTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -73,9 +73,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		55430C9B2FD3693700580A32 /* StarStacker */ = {
+		55430C9B2FD3693700580A32 /* Astrux */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 55430CA72FD3693800580A32 /* Build configuration list for PBXNativeTarget "StarStacker" */;
+			buildConfigurationList = 55430CA72FD3693800580A32 /* Build configuration list for PBXNativeTarget "Astrux" */;
 			buildPhases = (
 				55430C982FD3693700580A32 /* Sources */,
 				55430C992FD3693700580A32 /* Frameworks */,
@@ -86,18 +86,18 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				55430C9E2FD3693700580A32 /* StarStacker */,
+				55430C9E2FD3693700580A32 /* Astrux */,
 			);
-			name = StarStacker;
+			name = Astrux;
 			packageProductDependencies = (
 			);
-			productName = StarStacker;
-			productReference = 55430C9C2FD3693700580A32 /* StarStacker.app */;
+			productName = Astrux;
+			productReference = 55430C9C2FD3693700580A32 /* Astrux.app */;
 			productType = "com.apple.product-type.application";
 		};
-		55430CB02FD3693800580A32 /* StarStackerTests */ = {
+		55430CB02FD3693800580A32 /* AstruxTests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 55430CB52FD3693800580A32 /* Build configuration list for PBXNativeTarget "StarStackerTests" */;
+			buildConfigurationList = 55430CB52FD3693800580A32 /* Build configuration list for PBXNativeTarget "AstruxTests" */;
 			buildPhases = (
 				55430CB42FD3693800580A32 /* Sources */,
 				55430CB32FD3693800580A32 /* Frameworks */,
@@ -108,11 +108,11 @@
 				55430CB92FD3693800580A32 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				55430CB22FD3693800580A32 /* StarStackerTests */,
+				55430CB22FD3693800580A32 /* AstruxTests */,
 			);
-			name = StarStackerTests;
-			productName = StarStackerTests;
-			productReference = 55430CB12FD3693800580A32 /* StarStackerTests.xctest */;
+			name = AstruxTests;
+			productName = AstruxTests;
+			productReference = 55430CB12FD3693800580A32 /* AstruxTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
@@ -133,7 +133,7 @@
 					};
 				};
 			};
-			buildConfigurationList = 55430C972FD3693700580A32 /* Build configuration list for PBXProject "StarStacker" */;
+			buildConfigurationList = 55430C972FD3693700580A32 /* Build configuration list for PBXProject "Astrux" */;
 			developmentRegion = ja;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -148,8 +148,8 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				55430C9B2FD3693700580A32 /* StarStacker */,
-				55430CB02FD3693800580A32 /* StarStackerTests */,
+				55430C9B2FD3693700580A32 /* Astrux */,
+				55430CB02FD3693800580A32 /* AstruxTests */,
 			);
 		};
 /* End PBXProject section */
@@ -184,7 +184,7 @@
 /* Begin PBXTargetDependency section */
 		55430CB92FD3693800580A32 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = 55430C9B2FD3693700580A32 /* StarStacker */;
+			target = 55430C9B2FD3693700580A32 /* Astrux */;
 			targetProxy = 55430CB82FD3693800580A32 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
@@ -328,7 +328,7 @@
 				DEVELOPMENT_TEAM = LLMM2L4997;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = StarStacker;
+				INFOPLIST_KEY_CFBundleDisplayName = Astrux;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "スタックした星景写真をカメラロールへ保存するために使用します。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -371,7 +371,7 @@
 				DEVELOPMENT_TEAM = LLMM2L4997;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = StarStacker;
+				INFOPLIST_KEY_CFBundleDisplayName = Astrux;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "スタックした星景写真をカメラロールへ保存するために使用します。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -415,7 +415,7 @@
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/StarStacker.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/StarStacker";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Astrux.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Astrux";
 			};
 			name = Debug;
 		};
@@ -431,14 +431,14 @@
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/StarStacker.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/StarStacker";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Astrux.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Astrux";
 			};
 			name = Release;
 		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		55430C972FD3693700580A32 /* Build configuration list for PBXProject "StarStacker" */ = {
+		55430C972FD3693700580A32 /* Build configuration list for PBXProject "Astrux" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				55430CA52FD3693800580A32 /* Debug */,
@@ -447,7 +447,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		55430CA72FD3693800580A32 /* Build configuration list for PBXNativeTarget "StarStacker" */ = {
+		55430CA72FD3693800580A32 /* Build configuration list for PBXNativeTarget "Astrux" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				55430CA82FD3693800580A32 /* Debug */,
@@ -456,7 +456,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		55430CB52FD3693800580A32 /* Build configuration list for PBXNativeTarget "StarStackerTests" */ = {
+		55430CB52FD3693800580A32 /* Build configuration list for PBXNativeTarget "AstruxTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				55430CB62FD3693800580A32 /* Debug */,

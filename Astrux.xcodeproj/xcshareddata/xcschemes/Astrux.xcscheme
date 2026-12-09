@@ -15,9 +15,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "55430C9B2FD3693700580A32"
-               BuildableName = "StarStacker.app"
-               BlueprintName = "StarStacker"
-               ReferencedContainer = "container:StarStacker.xcodeproj">
+               BuildableName = "Astrux.app"
+               BlueprintName = "Astrux"
+               ReferencedContainer = "container:Astrux.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -33,9 +33,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "55430CB02FD3693800580A32"
-               BuildableName = "StarStackerTests.xctest"
-               BlueprintName = "StarStackerTests"
-               ReferencedContainer = "container:StarStacker.xcodeproj">
+               BuildableName = "AstruxTests.xctest"
+               BlueprintName = "AstruxTests"
+               ReferencedContainer = "container:Astrux.xcodeproj">
             </BuildableReference>
          </TestableReference>
       </Testables>
@@ -55,9 +55,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "55430C9B2FD3693700580A32"
-            BuildableName = "StarStacker.app"
-            BlueprintName = "StarStacker"
-            ReferencedContainer = "container:StarStacker.xcodeproj">
+            BuildableName = "Astrux.app"
+            BlueprintName = "Astrux"
+            ReferencedContainer = "container:Astrux.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -72,9 +72,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "55430C9B2FD3693700580A32"
-            BuildableName = "StarStacker.app"
-            BlueprintName = "StarStacker"
-            ReferencedContainer = "container:StarStacker.xcodeproj">
+            BuildableName = "Astrux.app"
+            BlueprintName = "Astrux"
+            ReferencedContainer = "container:Astrux.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

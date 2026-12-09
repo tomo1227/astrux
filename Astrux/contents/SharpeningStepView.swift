@@ -91,7 +91,7 @@ struct SharpeningStepView: View {
         .disabled(isProcessing || preparingTIFF)
         .fileExporter(
             isPresented: $showingExporter, document: document, contentTypes: [.tiff],
-            defaultFilename: "StarStacker-Linear"
+            defaultFilename: "Astrux-Linear"
         ) { result in
             document = nil
             if case .failure(let error) = result { onError(error) }

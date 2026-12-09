@@ -2,7 +2,7 @@
 
 ## 1. 地上境界推定（GroundEstimator）
 対象実装:
-- StarStacker/GroundEstimator.swift
+- Astrux/GroundEstimator.swift
 
 フローチャート:
 - algorithm-flowcharts.md の「4. 地上境界推定（GroundEstimator）」
@@ -64,8 +64,8 @@ $$
 
 ## 3. ブラシマスク編集
 対象実装:
-- StarStacker/ContentView.swift
-- StarStacker/ImageStackProcessor.swift
+- Astrux/ContentView.swift
+- Astrux/ImageStackProcessor.swift
 
 内部マスク値を $m_t(p)\in[0,1]$、ブラシ半径を $R$、中心から距離を $d$ とすると、
 
@@ -85,7 +85,7 @@ Undo/Redoはストローク単位スナップショットで管理。
 
 ## 4. 星選択Undo/Redo（Step1）
 対象実装:
-- StarStacker/ContentView.swift
+- Astrux/ContentView.swift
 
 検出結果配列全体を履歴化し、
 - 点トグル
@@ -96,7 +96,7 @@ Undo/Redoはストローク単位スナップショットで管理。
 
 ## 5. 変換評価補助
 対象実装:
-- StarStacker/ImageStackProcessor.swift
+- Astrux/ImageStackProcessor.swift
 
 最近傍誤差
 
@@ -112,8 +112,8 @@ $$
 
 ## 6. メタデータ・向き補正
 対象実装:
-- StarStacker/ContentView.swift
-- StarStacker/TypeExtensions.swift
+- Astrux/ContentView.swift
+- Astrux/TypeExtensions.swift
 
 - 入力時にorientationを内部正立化
 - 出力時にorientationメタデータを正立へ統一

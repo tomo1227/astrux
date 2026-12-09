@@ -1,6 +1,6 @@
 //
 //  ContentView.swift
-//  StarStacker
+//  Astrux
 //
 //  Created by Tomoki Ota on 2026/06/06.
 //
@@ -2719,7 +2719,7 @@ struct ContentView: View {
         }
 
         let tempURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("StarStacker_Save_\(Self.timestampString()).heic")
+            .appendingPathComponent("Astrux_Save_\(Self.timestampString()).heic")
         do {
             try await StackImageExporter.write(image, format: .heif, metadata: exportMetadata(as: .heif), to: tempURL)
         } catch StackImageExporter.ExportError.encodingFailed {
@@ -2753,7 +2753,7 @@ struct ContentView: View {
             return
         }
 
-        let fileName = "StarStacker_\(Self.timestampString()).\(format.fileExtension)"
+        let fileName = "Astrux_\(Self.timestampString()).\(format.fileExtension)"
         #if os(macOS)
         let panel = NSSavePanel()
         panel.nameFieldStringValue = fileName

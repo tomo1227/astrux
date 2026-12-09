@@ -1,6 +1,6 @@
 //
 //  ImageStackProcessor.swift
-//  StarStacker
+//  Astrux
 //
 
 import Accelerate

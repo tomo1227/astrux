@@ -1,6 +1,6 @@
-name: StarStacker
+name: Astrux
 version: 1.0.0
-description: APM project for StarStacker
+description: APM project for Astrux
 author: tomo1227
 # Which agent platforms to deploy to.
 # Resolution order: --target flag > this field > 'apm config set target'

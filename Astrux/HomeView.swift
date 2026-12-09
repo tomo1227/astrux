@@ -96,7 +96,7 @@ struct HomeView: View {
                     }
                 }
             }
-            .navigationTitle("StarStacker")
+            .navigationTitle("Astrux")
             .toolbar {
                 ToolbarItem(placement: settingsButtonPlacement) {
                     Button {
