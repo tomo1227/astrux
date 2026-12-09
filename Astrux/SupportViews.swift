@@ -13,6 +13,16 @@ extension View {
     func prominentButtonForeground(isProminent: Bool = true) -> some View {
         modifier(ProminentButtonForeground(isProminent: isProminent))
     }
+
+    @ViewBuilder
+    func resetSliderOnDoubleClick(_ value: Binding<Double>, to defaultValue: Double) -> some View {
+        #if os(macOS)
+        simultaneousGesture(TapGesture(count: 2).onEnded { value.wrappedValue = defaultValue })
+            .accessibilityAction(named: Text("既定値に戻す")) { value.wrappedValue = defaultValue }
+        #else
+        self
+        #endif
+    }
 }
 
 private struct ProminentButtonForeground: ViewModifier {

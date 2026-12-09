@@ -2,6 +2,7 @@ import SwiftUI
 
 struct StarDetectionStepView: View {
     @Binding var starDetectionMaxDimension: Double
+    let defaultStarDetectionMaxDimension: Double
     @Binding var enableStarOverviewTapSelection: Bool
     @Binding var starTapSelectionMode: StarTapSelectionMode
     @Binding var starTapSelectionRadius: Double
@@ -32,6 +33,7 @@ struct StarDetectionStepView: View {
 
             Text("検出解像度: \(Int(starDetectionMaxDimension.rounded()))")
             Slider(value: $starDetectionMaxDimension, in: 512...4096, step: 64)
+                .resetSliderOnDoubleClick($starDetectionMaxDimension, to: defaultStarDetectionMaxDimension)
 
             HStack(spacing: 12) {
                 Button(action: onRedetect) {
@@ -63,6 +65,7 @@ struct StarDetectionStepView: View {
 
                 Text("適用半径: \(Int(starTapSelectionRadius.rounded()))")
                 Slider(value: $starTapSelectionRadius, in: 4...48, step: 1)
+                    .resetSliderOnDoubleClick($starTapSelectionRadius, to: ProjectEditorState().starTapSelectionRadius)
             }
 
             HStack(spacing: 10) {

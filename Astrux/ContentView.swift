@@ -249,6 +249,11 @@ struct ContentView: View {
         min(max(appSettings.defaultStarDetectionMaxDimension, 512), 4096)
     }
 
+    private var defaultCustomStackPreset: UserStackPreset? {
+        guard appSettings.defaultPresetSource == .custom else { return nil }
+        return appSettings.customStackPresets.first { $0.id == appSettings.defaultCustomPresetID }
+    }
+
     private var canShowBrushEditingOverlay: Bool {
         currentStep == 2
     }
@@ -1672,6 +1677,7 @@ struct ContentView: View {
         case 1:
             StarDetectionStepView(
                 starDetectionMaxDimension: $starDetectionMaxDimension,
+                defaultStarDetectionMaxDimension: defaultStarDetectionMaxDimension,
                 enableStarOverviewTapSelection: $appSettings.enableStarOverviewTapSelection,
                 starTapSelectionMode: $starTapSelectionMode,
                 starTapSelectionRadius: $starTapSelectionRadius,
@@ -1744,6 +1750,8 @@ struct ContentView: View {
                     weightedStarBoost: $weightedStarBoost,
                     featherRadius: $featherRadius,
                     exposureCompensation: $exposureCompensation,
+                    defaultRecommendation: defaultCustomStackPreset?.recommendation
+                        ?? appSettings.defaultBeginnerPreset.recommendation,
                     sourceImageCount: sourceImages.count,
                     estimatedNoisePercent: estimatedNoisePercent,
                     isProcessing: isProcessing,
@@ -2065,11 +2073,8 @@ struct ContentView: View {
             exposureCompensation = 0.35
             selectedCustomPresetID = nil
 
-            if appSettings.defaultPresetSource == .custom,
-                let customID = appSettings.defaultCustomPresetID,
-                appSettings.customStackPresets.contains(where: { $0.id == customID })
-            {
-                applyCustomPreset(id: customID)
+            if let defaultCustomStackPreset {
+                applyCustomPreset(id: defaultCustomStackPreset.id)
             } else {
                 let defaultPreset = appSettings.defaultBeginnerPreset
                 beginnerPreset = defaultPreset
