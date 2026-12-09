@@ -5,7 +5,7 @@
 - blending-algorithm.md
 - other-algorithms.md
 - algorithm-flowcharts.md
-- [stack-policy-comparison.md](./stack-policy-comparison.md) — StarStackerとSirilの星stack・地上stack・合成ポリシー比較
+- [stack-policy-comparison.md](./stack-policy-comparison.md) — StarStackerと他の天体・星景写真ソフトのスタックと合成方式の比較
 
 各ファイルに以下を記載しています。
 - 現行実装のアルゴリズム詳細
