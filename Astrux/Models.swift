@@ -478,11 +478,13 @@ final class ProjectStore: ObservableObject {
         }
     }
 
-    private let projectsKey = "StarStacker.projects.v1"
-    private let appSettingsKey = "StarStacker.appSettings.v1"
+    private let projectsKey = "Astrux.projects.v1"
+    private let appSettingsKey = "Astrux.appSettings.v1"
+    private let defaults: UserDefaults
     private var isHydrating = false
 
-    init() {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         hydrate()
     }
 
@@ -522,35 +524,29 @@ final class ProjectStore: ObservableObject {
         isHydrating = true
         defer { isHydrating = false }
 
-        let decoder = JSONDecoder()
-
-        if let appData = UserDefaults.standard.data(forKey: appSettingsKey),
-            let decodedAppSettings = try? decoder.decode(AppSettings.self, from: appData)
-        {
-            appSettings = decodedAppSettings
-        } else {
-            appSettings = AppSettings()
+        if let savedSettings = load(AppSettings.self, key: appSettingsKey) {
+            appSettings = savedSettings
         }
-
-        if let projectsData = UserDefaults.standard.data(forKey: projectsKey),
-            let decodedProjects = try? decoder.decode([StackProject].self, from: projectsData)
-        {
-            projects = decodedProjects
-        } else {
-            projects = []
+        if let savedProjects = load([StackProject].self, key: projectsKey) {
+            projects = savedProjects
         }
+    }
+
+    private func load<Value: Decodable>(_ type: Value.Type, key: String) -> Value? {
+        guard let data = defaults.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
     }
 
     private func persistProjects() {
         let encoder = JSONEncoder()
         guard let data = try? encoder.encode(projects) else { return }
-        UserDefaults.standard.set(data, forKey: projectsKey)
+        defaults.set(data, forKey: projectsKey)
     }
 
     private func persistAppSettings() {
         let encoder = JSONEncoder()
         guard let data = try? encoder.encode(appSettings) else { return }
-        UserDefaults.standard.set(data, forKey: appSettingsKey)
+        defaults.set(data, forKey: appSettingsKey)
     }
 }
 
