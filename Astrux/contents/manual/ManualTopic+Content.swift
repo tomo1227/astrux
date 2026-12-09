@@ -160,8 +160,52 @@ extension ManualTopic {
                 ),
                 ("sigma_clip_mean／sigma clipping係数 k", "ほかの写真と大きく異なる画素値を除いて平均します。kを小さくすると、明るさの差が小さな画素値も除外されやすくなります。"),
                 (
+                    "Kappa-Sigma Clipping",
+                    """
+                    各画素の平均と標準偏差を求め、平均からk倍の標準偏差を超える値を除外します。\
+                    残った値で最大5回繰り返して平均します。sigma_clip_meanは平均ではなく中央値からの距離で判定します。\
+                    両方式のkは共通です。
+                    """
+                ),
+                (
                     "weighted_mean／星強調ウェイト",
                     "weighted_meanは背景の明るさがベース写真に近い写真を重く扱って平均します。画面には「星強調ウェイト」が表示されますが、現在の処理ではこの値を変更しても結果には反映されません。"
+                ),
+                (
+                    "Min Horizon Noise／Max Horizon Accuracy（星stackのみ）",
+                    """
+                    中央値を基準に外れ値を除き、残った画素値の15〜65パーセンタイルに当たる50%を平均します。\
+                    地上固定と地上マスクが有効な場合、Min Horizon Noiseは境界を広くなじませます。\
+                    Max Horizon Accuracyは位置合わせ前に空を切り出し、ぼかしを追加せずに合成します。\
+                    この地平線処理は「星像保護」の地平線設定より優先されます。マスクがない場合は両方式とも同じ結果になります。
+                    """
+                ),
+                (
+                    "Sum／Pixel Minimum",
+                    "Sumは写真ごとの画素値を足し合わせます。明るい部分は表示や書き出しで白飛びすることがあります。Pixel Minimumは同じ位置で最も暗い値を残します。"
+                ),
+                (
+                    "Average + Percentile Clipping／MAD Clipping",
+                    """
+                    Percentile Clippingは中央値より下20%または上10%を超えて離れた値を除き、残りを平均します。分位点そのものを出力するpercentile(p)とは異なります。\
+                    MAD Clippingは、中央値からの絶対偏差の中央値でばらつきを推定します。
+                    """
+                ),
+                (
+                    "Average + Median Sigma Clipping／Winsorized Sigma Clipping",
+                    "Median Sigma Clippingは外れ値を中央値に置き換えて平均します。Winsorized Sigma Clippingは極端な値を丸めてばらつきを推定しますが、平均には丸める前の、外れ値ではない値を使います。"
+                ),
+                (
+                    "Average + Linear Fit Clipping／Generalized ESD",
+                    "Linear Fit Clippingは暗い順に並べた画素値に直線を当て、直線から離れる値を除きます。Generalized ESDは正規分布を仮定した検定で画素値の最大20%を外れ値候補とし、残りを平均します。"
+                ),
+                (
+                    "Drizzle Integration（星stackのみ）",
+                    """
+                    写真ごとの1画素未満の位置ずれを使い、出力画素に重なる面積で重みを付けて空を再構成します。\
+                    出力は縦横2倍です。「星像保護」でRGB Drizzle 3×を選ぶと縦横3倍になります。\
+                    地上は星に合わせて動かさず、選んだ地上stack方式で合成します。
+                    """
                 ),
             ]
         ),

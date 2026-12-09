@@ -29,12 +29,30 @@
 | `mean` | 有効なサンプルの算術平均 |
 | `median` | 中央値。偶数なら中央2点の平均 |
 | `max` | 最大値 |
+| `min` | 透明な欠損を除いた最小値 |
+| `sum` | 有効な値の加算。最大値による正規化はせず、出力範囲を超える明部はクリップされる |
 | `percentile` | ソート済みサンプルの位置 $(N-1)p$ を線形補間 |
 | `sigmaClipMean` | 中央値から $k\sigma$ を超える値を除外し、残った値で最大5回反復して平均。$\sigma$ は母標準偏差。3点未満では除外しない |
+| `kappaSigmaClipping` | 平均から $k\sigma$ を超える値を除外し、残った値で最大5回反復して平均。$\sigma$ は母標準偏差。3点未満では除外しない |
+| `percentileClipMean` | 中央値 $M$ を基準に $[M-0.20\lvert M\rvert,\ M+0.10\lvert M\rvert]$ に入る値を1回の判定で残して平均。範囲内の値がなければ中央値。順位によるトリム平均ではない |
+| `madClipMean` | 中央値を中心に、正規分布に換算した MAD（絶対偏差の中央値 × 1.4826）の $k$ 倍を超える値を除いて平均 |
+| `medianSigmaClipMean` | 中央値から標本標準偏差の $k$ 倍を超える値を中央値で置き換えてから平均 |
+| `winsorizedSigmaClipMean` | 極端値を丸めて標本標準偏差を繰り返し推定し、その $k$ 倍を超えて中央値から離れた元の値を除外して平均 |
+| `linearFitClipMean` | 画素値を昇順に並べて順位に対する最小二乗直線を求め、平均絶対残差の $k$ 倍を超える値を除いて平均 |
+| `generalizedESDMean` | Rosnerの両側Generalized ESD検定（有意水準0.05、候補は有効値の最大20%）で外れ値を除いて平均 |
 | `weightedMean` | 背景の補正量が小さいフレームに高い重みを付け、有効画素の重み合計で割る |
+| `drizzleIntegration` | 星stackのみ。位置合わせしたRGB画素を細かい格子に投影し、各出力画素との重なり面積とフレームの品質重み（設定時）で加重平均する |
+| `minHorizonNoise` / `maxHorizonAccuracy` | 星stackのみ。`sigmaClipMean` と同じ外れ値除外の後、残った標本の順位分布の15〜65%（40パーセンタイルを中心とする50%）を平均する。両端で順位区間の一部だけが入る標本は、その割合を重みにする |
 
-最後に選択した [BlendPolicy](./blending-algorithm.md) で空と地上を合成する。
+Min Horizon Noiseは地平線マスクを広めにぼかして境界をなじませる。Max Horizon Accuracyは位置合わせ前に各フレームの空を切り出し、地上の写り込みを抑え、追加のぼかしなしで合成する。どちらも星stackで選ぶと「星像保護」の地平線設定より優先される。地上固定を使わない場合や地上マスクがない場合、出力は同じになる。Starry Landscape Stackerの公開説明に沿った独自実装で、外れ値判定やマスク処理が同一とは限らない。
+
+Drizzle Integrationは「星像保護」でRGB Drizzle 3×を選んだ場合は縦横3倍、それ以外は縦横2倍で出力する。入力画素を一辺0.8 pxの正方形とみなし、その中心を位置合わせの変換で投影する近似を使う。どのコマも覆わない箇所は最初の採用コマの補間画像で補う。地上マスクで分離した地上には星の位置合わせを適用せず、同じ出力サイズに拡大して指定の地上stack方式で統合する。出力は最大1億6000万画素。CFA/Bayer Drizzleには対応しない。
+細部の復元には、1画素未満のずれ方が異なる複数のコマが必要で、出力倍率分の解像度向上を保証するものではない。
+
+最後に選択した [BlendPolicy](./blending-algorithm.md) と地平線設定に従って空と地上を合成する。
 選択した方式の結果に外れ値を戻さないよう、追加の平均混合・全体ゲイン調整・自動平滑化は行わない。
+
+追加の外れ値除外方式はSirilを参考にしたAstrux独自の実装。MAD・中央値置換・Winsorized・線形フィットは既存の係数 $k$ を上下共通で使い、除外・置換の反復は最大5回とする。線形フィットは4標本未満、MAD・中央値置換・Winsorizedは3標本未満では処理せず平均する。
 
 ## 4. 工程別テスト
 
@@ -44,7 +62,7 @@
 | --- | --- |
 | `StackRegistrationTests` | 原寸での重心測定、変換モデルの選択とワープ、外れ値や局所に偏った対応の除外、地上の固定、同梱の実写5枚 |
 | `StackBackgroundNormalizerTests` | マスクと共通領域だけで背景を補正し、星のコントラストを保持 |
-| `StackPixelCombinerTests` | 6方式の画素値、反復クリッピング、欠損と黒の区別 |
+| `StackPixelCombinerTests` | 画素単位の統合、反復クリッピング、欠損と黒の区別 |
 
 コマンドから1スイートだけ実行する例:
 
@@ -70,4 +88,6 @@ xcodebuild -project Astrux.xcodeproj -scheme Astrux \
 - [Siril: Dynamic PSF](https://siril.readthedocs.io/en/stable/Dynamic-PSF.html): 局所背景と星像を用いた中心位置測定の考え方。
 - [Astropy: mad_std](https://docs.astropy.org/en/stable/api/astropy.stats.mad_std.html): MAD から頑健な残差スケールを推定。
 - [Siril: Stacking](https://siril.readthedocs.io/en/stable/preprocessing/stacking.html): 加算型の背景補正、欠損を除いた画素ごとの統合。
+- [Sirilの外れ値除外実装](https://github.com/gnthibault/siril/blob/master/src/stacking/rejection_float.c): 追加方式の判定方法の参照。
+- [NIST: Generalized ESD Test](https://www.itl.nist.gov/div898/handbook/eda/section3/eda35h3.htm): 検定式と検証に用いた臨界値。
 - [Astropy: SigmaClip](https://docs.astropy.org/en/stable/api/astropy.stats.SigmaClip.html): 中央値を中心とした反復クリッピングと無効値の除外。

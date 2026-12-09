@@ -14,9 +14,52 @@ enum StackMode: String, CaseIterable, Identifiable, Codable {
     case max
     case percentile
     case sigmaClipMean
+    case kappaSigmaClipping
     case weightedMean
+    case drizzleIntegration
+    case minHorizonNoise
+    case maxHorizonAccuracy
+    case sum
+    case min
+    case percentileClipMean
+    case madClipMean
+    case medianSigmaClipMean
+    case winsorizedSigmaClipMean
+    case linearFitClipMean
+    case generalizedESDMean
 
     var id: String { rawValue }
+
+    nonisolated func skySampling(using sampling: StarProtection.Sampling) -> StarProtection.Sampling {
+        guard self == .drizzleIntegration, sampling.scale == 1 else { return sampling }
+        return .drizzle2
+    }
+
+    var supportsSkyFrameWeighting: Bool {
+        self == .mean || self == .weightedMean || self == .drizzleIntegration
+    }
+
+    nonisolated var horizonOverride: StarProtection.Horizon? {
+        switch self {
+        case .minHorizonNoise: .noise
+        case .maxHorizonAccuracy: .accuracy
+        default: nil
+        }
+    }
+
+    nonisolated var isSkyOnly: Bool {
+        self == .drizzleIntegration || horizonOverride != nil
+    }
+
+    var usesSigmaClipping: Bool {
+        switch self {
+        case .sigmaClipMean, .kappaSigmaClipping, .minHorizonNoise, .maxHorizonAccuracy,
+            .madClipMean, .medianSigmaClipMean, .winsorizedSigmaClipMean, .linearFitClipMean:
+            true
+        default:
+            false
+        }
+    }
 
     var displayName: String {
         switch self {
@@ -25,7 +68,19 @@ enum StackMode: String, CaseIterable, Identifiable, Codable {
         case .max: return "max"
         case .percentile: return "percentile(p)"
         case .sigmaClipMean: return "sigma_clip_mean"
+        case .kappaSigmaClipping: return "Kappa-Sigma Clipping"
         case .weightedMean: return "weighted_mean"
+        case .drizzleIntegration: return "Drizzle Integration"
+        case .minHorizonNoise: return "Min Horizon Noise"
+        case .maxHorizonAccuracy: return "Max Horizon Accuracy"
+        case .sum: return "Sum"
+        case .min: return "Pixel Minimum"
+        case .percentileClipMean: return "Average + Percentile Clipping"
+        case .madClipMean: return "Average + MAD Clipping"
+        case .medianSigmaClipMean: return "Average + Median Sigma Clipping"
+        case .winsorizedSigmaClipMean: return "Average + Winsorized Sigma Clipping"
+        case .linearFitClipMean: return "Average + Linear Fit Clipping"
+        case .generalizedESDMean: return "Average + Generalized ESD"
         }
     }
 
@@ -41,8 +96,32 @@ enum StackMode: String, CaseIterable, Identifiable, Codable {
             return "上位p分位を使って強調と外れ値耐性を調整できる。"
         case .sigmaClipMean:
             return "σクリップ後の平均で外れ値除去と低ノイズを両立。"
+        case .kappaSigmaClipping:
+            return "平均からの偏差で外れ値を反復除外し、残った画素を平均化。"
         case .weightedMean:
             return "背景の明るさが基準フレームに近い画像を優先して平均化。"
+        case .drizzleIntegration:
+            return "写真間のサブピクセルのずれを利用し、空をより細かい画素格子に再構成。"
+        case .minHorizonNoise:
+            return "外れ値除外後にトリム平均し、地平線を広くなじませてノイズを抑える。"
+        case .maxHorizonAccuracy:
+            return "外れ値除外後にトリム平均し、地平線付近で星の重複を抑える。"
+        case .sum:
+            return "有効な画素値を足し合わせる。表示・書き出し範囲を超える明部は白飛びする場合がある。"
+        case .min:
+            return "同じ位置の有効な画素値のうち、最も暗い値を残す。"
+        case .percentileClipMean:
+            return "中央値から下20%・上10%を超えて離れた値を除き、残りを平均する。"
+        case .madClipMean:
+            return "中央値からの絶対偏差の中央値でばらつきを推定し、外れ値を除いて平均する。"
+        case .medianSigmaClipMean:
+            return "外れ値を除かず中央値で置き換えてから平均する。"
+        case .winsorizedSigmaClipMean:
+            return "極端な値を丸めてばらつきを推定し、元の値から外れ値を除いて平均する。"
+        case .linearFitClipMean:
+            return "画素値を暗い順に並べ、当てはめた直線から離れる値を除いて平均する。"
+        case .generalizedESDMean:
+            return "正規分布を仮定した検定で外れ値を最大20%まで除いて平均する。"
         }
     }
 
@@ -58,8 +137,22 @@ enum StackMode: String, CaseIterable, Identifiable, Codable {
             return "I = percentile(F_1 ... F_N, p)"
         case .sigmaClipMean:
             return "S = {F_i | |F_i-median(S)| <= kσ} (反復), I = mean(S)"
+        case .kappaSigmaClipping:
+            return "S = {F_i | |F_i-mean(S)| <= kσ} (反復), I = mean(S)"
         case .weightedMean:
             return "I = Σ(w_i * F_i) / Σw_i"
+        case .drizzleIntegration:
+            return "I = Σ(A_i * w_i * F_i) / Σ(A_i * w_i)"
+        case .minHorizonNoise, .maxHorizonAccuracy:
+            return "S = sigma_clip(F), I = trimmed_mean(S, P15...P65)"
+        case .sum: return "I = Σ F_i"
+        case .min: return "I = min(F_1 ... F_N)"
+        case .percentileClipMean: return "I = mean({F_i | -0.2|M| <= F_i-M <= 0.1|M|})"
+        case .madClipMean: return "I = mean(MAD_clip(F))"
+        case .medianSigmaClipMean: return "I = mean(sigma_replace_with_median(F))"
+        case .winsorizedSigmaClipMean: return "I = mean(winsorized_sigma_clip(F))"
+        case .linearFitClipMean: return "I = mean(linear_fit_clip(F))"
+        case .generalizedESDMean: return "I = mean(ESD_clip(F))"
         }
     }
 }

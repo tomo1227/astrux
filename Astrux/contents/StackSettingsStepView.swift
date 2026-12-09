@@ -5,6 +5,7 @@ struct StackSettingsStepView: View {
     @Binding var selectedCustomPresetID: UUID?
     @Binding var skyStackMode: StackMode
     @Binding var groundStackMode: StackMode
+    let skySampling: StarProtection.Sampling
     @Binding var blendPolicy: BlendPolicy
     @Binding var percentileValue: Double
     @Binding var sigmaClipSigma: Double
@@ -94,12 +95,24 @@ struct StackSettingsStepView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
+            if skyStackMode == .drizzleIntegration {
+                let scale = Int(skyStackMode.skySampling(using: skySampling).scale)
+                Text("出力は縦横\(scale)倍（最大1億6000万画素）。倍率は「星像保護」のRGB Drizzle設定で変更できます。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if skyStackMode.horizonOverride != nil {
+                Text("地上固定と地上マスクが有効な場合、この方式の地平線処理が「星像保護」の設定に優先します。マスクがない場合、両方式の結果は同じです。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             HStack(spacing: 12) {
                 Text("地上stackポリシー")
                     .font(.subheadline)
                 Spacer(minLength: 8)
                 Picker("", selection: $groundStackMode) {
-                    ForEach(AlgorithmRegistry.availableStackPolicies()) { mode in
+                    ForEach(AlgorithmRegistry.availableStackPolicies().filter { !$0.isSkyOnly }) { mode in
                         Text(mode.displayName).tag(mode)
                     }
                 }
@@ -137,9 +150,9 @@ struct StackSettingsStepView: View {
                 }
             }
 
-            if skyStackMode == .sigmaClipMean || groundStackMode == .sigmaClipMean {
+            if skyStackMode.usesSigmaClipping || groundStackMode.usesSigmaClipping {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("sigma clipping係数 k: \(String(format: "%.1f", sigmaClipSigma))")
+                    Text("σクリッピング係数 k: \(String(format: "%.1f", sigmaClipSigma))")
                         .font(.caption)
                     Slider(value: $sigmaClipSigma, in: 1.6...4.0, step: 0.1)
                         .resetSliderOnDoubleClick($sigmaClipSigma, to: defaultRecommendation.sigmaClipSigma)
@@ -179,7 +192,7 @@ struct StackSettingsStepView: View {
                     .foregroundStyle(.secondary)
             }
 
-            Text("外れ値対策: sigma clipping は平均 μ から kσ を超える画素を除外し、飛行機・衛星・ホットピクセルの影響を抑えます。")
+            Text("外れ値対策: σクリップは中央値、Kappa-Sigma Clippingは平均から kσ を超える画素を反復して除外します。")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
 

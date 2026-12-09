@@ -1744,6 +1744,7 @@ struct ContentView: View {
                     selectedCustomPresetID: $selectedCustomPresetID,
                     skyStackMode: $stackMode,
                     groundStackMode: $groundStackMode,
+                    skySampling: starProtection.sampling,
                     blendPolicy: $blendPolicy,
                     percentileValue: $percentileValue,
                     sigmaClipSigma: $sigmaClipSigma,
@@ -2576,16 +2577,21 @@ struct ContentView: View {
         let images = order.map { sourceImages[$0] }
         var options = starProtection
         options.excludedFrames = Set(order.indices.filter { starProtection.excludedFrames.contains(order[$0]) })
-        if stackMode != .mean && stackMode != .weightedMean { options.weighting = .none }
+        if !stackMode.supportsSkyFrameWeighting { options.weighting = .none }
         guard images.count - options.excludedFrames.count >= 2 else {
             reportStackError("空のスタックには、除外していない写真が2枚以上必要です。")
             return
         }
-        if options.sampling.scale > 1, let reference = images.first,
+        let scale = stackMode.skySampling(using: options.sampling).scale
+        if scale > 1, let reference = images.first,
             let extent = ImageStackProcessor.normalizedCIImage(from: reference)?.extent
         {
-            if extent.width * extent.height * options.sampling.scale * options.sampling.scale > 160_000_000 {
-                reportStackError("Drizzle出力が1億6000万画素を超えます。倍率を下げてください。")
+            if extent.width * extent.height * scale * scale > StackResampler.maximumDrizzlePixelCount {
+                reportStackError(
+                    scale > 2
+                        ? "Drizzle出力が1億6000万画素を超えます。倍率を下げてください。"
+                        : "Drizzle出力が1億6000万画素を超えます。入力画像を小さくするか、Drizzleを解除してください。"
+                )
                 return
             }
         }

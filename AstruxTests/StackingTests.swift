@@ -61,7 +61,8 @@ struct StarProtectionTests {
         #expect(abs(pixel[0] / pixel[3] - 0.31) < 0.002)
     }
 
-    @Test func drizzleMeanUsesFractionalCoverage() throws {
+    @Test(arguments: zip([StackMode.mean, .drizzleIntegration], [Float(0.36), 0.42857]))
+    func drizzleUsesFractionalCoverage(mode: StackMode, expected: Float) throws {
         let context = CIContext()
         let bounds = CGRect(x: 0, y: 0, width: 1, height: 1)
         let solid = grayImage([0.3], width: 1, height: 1)
@@ -70,14 +71,49 @@ struct StarProtectionTests {
             bytesPerRow: 16, size: bounds.size, format: .RGBAf, colorSpace: StackPixelCombiner.colorSpace)
         let combined = try #require(
             StackPixelCombiner.combine(
-                [solid, partial], weights: [1, 1], mode: .mean, percentile: 0.5, sigma: 2.5,
+                [solid, partial], weights: [1, 3], mode: mode, percentile: 0.5, sigma: 2.5,
                 extent: bounds, context: context, fractionalCoverage: true))
-        #expect(abs(rgba(combined, at: .zero, context: context)[0] - 0.36) < 0.002)
+        #expect(abs(rgba(combined, at: .zero, context: context)[0] - expected) < 0.002)
     }
 }
 
 @MainActor
 struct StackPixelCombinerTests {
+    nonisolated private static let sirilCases: [(StackMode, [Float], Float)] = [
+        (.sum, [0.12, 0.18, 0.24], 0.54),
+        (.min, [0.2, 0, 0.1], 0),
+        (.percentileClipMean, [0.02, 0.27, 0.28, 0.30, 0.31, 0.32, 0.36, 0.90], 0.296),
+        (.percentileClipMean, [-0.38, -0.32, -0.29, -0.27], -0.305),
+        (.madClipMean, [0.2, 0.21, 0.22, 0.23, 0.24, 0.7, 0.8], 0.22),
+        (.medianSigmaClipMean, [0.18, 0.19, 0.20, 0.21, 0.22, 0.23, 0.24, 0.25, 0.9], 0.21556),
+        (.winsorizedSigmaClipMean, [0.20, 0.22, 0.24, 0.26, 0.28, 0.30, 0.54, 0.58], 0.25),
+        (.linearFitClipMean, (0...8).map { Float(8 + $0) / 64 } + [0.9], 0.1875),
+        (.generalizedESDMean, Array(repeating: 0.2, count: 10) + [0.8, 0.8], 0.2),
+        (.generalizedESDMean, [0.16, 0.17, 0.18, 0.19, 0.20, 0.21, 0.22, 0.23, 0.24, 0.28], 0.208),
+    ]
+
+    @Test(arguments: sirilCases)
+    func integratesUsingTheSelectedSirilInspiredPolicy(mode: StackMode, values: [Float], expected: Float) throws {
+        let frames = values.reversed().map { grayImage([$0], width: 1, height: 1) }
+        let context = CIContext()
+        let bounds = CGRect(x: 0, y: 0, width: 2, height: 1)
+        let combined = try #require(
+            StackPixelCombiner.combine(
+                frames, weights: Array(repeating: 1, count: frames.count), mode: mode,
+                percentile: 0.75, sigma: 2.5, extent: bounds, context: context))
+        let pixel = rgba(combined, at: .zero, context: context)
+        #expect(abs(pixel[0] - expected) < 0.001)
+        #expect(pixel[3] == 1)
+        #expect(rgba(combined, at: CGPoint(x: 1, y: 0), context: context)[3] == 0)
+    }
+
+    @Test func generalizedESDMatchesPublishedCriticalValues() {
+        let critical = StackRejection.esdCriticalValues(upTo: 54)
+        // Rosner's worked example in the NIST Engineering Statistics Handbook.
+        #expect(abs(critical[54] - 3.1588) < 0.0001)
+        #expect(abs(critical[53] - 3.1514) < 0.0001)
+    }
+
     @Test func rendersStripsInOrderWithoutGapsAtFullWidth() throws {
         let context = CIContext()
         let extent = CGRect(x: 8, y: 10, width: 2048, height: 520)
@@ -110,8 +146,8 @@ struct StackPixelCombinerTests {
 
     @Test(
         arguments: zip(
-            [StackMode.mean, .median, .max, .percentile, .sigmaClipMean, .weightedMean],
-            [0.310, 0.200, 0.900, 0.250, 0.21167, 0.24444] as [Float]
+            [StackMode.mean, .median, .max, .percentile, .sigmaClipMean, .kappaSigmaClipping, .weightedMean],
+            [0.310, 0.200, 0.900, 0.250, 0.21167, 0.310, 0.24444] as [Float]
         ))
     func combinesEachPixelByTheSelectedMode(mode: StackMode, expected: Float) throws {
         let values: [Float] = [0.18, 0.19, 0.20, 0.20, 0.20, 0.30, 0.90]
@@ -154,6 +190,64 @@ struct StackPixelCombinerTests {
                 percentile: 0.5, sigma: 2.2, extent: frames[0].extent, context: context
             ))
         #expect(abs(rgba(result, at: .zero, context: context)[0] - 0.2) < 0.001)
+    }
+
+    @Test func kappaSigmaClipsIterativelyAroundTheMean() throws {
+        let frames = ([0.18, 0.19, 0.20, 0.20, 0.20, 0.30, 0.90] as [Float]).map {
+            grayImage([$0], width: 1, height: 1)
+        }
+        let context = CIContext()
+        let result = try #require(
+            StackPixelCombiner.combine(
+                frames, weights: Array(repeating: 1, count: frames.count), mode: .kappaSigmaClipping,
+                percentile: 0.5, sigma: 2, extent: frames[0].extent, context: context
+            ))
+        #expect(abs(rgba(result, at: .zero, context: context)[0] - 0.194) < 0.001)
+    }
+
+    @Test func kappaSigmaRejectsHighAndLowOutliers() throws {
+        let values: [Float] = [0.1, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.9]
+        let frames = values.map { grayImage([$0], width: 1, height: 1) }
+        let context = CIContext()
+        let result = try #require(
+            StackPixelCombiner.combine(
+                frames, weights: Array(repeating: 1, count: frames.count), mode: .kappaSigmaClipping,
+                percentile: 0.5, sigma: 1.6, extent: frames[0].extent, context: context
+            ))
+        #expect(abs(rgba(result, at: .zero, context: context)[0] - 0.4) < 0.001)
+    }
+
+    @Test(arguments: [
+        ([Float(0.2)], Float(0.2)),
+        ([Float(0.2), 0.8], Float(0.5)),
+        ([Float(0.2), 0.2, 0.2], Float(0.2)),
+    ])
+    func kappaSigmaHandlesFewOrEqualSamples(values: [Float], expected: Float) throws {
+        let frames = values.map { grayImage([$0], width: 1, height: 1) }
+        let context = CIContext()
+        let result = try #require(
+            StackPixelCombiner.combine(
+                frames, weights: Array(repeating: 1, count: frames.count), mode: .kappaSigmaClipping,
+                percentile: 0.5, sigma: 2, extent: frames[0].extent, context: context
+            ))
+        #expect(abs(rgba(result, at: .zero, context: context)[0] - expected) < 0.001)
+    }
+
+    @Test(arguments: [StackMode.minHorizonNoise, .maxHorizonAccuracy])
+    func horizonPoliciesClipBeforeAveragingTheP15ToP65Ranks(mode: StackMode) throws {
+        let values: [Float] = [0, 0.1, 0.2, 0.3, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 3]
+        let frames = values.enumerated().map { index, value in
+            let full = grayImage([value, index == 0 ? 0.2 : 0.8], width: 2, height: 1)
+            return index < 2 ? full : full.cropped(to: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        let context = CIContext()
+        let result = try #require(
+            StackPixelCombiner.combine(
+                frames, weights: Array(repeating: 1, count: frames.count), mode: mode,
+                percentile: 0.9, sigma: 2.5, extent: frames[0].extent, context: context))
+
+        #expect(abs(rgba(result, at: .zero, context: context)[0] - 0.33) < 0.001)
+        #expect(abs(rgba(result, at: CGPoint(x: 1, y: 0), context: context)[0] - 0.38) < 0.001)
     }
 }
 
@@ -421,7 +515,40 @@ struct StackRegistrationTests {
         #expect(rgba(output, at: CGPoint(x: 21, y: 78), context: context)[0] < 0.1)
     }
 
-    @Test func drizzleCanExcludeASkyFrameWithoutDroppingItsGround() throws {
+    @Test func horizonStackPoliciesOverrideTheSavedHorizonTreatment() throws {
+        let sky = starField()
+        let ground = grayImage(Array(repeating: 0.8, count: 128 * 16), width: 128, height: 16)
+        let context = CIContext()
+        let frames = [sky, movedSky(sky)].map { ground.composited(over: $0) }
+        let images = try frames.map { frame in
+            StackImage(cgImage: try #require(context.createCGImage(frame, from: sky.extent)))
+        }
+        let mask = Array(repeating: UInt8(0), count: 56) + Array(repeating: UInt8(255), count: 8)
+        var protection = StarProtection()
+        protection.horizon = .accuracy
+        let noise = try #require(stack(images, groundMask: mask, skyMode: .minHorizonNoise, protection: protection))
+        protection.horizon = .noise
+        let accuracy = try #require(
+            stack(images, groundMask: mask, skyMode: .maxHorizonAccuracy, protection: protection))
+        let noiseImage = try #require(ciImage(noise.image))
+        let accuracyImage = try #require(ciImage(accuracy.image))
+
+        let nearHorizon = CGPoint(x: 26, y: 18)
+        #expect(rgba(accuracyImage, at: nearHorizon, context: context)[0] < 0.09)
+        #expect(rgba(noiseImage, at: nearHorizon, context: context)[0] > 0.14)
+        let groundPoint = CGPoint(x: 26, y: 5)
+        #expect(abs(rgba(accuracyImage, at: groundPoint, context: context)[0] - 0.8) < 0.02)
+        #expect(abs(rgba(noiseImage, at: groundPoint, context: context)[0] - 0.8) < 0.02)
+    }
+
+    @Test(arguments: [
+        (StackMode.mean, StarProtection.Sampling.drizzle2, 2),
+        (.drizzleIntegration, .automatic, 2),
+        (.drizzleIntegration, .drizzle3, 3),
+    ])
+    func drizzleCanExcludeASkyFrameWithoutDroppingItsGround(
+        skyMode: StackMode, sampling: StarProtection.Sampling, factor: Int
+    ) throws {
         let sky = starField()
         let context = CIContext()
         let foreground = grayImage(Array(repeating: 0.9, count: 16), width: 4, height: 4)
@@ -433,15 +560,47 @@ struct StackRegistrationTests {
         let mask = Array(repeating: UInt8(0), count: 56) + Array(repeating: UInt8(255), count: 8)
         var protection = StarProtection()
         protection.excludedFrames = [2]
-        protection.sampling = .drizzle2
+        protection.sampling = sampling
         protection.horizon = .accuracy
-        let result = try #require(stack(images, groundMask: mask, protection: protection))
+        let result = try #require(stack(images, groundMask: mask, skyMode: skyMode, protection: protection))
         let output = try #require(ciImage(result.image))
 
         #expect(result.alignedFrameCount == 2)
-        #expect(output.extent.size == CGSize(width: 256, height: 256))
-        #expect(rgba(output, at: CGPoint(x: 143, y: 15), context: context)[0] > 0.25)
-        #expect(rgba(output, at: CGPoint(x: 39, y: 59), context: context)[0] > 0.55)
+        #expect(output.extent.size == CGSize(width: 128 * factor, height: 128 * factor))
+        #expect(rgba(output, at: CGPoint(x: 71 * factor + 1, y: 7 * factor + 1), context: context)[0] > 0.25)
+        #expect(rgba(output, at: CGPoint(x: 19 * factor + 1, y: 29 * factor + 1), context: context)[0] > 0.55)
+    }
+
+    @Test func drizzlePlacesAHalfPixelShiftOnTheFinerGrid() throws {
+        let context = CIContext()
+        let bounds = CGRect(x: 0, y: 0, width: 128, height: 128)
+        let reference = grayImage(Array(repeating: 0.2, count: 128 * 128), width: 128, height: 128)
+        let stamp = grayImage([0.8], width: 1, height: 1)
+            .transformed(by: CGAffineTransform(translationX: 40, y: 40))
+        let moving = stamp.composited(over: reference)
+        let matches = stars.map { x, y in
+            StarAlignment.Match(
+                reference: CGPoint(x: CGFloat(x) + 0.5, y: CGFloat(y)),
+                moving: CGPoint(x: x, y: y))
+        }
+        let alignment = try #require(
+            StarAlignment.refine(matches, coarse: .identity, extent: bounds, searchRadius: 5))
+        let fixed = try #require(
+            StackResampler.warp(reference, alignment: nil, extent: bounds, sampling: .drizzle2, reduceDistortion: false)
+        )
+        let shifted = try #require(
+            StackResampler.warp(
+                moving, alignment: alignment, extent: bounds, sampling: .drizzle2, reduceDistortion: false))
+        let result = try #require(
+            StackPixelCombiner.combine(
+                [fixed, shifted], weights: [1, 3], mode: .drizzleIntegration, percentile: 0.5, sigma: 2.5,
+                extent: CGRect(x: 80, y: 80, width: 4, height: 1), context: context, fractionalCoverage: true))
+
+        for (x, expected) in zip(80...83, [Float(0.2), 0.65, 0.65, 0.2]) {
+            let pixel = rgba(result, at: CGPoint(x: x, y: 80), context: context)
+            #expect(abs(pixel[0] - expected) < 0.002)
+            #expect(pixel[3] == 1)
+        }
     }
 
     #if STACK_PERFORMANCE_TEST
@@ -605,11 +764,12 @@ struct StackRegistrationTests {
     }
 
     private func stack(
-        _ images: [StackImage], groundMask: [UInt8], policy: BlendPolicy = .hardMask, groundMode: StackMode = .mean,
+        _ images: [StackImage], groundMask: [UInt8], policy: BlendPolicy = .hardMask,
+        skyMode: StackMode = .mean, groundMode: StackMode = .mean,
         protection: StarProtection = StarProtection()
     ) -> (image: StackImage, alignedFrameCount: Int)? {
         ImageStackProcessor.buildStackedImage(
-            from: images, skyMode: .mean, groundMode: groundMode, blendPolicy: policy, percentile: 0.75,
+            from: images, skyMode: skyMode, groundMode: groundMode, blendPolicy: policy, percentile: 0.75,
             sigmaClipSigma: 2.5, weightedStarBoost: 1, featherRadius: 0.02, exposureCompensation: 0,
             preserveForeground: !groundMask.isEmpty, selectedDetectedStars: [],
             groundBrushMask: groundMask, brushMaskResolution: 8, starProtection: protection
