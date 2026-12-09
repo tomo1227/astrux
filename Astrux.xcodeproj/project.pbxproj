@@ -21,9 +21,22 @@
 		55430CB12FD3693800580A32 /* AstruxTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AstruxTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		01D5260D0E2D4847B2E5A1C0 /* Exceptions for "Astrux" folder in "Astrux" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 55430C9B2FD3693700580A32 /* Astrux */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		55430C9E2FD3693700580A32 /* Astrux */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				01D5260D0E2D4847B2E5A1C0 /* Exceptions for "Astrux" folder in "Astrux" target */,
+			);
 			path = Astrux;
 			sourceTree = "<group>";
 		};
@@ -328,12 +341,12 @@
 				DEVELOPMENT_TEAM = LLMM2L4997;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Astrux/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Astrux;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "スタックした星景写真をカメラロールへ保存するために使用します。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -341,9 +354,9 @@
 					"@executable_path/Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.5;
-				MARKETING_VERSION = 1.0;
-				MTL_COMPILER_FLAGS = "$(inherited) -fcikernel";
+				MARKETING_VERSION = 1.0.0;
 				MTLLINKER_FLAGS = "$(inherited) -fcikernel";
+				MTL_COMPILER_FLAGS = "$(inherited) -fcikernel";
 				PRODUCT_BUNDLE_IDENTIFIER = com.tomokiota.StarStacker;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -371,12 +384,12 @@
 				DEVELOPMENT_TEAM = LLMM2L4997;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Astrux/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Astrux;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "スタックした星景写真をカメラロールへ保存するために使用します。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -384,9 +397,9 @@
 					"@executable_path/Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.5;
-				MARKETING_VERSION = 1.0;
-				MTL_COMPILER_FLAGS = "$(inherited) -fcikernel";
+				MARKETING_VERSION = 1.0.0;
 				MTLLINKER_FLAGS = "$(inherited) -fcikernel";
+				MTL_COMPILER_FLAGS = "$(inherited) -fcikernel";
 				PRODUCT_BUNDLE_IDENTIFIER = com.tomokiota.StarStacker;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
