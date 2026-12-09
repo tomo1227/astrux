@@ -1,4 +1,4 @@
-# StarStacker
+# Astrux
 
 iPhone・iPad・Macで星景写真を位置合わせスタックするアプリです。SLSライクなワークフローを目標に、ProRAW/HEIF/JPEGの複数枚入力から、星空を揃えてノイズを低減し、地上を自然に保持することを目指します。
 
@@ -47,7 +47,7 @@ Before / After 比較中は、画像上のドラッグで工程パネルは開�
 
 ## ビルド
 
-Xcodeで [StarStacker.xcodeproj](./StarStacker.xcodeproj) を開き、実行先に `My Mac` または iPhone・iPad を選択してください。対応OSは macOS 26.5以降、iOS・iPadOS 26.5以降です。
+Xcodeで [Astrux.xcodeproj](./Astrux.xcodeproj) を開き、実行先に `My Mac` または iPhone・iPad を選択してください。対応OSは macOS 26.5以降、iOS・iPadOS 26.5以降です。
 
 コマンドラインでは `make build` で Mac 向けにビルドし、`make run` で起動できます。`make test` は共有スキームのユニットテストを実行します。iOS Simulator を使う場合は、たとえば `make test DESTINATION='platform=iOS Simulator,name=iPhone 17'` のように、インストール済みのデバイスを指定してください。
 

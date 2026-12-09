@@ -86,7 +86,7 @@ nonisolated enum StackResampler {
     }
 
     private static let kernel: CIKernel? = {
-        let logger = Logger(subsystem: "StarStacker", category: "StackResampler")
+        let logger = Logger(subsystem: "Astrux", category: "StackResampler")
         guard let url = Bundle.main.url(forResource: "default", withExtension: "metallib") else {
             logger.error("The bundled Metal library is missing.")
             return nil

@@ -3,7 +3,7 @@ import Foundation
 import ImageIO
 import Testing
 
-@testable import StarStacker
+@testable import Astrux
 
 @MainActor
 private func grayImage(_ values: [Float], width: Int, height: Int) -> CIImage {

@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 import Testing
 
-@testable import StarStacker
+@testable import Astrux
 
 struct ProjectImageCacheTests {
     @Test func restoresSharpenedImageSeparatelyInStackOrientation() async throws {

@@ -2,8 +2,8 @@
 
 CONFIGURATION ?= Debug
 DESTINATION ?= platform=macOS
-SWIFT_PATHS ?= StarStacker StarStackerTests tools/swift
-XCODEBUILD := xcodebuild -project StarStacker.xcodeproj -scheme StarStacker \
+SWIFT_PATHS ?= Astrux AstruxTests tools/swift
+XCODEBUILD := xcodebuild -project Astrux.xcodeproj -scheme Astrux \
 	-destination "$(DESTINATION)" -derivedDataPath .build
 .PHONY: build test run lint complex format fmt apm_ci apm_audit
 
@@ -15,7 +15,7 @@ test:
 
 run: override DESTINATION = platform=macOS
 run: build
-	open ".build/Build/Products/$(CONFIGURATION)/StarStacker.app"
+	open ".build/Build/Products/$(CONFIGURATION)/Astrux.app"
 
 lint:
 	xcrun swift-format lint --strict --recursive $(SWIFT_PATHS)

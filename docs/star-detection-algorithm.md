@@ -5,7 +5,7 @@
 - ホットピクセル、地上光、線状ノイズを抑制する
 
 対象実装:
-- StarStacker/ImageStackProcessor.swift
+- Astrux/ImageStackProcessor.swift
 
 フローチャート:
 - algorithm-flowcharts.md の「2. 星検出（Native DoG）」

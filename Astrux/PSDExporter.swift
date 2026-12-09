@@ -1,6 +1,6 @@
 //
 //  PSDExporter.swift
-//  StarStacker
+//  Astrux
 //
 
 import CoreGraphics

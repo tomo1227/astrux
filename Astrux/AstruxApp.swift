@@ -1,6 +1,6 @@
 //
-//  StarStackerApp.swift
-//  StarStacker
+//  AstruxApp.swift
+//  Astrux
 //
 //  Created by Tomoki Ota on 2026/06/06.
 //
@@ -8,12 +8,12 @@
 import SwiftUI
 
 @main
-struct StarStackerApp: App {
+struct AstruxApp: App {
     @StateObject private var store = ProjectStore()
 
     var body: some Scene {
         #if os(macOS)
-        Window("StarStacker", id: "main") {
+        Window("Astrux", id: "main") {
             home
                 .frame(minWidth: 780, minHeight: 540)
         }

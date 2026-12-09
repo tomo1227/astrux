@@ -13,7 +13,7 @@ nonisolated enum ProjectImageCache {
         let properties: [CFString: Any]
     }
 
-    private static let logger = Logger(subsystem: "StarStacker", category: "ProjectImageCache")
+    private static let logger = Logger(subsystem: "Astrux", category: "ProjectImageCache")
     static let sharpenedImageFileName = "sharpened_image.tiff"
 
     @concurrent static func loadImages(

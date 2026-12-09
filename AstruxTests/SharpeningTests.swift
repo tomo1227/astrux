@@ -3,7 +3,7 @@ import Foundation
 import ImageIO
 import Testing
 
-@testable import StarStacker
+@testable import Astrux
 
 #if !os(macOS)
 import UIKit

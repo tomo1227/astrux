@@ -10,7 +10,7 @@ from safetensors.torch import load_file
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Export SkyWater-Seg for StarStacker.")
+    parser = argparse.ArgumentParser(description="Export SkyWater-Seg for Astrux.")
     parser.add_argument("--core-ml-only", action="store_true")
     parser.add_argument("--checkpoint", type=Path)
     args = parser.parse_args()
@@ -24,7 +24,7 @@ def main():
     weights = load_file(checkpoint)
     model.load_state_dict({name.removeprefix("_model."): value for name, value in weights.items()})
     sample = torch.zeros(1, 3, 384, 384)
-    destination = Path(__file__).resolve().parents[1] / "StarStacker"
+    destination = Path(__file__).resolve().parents[1] / "Astrux"
 
     with torch.no_grad():
         traced = torch.jit.trace(model, sample)

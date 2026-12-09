@@ -1,17 +1,17 @@
-# StarStackerと他の天体・星景写真ソフトのスタックと合成
+# Astruxと他の天体・星景写真ソフトのスタックと合成
 
 ## アルゴリズムごとの対応
 
 1行につき1つのアルゴリズムまたは処理を取り上げ、各アプリで対応する設定を横に並べます。同じ行でも、閾値や重みの計算まで一致するとは限りません。**×** は直接対応する設定がないこと、**—** は参照資料から対応を確認できなかったことを示します。
 
-| ポリシーの種類 | アルゴリズム名 | StarStackerの場合 | Sirilの場合 | Sequator | DeepSkyStacker | ASTAP | Astro-Stack | Astro Stacker | Astra | Astraios | Seti Astro Suite Pro | Starry Landscape Stacker | 説明 |
+| ポリシーの種類 | アルゴリズム名 | Astruxの場合 | Sirilの場合 | Sequator | DeepSkyStacker | ASTAP | Astro-Stack | Astro Stacker | Astra | Astraios | Seti Astro Suite Pro | Starry Landscape Stacker | 説明 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 星stackポリシー | 単純平均 | `mean` | Average（外れ値除去なし） | — | Average | Average Stacking | Mean | Mean | `average` | Average + 除外なし | Simple Average（等重み時） | — | 同じ位置の画素値を等しい重みで平均する。 |
 | 星stackポリシー | 中央値 | `median` | Median | — | Median | — | Median | Median | `median` | Median + 除外なし | Simple Median | — | 同じ位置の画素値の中央値を取る。 |
 | 星stackポリシー | 最大値 | `max` | Pixel Maximum | — | — | — | — | — | — | — | Max Value | — | 同じ位置で最も明るい値を残す。 |
 | 星stackポリシー | 分位点出力 | `percentile(p)` | × | — | — | — | — | — | — | — | — | — | 指定した分位点そのものを出力する。 |
-| 星stackポリシー | σクリップ平均 | `sigma_clip_mean` | Average + Sigma Clipping | — | Kappa-Sigma Clipping | Sigma clip average | Sigma Clipping / Kappa-Sigma | Sigma-clipped mean | `sigma_clipped_mean` | Average + Sigma Clip | Kappa-Sigma Clipping | — | ばらつきを基準に外れ値を除いて平均する。StarStackerは上下共通、Sirilは上下別の閾値を使う。 |
-| 星stackポリシー | フレーム加重平均 | `weighted_mean` | Average + Weighting | — | — | — | — | — | — | Weighted Average | Simple Average（フレーム重み指定時） | — | 画像ごとに重みを付ける。StarStackerは基準画像との背景差を使う。 |
+| 星stackポリシー | σクリップ平均 | `sigma_clip_mean` | Average + Sigma Clipping | — | Kappa-Sigma Clipping | Sigma clip average | Sigma Clipping / Kappa-Sigma | Sigma-clipped mean | `sigma_clipped_mean` | Average + Sigma Clip | Kappa-Sigma Clipping | — | ばらつきを基準に外れ値を除いて平均する。Astruxは上下共通、Sirilは上下別の閾値を使う。 |
+| 星stackポリシー | フレーム加重平均 | `weighted_mean` | Average + Weighting | — | — | — | — | — | — | Weighted Average | Simple Average（フレーム重み指定時） | — | 画像ごとに重みを付ける。Astruxは基準画像との背景差を使う。 |
 | 星stackポリシー | Percentile Clipping付き平均 | × | Average + Percentile Clipping | — | — | — | — | — | — | Average + Percentile Clip | — | — | 分布の端にある値を除いて平均する。分位点を出力する方式とは異なる。 |
 | 星stackポリシー | MADクリップ平均 | × | Average + MAD Clipping | — | — | — | — | — | — | — | — | — | 中央値からの絶対偏差の中央値（MAD）を使って外れ値を判定する。 |
 | 星stackポリシー | 中央値置換付き平均 | × | Average + Median Sigma Clipping | — | Median Kappa-Sigma Clipping | — | — | — | — | — | — | — | 外れ値を中央値に置き換えて平均する。 |
@@ -45,7 +45,7 @@ Astro-Stack（Hastrabull）は、位置合わせを済ませた画像を取り�
 
 ## 参考
 
-- StarStacker：[スタックアルゴリズム](./stack-algorithm.md)、[合成アルゴリズム](./blending-algorithm.md)
+- Astrux：[スタックアルゴリズム](./stack-algorithm.md)、[合成アルゴリズム](./blending-algorithm.md)
 - Siril：[Stacking](https://siril.readthedocs.io/en/stable/preprocessing/stacking.html)、[Pixel Math](https://siril.readthedocs.io/en/stable/processing/pixelmath.html)
 - Sequator：[Manual](https://sites.google.com/view/sequator/manual)
 - DeepSkyStacker：[Technical Details](https://raw.githubusercontent.com/deepskystacker/DSS/master/Help/english/technical.htm)、[User Guide](https://raw.githubusercontent.com/deepskystacker/DSS/master/Help/english/userguide.htm)

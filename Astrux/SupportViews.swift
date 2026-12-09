@@ -1,6 +1,6 @@
 //
 //  SupportViews.swift
-//  StarStacker
+//  Astrux
 //
 
 import SwiftUI

@@ -65,8 +65,8 @@ output
 rust
 
 # Generated sky segmentation models
-/StarStacker/SkyWaterSeg.mlpackage/
-/StarStacker/SkyWaterModels.bundle/
+/Astrux/SkyWaterSeg.mlpackage/
+/Astrux/SkyWaterModels.bundle/
 
 # APM dependencies
 apm_modules/

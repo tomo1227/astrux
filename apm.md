@@ -1,6 +1,6 @@
 # Copilot スキル
 
-VS Code で StarStacker を開き、Copilot Chat の入力欄で `/` を入力します。候補からスキルを選び、続けて依頼を書いて送信します。
+VS Code で Astrux を開き、Copilot Chat の入力欄で `/` を入力します。候補からスキルを選び、続けて依頼を書いて送信します。
 
 ## APM・Git
 

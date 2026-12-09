@@ -31,7 +31,7 @@ nonisolated enum GroundMaskDetector {
     private static let size = 384
     private static let inputShape = [1, 3, size, size]
     private static let outputShape = [1, 4, size, size]
-    private static let logger = Logger(subsystem: "StarStacker", category: "GroundMaskDetector")
+    private static let logger = Logger(subsystem: "Astrux", category: "GroundMaskDetector")
 
     @concurrent
     static func detect(in image: CIImage, resolution: Int) async throws -> (mask: [UInt8], engine: Engine) {

@@ -2,7 +2,7 @@ import CoreImage
 import Foundation
 import Testing
 
-@testable import StarStacker
+@testable import Astrux
 
 struct GroundMaskDetectorTests {
     @Test func skyClassIsInvertedAndBoundaryCoverageIsPreserved() throws {

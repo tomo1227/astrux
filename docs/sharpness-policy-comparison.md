@@ -1,4 +1,4 @@
-# StarStackerと他の天体・星景写真ソフトの星像シャープネス処理
+# Astruxと他の天体・星景写真ソフトの星像シャープネス処理
 
 [スタック・合成方式の比較](./stack-policy-comparison.md)とは別に、星像の広がりを抑える処理と、統合画像を鮮鋭化する処理を比較します。1行につき1つの処理を並べます。**×** は直接対応する設定がないこと、**—** は参照資料から対応を確認できなかったことを示します。同じ行でも、指標の計算式や処理範囲が同じとは限りません。
 
@@ -6,7 +6,7 @@
 
 FWHM（半値全幅）は星像のピークの半分の高さで測った幅です。同じ画素スケールで比較すると、小さいほど星像が細く写っています。HFD（半光量径）は星の総光量の半分を囲む直径で、FWHMとは異なる指標です。
 
-| 工程・処理 | StarStacker | Siril | PixInsight | Sequator | DeepSkyStacker | ASTAP | Astro-Stack | Astro Stacker | Astra | Astraios | Seti Astro Suite Pro | Starry Landscape Stacker | 説明 |
+| 工程・処理 | Astrux | Siril | PixInsight | Sequator | DeepSkyStacker | ASTAP | Astro-Stack | Astro Stacker | Astra | Astraios | Seti Astro Suite Pro | Starry Landscape Stacker | 説明 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | フレーム選別：星像サイズ・形状 | FWHM / Weighted FWHM / 丸さ / 離心率 / HFD | FWHM / weighted FWHM / roundness | `SubframeSelector`：FWHM / Eccentricity | — | — | HFD順に並べて除外 | FWHMで自動除外 | — | — | — | — | — | 星像が太い、または伸びているコマを統合前に除く。 |
 | フレーム選別：複合品質スコア | Quality / Rank / 係数指定 / 上位％ / プレビューによる手動除外 | — | `SubframeSelector`：評価式を設定 | — | Scoreの上位指定％ | Quality順に並べて除外 | Rank（SNR・FWHM・星数） | 品質レビューで手動除外 | 自動スコア・フレーム選別 | — | — | — | 星像以外の指標も含めて候補を順位付けする。ASTAPのQualityは星数とHFDに基づく。 |
@@ -18,7 +18,7 @@ FWHM（半値全幅）は星像のピークの半分の高さで測った幅で�
 
 DeepSkyStackerのAlignmentにある `Bilinear` / `Bisquared` / `Bicubic` は、公式ガイドでは位置合わせの変換モデルとして説明されているため、補間方式の行には含めていません。
 
-### StarStackerの星像保護設定
+### Astruxの星像保護設定
 
 「マスク」の次にある「星像保護」ステップで、選別、重み付け、補間・再構成、地上固定を設定してから「スタック」に進みます。星像による重み付けは、「スタック」で平均系の方式を選んだ場合に適用されます。自動選別は選んだ指標を正規化して合計し、位置合わせできた候補から上位の指定割合（最低2枚）を採用します。FWHMは星像の広がりから求めたガウス換算値です。丸さと離心率は同じ軸比に基づくので、どちらか一方を使います。カスタム評価はSNR・FWHM・測定できた星数の係数を指定する方式で、任意の式を入力する機能ではありません。
 
@@ -30,7 +30,7 @@ RGB Drizzleは補間方式の代わりに指定します。位置合わせした
 
 デコンボリューションは、点光源がどのように広がって写るかを表す点像分布関数（PSF）などを使い、ぼける前の像を推定する処理です。アンシャープマスクやウェーブレットの強調は、指定した大きさの細部のコントラストを変える処理であり、同じ種類のぼけを復元する機能ではありません。
 
-| 処理 | StarStacker | Siril | PixInsight | Sequator | DeepSkyStacker | ASTAP | Astro-Stack | Astro Stacker | Astra | Astraios | Seti Astro Suite Pro | Starry Landscape Stacker | 説明 |
+| 処理 | Astrux | Siril | PixInsight | Sequator | DeepSkyStacker | ASTAP | Astro-Stack | Astro Stacker | Astra | Astraios | Seti Astro Suite Pro | Starry Landscape Stacker | 説明 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 古典的デコンボリューション | Richardson–Lucy / Split Bregman / Wiener / 空間変動PSF | Richardson–Lucy / Split Bregman / Wiener | `Deconvolution`：正則化Richardson–Lucyなど | — | — | — | — | — | — | Richardson–Lucy、空間変動PSF | — | — | ぼけを推定して補正する。強くかけると星の周囲にリングが出たり、ノイズが目立ったりする。 |
 | アンシャープマスク | アンシャープマスク | `unsharp` | `UnsharpMask` | — | — | — | — | — | — | — | — | — | 元画像とぼかした画像の差を加え、局所コントラストを高める。 |
@@ -38,15 +38,15 @@ RGB Drizzleは補間方式の代わりに指定します。位置合わせした
 | マルチスケール中央値変換による強調 | Multiscale Median Transform | — | `MultiscaleMedianTransform` | — | — | — | — | — | — | — | — | — | 中央値フィルターで作った層を強調する。ウェーブレットの線形処理とは異なる。 |
 | 学習済みモデルによる補正・鮮鋭化 | BlurXTerminator / Cosmic Clarity Sharpen（TIFFで手動連携） | BlurXTerminator（外部CLI連携） | BlurXTerminator（外部モジュール） | — | — | — | — | `AI Star Deconvolution` | — | — | `Cosmic Clarity Sharpen`、BlurXTerminator連携 | — | 製品ごとに対象や出力が異なる。BlurXTerminatorは星とそれ以外の補正量を分けられ、Astro StackerはプレビューとPNG/TIFFに適用し、線形FITには適用しない。 |
 
-### StarStackerの鮮鋭化ステップ
+### Astruxの鮮鋭化ステップ
 
 スタックの次にある「鮮鋭化」で方式を追加し、上から適用する順に並べます。処理は空と地上を合成した画像全体に適用します。元のスタックと鮮鋭化が完了した画像は別々に保存され、プロジェクトを開き直しても比較・書き出しができます。「元のスタックに戻す」で鮮鋭化結果を外せます。方式を適用しなければ、従来どおりスタック結果を書き出します。
 
 内蔵方式は固定のパラメータでリニア輝度を処理します。空間変動PSFは中心側と周辺側で異なるガウスPSFを使う近似で、画像からPSFを測定する方式ではありません。多重解像度の各方式も比較先のソフトの設定や実装を再現するものではありません。タイルの周囲を余分に処理して境界の影響を減らします。
 
-外部方式まで進むと、StarStackerは処理を一時停止します。16ビットのリニアTIFFを書き出し、別途用意したBlurXTerminatorまたはSeti Astro Suite Proで、ストレッチやリサイズをせずに処理します。同じ縦横サイズのTIFFを読み込むと残りの方式を続けます。実行ファイルやモデルは同梱していません。TIFFのビット深度を増やしても、スタック出力の時点で失われた階調は戻りません。
+外部方式まで進むと、Astruxは処理を一時停止します。16ビットのリニアTIFFを書き出し、別途用意したBlurXTerminatorまたはSeti Astro Suite Proで、ストレッチやリサイズをせずに処理します。同じ縦横サイズのTIFFを読み込むと残りの方式を続けます。実行ファイルやモデルは同梱していません。TIFFのビット深度を増やしても、スタック出力の時点で失われた階調は戻りません。
 
-## StarStackerで切り分ける箇所
+## Astruxで切り分ける箇所
 
 フレーム選別と補間は、採用した画素の統合方式とは別に選べます。星像で選別する場合も、地上の統合と空・地上のブレンドは変更せず、空だけに適用できます。一方、重み付けは加重平均の計算に入り、通常の中央値にそのまま適用する設定ではありません。
 
@@ -54,7 +54,7 @@ RGB Drizzleは補間方式の代わりに指定します。位置合わせした
 
 ## 参考
 
-- StarStacker：[スタックアルゴリズム](./stack-algorithm.md)、[星検出アルゴリズム](./star-detection-algorithm.md)、[ワープ実装](../StarStacker/processing/StarAlignment.swift)
+- Astrux：[スタックアルゴリズム](./stack-algorithm.md)、[星検出アルゴリズム](./star-detection-algorithm.md)、[ワープ実装](../Astrux/processing/StarAlignment.swift)
 - Siril：[Stacking](https://siril.readthedocs.io/en/stable/preprocessing/stacking.html)、[Registration](https://siril.readthedocs.io/en/stable/preprocessing/registration.html)、[Drizzle](https://siril.readthedocs.io/en/stable/preprocessing/drizzle.html)、[Deconvolution](https://siril.readthedocs.io/en/stable/processing/deconvolution.html)、[Unsharp](https://siril.readthedocs.io/en/stable/Commands.html#unsharp)、[À Trous Wavelets](https://siril.readthedocs.io/en/stable/processing/atrouwavelets.html)
 - PixInsight：[Image Weighting](https://pixinsight.com/doc/docs/ImageWeighting/ImageWeighting.html)、[Interpolation Algorithms](https://pixinsight.com/doc/docs/InterpolationAlgorithms/InterpolationAlgorithms.html)、[DrizzleIntegration](https://pixinsight.com/forum/index.php?threads/new-drizzleintegration-tool-released.6911/)
 - PixInsightの後処理：[公式のMultiscaleMedianTransform解説](https://pixinsight.com/tutorials/mmt-sharpening/index.html)、[Deconvolutionの使用例](https://jonrista.com/the-astrophotographers-guide/pixinsights/proper-use-of-regularized-richardson-lucy-deconvolution/)、[UnsharpMaskとMultiscaleLinearTransformの使用例](https://chaoticnebula.com/pixinsight-sharpening/)
