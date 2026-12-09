@@ -10,22 +10,26 @@ struct SubtractionPreviewTests {
         let dark = try #require(context.createCGImage(CIImage(color: .black), from: bounds))
         let bright = try #require(context.createCGImage(CIImage(color: .white), from: bounds))
 
-        let brighter = try #require(await SubtractionPreview.render(
-            before: StackImage(cgImage: dark), after: StackImage(cgImage: bright)
-        ))
-        let darker = try #require(await SubtractionPreview.render(
-            before: StackImage(cgImage: bright), after: StackImage(cgImage: dark)
-        ))
-        let unchanged = try #require(await SubtractionPreview.render(
-            before: StackImage(cgImage: bright), after: StackImage(cgImage: bright)
-        ))
+        let brighter = try #require(
+            await SubtractionPreview.render(
+                before: StackImage(cgImage: dark), after: StackImage(cgImage: bright)
+            ))
+        let darker = try #require(
+            await SubtractionPreview.render(
+                before: StackImage(cgImage: bright), after: StackImage(cgImage: dark)
+            ))
+        let unchanged = try #require(
+            await SubtractionPreview.render(
+                before: StackImage(cgImage: bright), after: StackImage(cgImage: bright)
+            ))
 
         func red(_ image: CGImage) -> UInt8 {
             var pixel = [UInt8](repeating: 0, count: 4)
             pixel.withUnsafeMutableBytes { bytes in
                 guard let buffer = bytes.baseAddress else { return }
-                context.render(CIImage(cgImage: image), toBitmap: buffer, rowBytes: 4,
-                               bounds: bounds, format: .RGBA8, colorSpace: nil)
+                context.render(
+                    CIImage(cgImage: image), toBitmap: buffer, rowBytes: 4,
+                    bounds: bounds, format: .RGBA8, colorSpace: nil)
             }
             return pixel[0]
         }

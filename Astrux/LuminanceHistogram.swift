@@ -5,7 +5,8 @@ nonisolated enum LuminanceHistogram {
     private static let binCount = 256
     private static let context = CIContext(options: [.cacheIntermediates: false])
 
-    @concurrent static func compare(before: StackImage, after: StackImage) async -> (before: [Double], after: [Double])? {
+    @concurrent static func compare(before: StackImage, after: StackImage) async -> (before: [Double], after: [Double])?
+    {
         guard !Task.isCancelled, let beforeBins = distribution(of: before),
             !Task.isCancelled, let afterBins = distribution(of: after)
         else { return nil }
@@ -34,8 +35,9 @@ nonisolated enum LuminanceHistogram {
         var rgba = [Float](repeating: 0, count: binCount * 4)
         rgba.withUnsafeMutableBytes { bytes in
             guard let buffer = bytes.baseAddress else { return }
-            context.render(output, toBitmap: buffer, rowBytes: bytes.count, bounds: output.extent,
-                           format: .RGBAf, colorSpace: nil)
+            context.render(
+                output, toBitmap: buffer, rowBytes: bytes.count, bounds: output.extent,
+                format: .RGBAf, colorSpace: nil)
         }
         let counts = stride(from: 0, to: rgba.count, by: 4).map { Double(rgba[$0]) }
         let total = counts.reduce(0, +)

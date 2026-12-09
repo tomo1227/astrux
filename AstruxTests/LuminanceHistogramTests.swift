@@ -10,13 +10,15 @@ struct LuminanceHistogramTests {
         let black = CIImage(color: .black).cropped(to: mixedExtent)
         let white = CIImage(color: .white).cropped(to: CGRect(x: 1, y: 0, width: 1, height: 1))
         let mixed = try #require(context.createCGImage(white.composited(over: black), from: mixedExtent))
-        let bright = try #require(context.createCGImage(
-            CIImage(color: .white), from: CGRect(x: 0, y: 0, width: 3, height: 2)
-        ))
+        let bright = try #require(
+            context.createCGImage(
+                CIImage(color: .white), from: CGRect(x: 0, y: 0, width: 3, height: 2)
+            ))
 
-        let result = try #require(await LuminanceHistogram.compare(
-            before: StackImage(cgImage: mixed), after: StackImage(cgImage: bright)
-        ))
+        let result = try #require(
+            await LuminanceHistogram.compare(
+                before: StackImage(cgImage: mixed), after: StackImage(cgImage: bright)
+            ))
 
         #expect(result.before.count == 256)
         #expect(result.after.count == 256)

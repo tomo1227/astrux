@@ -78,8 +78,8 @@ struct StarProtectionSettingsView: View {
             DisclosureGroup("自動フレーム選別") {
                 automaticSelection
                     #if os(iOS)
-                    // Keep the switch track inside the disclosure group's clipping bounds.
-                    .padding(.trailing, 4)
+                // Keep the switch track inside the disclosure group's clipping bounds.
+                .padding(.trailing, 4)
                     #endif
             }
             DisclosureGroup("フレームを確認・手動除外") {

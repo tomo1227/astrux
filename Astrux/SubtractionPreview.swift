@@ -46,10 +46,11 @@ struct SubtractionPreview: View {
         let extent = after.extent
         let scale = min(extent.width / before.extent.width, extent.height / before.extent.height)
         let scaled = before.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        let aligned = scaled.transformed(by: CGAffineTransform(
-            translationX: extent.midX - scaled.extent.midX,
-            y: extent.midY - scaled.extent.midY
-        ))
+        let aligned = scaled.transformed(
+            by: CGAffineTransform(
+                translationX: extent.midX - scaled.extent.midX,
+                y: extent.midY - scaled.extent.midY
+            ))
 
         let subtract = CIFilter.subtractBlendMode()
         subtract.inputImage = aligned
