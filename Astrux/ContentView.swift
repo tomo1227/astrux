@@ -1618,7 +1618,7 @@ struct ContentView: View {
                 .tag(step.rawValue)
             }
         }
-        .tabViewStyle(.page(indexDisplayMode: .always))
+        .tabViewStyle(.page(indexDisplayMode: .never))
         .frame(height: Self.stepBlockMaxHeight, alignment: .top)
     }
     #endif
