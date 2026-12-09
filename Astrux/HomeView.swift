@@ -6,6 +6,7 @@ struct HomeView: View {
     }
 
     @EnvironmentObject private var store: ProjectStore
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var openedProject: ProjectSelection?
     @State private var editingProject: ProjectSelection?
@@ -15,6 +16,10 @@ struct HomeView: View {
     @State private var showingNewProjectEditor = false
     @State private var draftProject = StackProject.makeDefault(name: "")
     @State private var hasPerformedInitialAutoOpen = false
+
+    private var prominentButtonForeground: AnyShapeStyle {
+        colorScheme == .dark ? AnyShapeStyle(.black) : AnyShapeStyle(.foreground)
+    }
 
     private var dateFormatter: DateFormatter {
         let formatter = DateFormatter()
@@ -58,6 +63,7 @@ struct HomeView: View {
                                     openedProject = ProjectSelection(id: project.id)
                                 } label: {
                                     Text("開く")
+                                        .foregroundStyle(prominentButtonForeground)
                                         .frame(maxWidth: .infinity)
                                 }
                                 .buttonStyle(.borderedProminent)
@@ -97,7 +103,6 @@ struct HomeView: View {
                     }
                 }
             }
-            .navigationTitle("Astrux")
             .toolbar {
                 ToolbarItem(placement: settingsButtonPlacement) {
                     Button("マニュアル", systemImage: "book") {
@@ -119,6 +124,7 @@ struct HomeView: View {
                         showingNewProjectEditor = true
                     } label: {
                         Label("新規", systemImage: "plus")
+                            .foregroundStyle(prominentButtonForeground)
                     }
                     .buttonStyle(.glassProminent)
                     .buttonBorderShape(.capsule)

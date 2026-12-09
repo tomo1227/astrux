@@ -58,8 +58,11 @@ struct SharpeningStepView: View {
                             methods.swapAt(index, index + 1)
                         }
                         .disabled(index == methods.count - 1)
-                        Button("削除：\(method.rawValue)", systemImage: "minus.circle") {
+                        Button {
                             methods.remove(at: index)
+                        } label: {
+                            Label("削除：\(method.rawValue)", systemImage: "minus.circle")
+                                .foregroundStyle(.red)
                         }
                     }
                     .labelStyle(.iconOnly)

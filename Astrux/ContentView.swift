@@ -19,6 +19,7 @@ import UIKit
 
 struct ContentView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Binding var project: StackProject
@@ -745,6 +746,10 @@ struct ContentView: View {
             currentStep = item.rawValue
         } label: {
             Label(item.title, systemImage: item.systemImage)
+                .foregroundStyle(
+                    currentStep == item.rawValue && colorScheme == .dark
+                        ? AnyShapeStyle(.black) : AnyShapeStyle(.foreground)
+                )
                 .fontWeight(currentStep == item.rawValue ? .semibold : .regular)
                 #if os(macOS)
             .frame(maxWidth: .infinity)
