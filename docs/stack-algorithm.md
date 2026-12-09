@@ -1,237 +1,73 @@
 # Stackアルゴリズム詳細
 
-## 1. 目的と前提
-本アプリのstackは、複数フレームのランダムノイズを低減しつつ、星像の芯を保持し、露出暴れと誤アライン由来の破綻を抑えることを目的とする。
+## 1. 位置合わせ
 
-入力フレームを $F_i(x)$、理想信号を $S(x)$、ノイズを $N_i(x)$ とすると、
+[ImageStackProcessor.swift](../StarStacker/ImageStackProcessor.swift) で向き・サイズを基準画像に揃える。
+空は長辺1024 px以下の縮小画像上で LoG 近似により星候補を検出し、ブラシで指定した地上領域の候補を除く。
+[StarRegistration.swift](../StarStacker/processing/StarRegistration.swift) では候補ごとに近傍の星から三角形を作り、辺の長さの比と頂点の向きが近い組み合わせを探す。検出された星の明るさ順が変わっても、最も明るい星だけに候補探索を依存しない。
+三角形から一様な倍率（0.92〜1.08）、回転（±30°）と並進を含む相似変換の候補を作り、周囲の星との一対一対応が多いものを選ぶ。対応が6点以上かつ少ない方の候補数の22%以上、残差の RMSE が検出解像度で1.2 px以下なら粗合わせとして使用する。
+三角形の照合が成立しない場合も、固定カメラでの小さな移動に対応するため、基準と同じ座標を初期値として星を原寸で探す。初期値のまま採用するのではなく、原寸で求めた変換に通常と同じ精度・分布の基準を適用する。
 
-$$
-F_i(x) = S(x) + N_i(x)
-$$
+粗合わせを初期値とし、長辺2048 px以下の基準画像を6×4に分けて候補を分散させる。[StarCentroid.swift](../StarStacker/processing/StarCentroid.swift) は原寸の小さな領域だけを線形 RGB で読み、局所背景とノイズを推定し、連結した星像の重心をサブピクセルで測る。
+[StarAlignment.swift](../StarStacker/processing/StarAlignment.swift) は RANSAC で誤対応を落とし、相似・アフィン・射影変換を比較する。一部の領域に偏った候補は候補選びの段階で除外し、画面全体で一致する別の候補を探す。対応星の半数以上に支持され、画面内に十分分散し、3分割交差検証で残差の P90 が原寸で1 px以下のフレームだけを採用する。より複雑なモデルへの切替は、対応星の支持数または検証残差が改善する場合に限る。プレビューには最終フィットの RMS と、採用した対応星の交差検証 P90 を別々に表示する。
+最終変換で空をワープし、基準を含めて2枚未満なら未整列画像を混ぜず失敗を通知する。レンズ固有の非線形歪みまでは補正しない。
+固定カメラを前提とし、地上マスクがある場合、地上は星の変換を適用していない入力から別に統合する。
 
-平均化により、独立同分布ノイズ近似の下で
+## 2. 背景の正規化
 
-$$
-\mathrm{Var}(\bar{N}) = \frac{\mathrm{Var}(N)}{N}, \quad \mathrm{SNR}\ \propto\ \sqrt{N}
-$$
+[StackBackgroundNormalizer.swift](../StarStacker/processing/StackBackgroundNormalizer.swift) で空と地上をそれぞれ処理する。
+リニア RGB に変換し、共通して写っているマスク内のサンプルについて、基準と対象の輝度差の中央値を求める。その差を全 RGB チャンネルに加算する。星や一時的な明点が少数なら、背景の推定に影響しにくい。
+比較できる画素が少なすぎる場合はそのフレームを補正しない。
 
-が期待できる。実運用では露出差・外れ値・誤アラインがあるため、単純平均ではなく多段安定化を採用している。
+## 3. 画素単位の統合
 
-対象実装:
-- StarStacker/ImageStackProcessor.swift
-- StarStacker/Models.swift
+[StackPixelCombiner.swift](../StarStacker/processing/StackPixelCombiner.swift) は、各座標の RGB をチャンネルごとに統合する。
+ワープで生じた透明な領域はサンプルとして数えず、実際に写った黒画素は数える。入力は帯状に読み、リニア RGB の浮動小数点で処理する。空・地上の統合とブレンドも帯ごとに完了させ、原寸の sRGB 出力バッファへ書き込む。マスクが完全に空または地上を選ぶ帯は、不要な側の統合を省く。
 
-フローチャート:
-- algorithm-flowcharts.md の「1. Stackパイプライン」
+| 方式 | 統合方法 |
+| --- | --- |
+| `mean` | 有効なサンプルの算術平均 |
+| `median` | 中央値。偶数なら中央2点の平均 |
+| `max` | 最大値 |
+| `percentile` | ソート済みサンプルの位置 $(N-1)p$ を線形補間 |
+| `sigmaClipMean` | 中央値から $k\sigma$ を超える値を除外し、残った値で最大5回反復して平均。$\sigma$ は母標準偏差。3点未満では除外しない |
+| `weightedMean` | 背景の補正量が小さいフレームに高い重みを付け、有効画素の重み合計で割る |
 
-## 2. 全体パイプライン
-1. 幾何正規化（orientation補正 + extent統一）
-2. 星ベース剛体アライン（回転 + 並進）
-3. 空領域基準の露出正規化
-4. StackMode別統合
-5. denoise anchor混合
-6. 輝度アンカーとピーク抑制
-7. 空領域限定ノイズ低減 + 星領域復元
+最後に選択した [BlendPolicy](./blending-algorithm.md) で空と地上を合成する。
+選択した方式の結果に外れ値を戻さないよう、追加の平均混合・全体ゲイン調整・自動平滑化は行わない。
 
-## 3. アライン
-### 3.1 変換モデル
-移動画像上の点 $p=(x,y)^\top$ と基準点 $q$ に対して
+## 4. 工程別テスト
 
-$$
-\hat{q} = R(\theta)p + t, \quad
-R(\theta)=
-\begin{bmatrix}
-\cos\theta & -\sin\theta\\
-\sin\theta & \cos\theta
-\end{bmatrix},\quad
-t=(d_x,d_y)^\top
-$$
+[StackingTests.swift](../StarStackerTests/StackingTests.swift) の各スイートを Xcode の Test Navigator から個別に実行できる。
 
-を用いる（剛体変換）。
+| スイート | 検証内容 |
+| --- | --- |
+| `StackRegistrationTests` | 原寸での重心測定、変換モデルの選択とワープ、外れ値や局所に偏った対応の除外、地上の固定、同梱の実写5枚 |
+| `StackBackgroundNormalizerTests` | マスクと共通領域だけで背景を補正し、星のコントラストを保持 |
+| `StackPixelCombinerTests` | 6方式の画素値、反復クリッピング、欠損と黒の区別 |
 
-### 3.2 候補探索と評価
-- 上位80星を使用
-- ランダム2点対応を多数試行（RANSACライク）
-- 各候補に対して最近傍誤差 $d_j$ を計算
-- inlier条件: $d_j^2 \le \tau^2$（実装では $\tau^2=16$）
+コマンドから1スイートだけ実行する例:
 
-評価量:
+```sh
+xcodebuild -project StarStacker.xcodeproj -scheme StarStacker \
+  -destination 'platform=macOS,arch=arm64' CODE_SIGN_IDENTITY=- \
+  test -only-testing:StarStackerTests/StackPixelCombinerTests
+```
 
-$$
-r = \frac{\#\mathrm{inliers}}{M},
-\qquad
-\mathrm{RMSE}=\sqrt{\frac{1}{K}\sum_{j\in\mathrm{inlier}} d_j^2}
-$$
+実写5枚（7008 × 4672）を原寸で、前景の中央値スタックとフェザーブレンド込みで検証する場合は、Apple Silicon Mac で次を実行する。フィットに使っていない星をワープ後の画像から再測定し、各フレームの P90 が1 px以下であることと、合成後の星像の広がりを確認する:
 
-受理閾値:
-- 厳格採用: $r \ge 0.22$ かつ RMSE $\le 2.4$
-- 予備採用: $r \ge 0.15$ かつ RMSE $\le 3.1$
+```sh
+xcodebuild -project StarStacker.xcodeproj -scheme StarStacker \
+  -destination 'platform=macOS,arch=arm64' -configuration Release \
+  ARCHS=arm64 ENABLE_TESTABILITY=YES CODE_SIGN_IDENTITY=- \
+  SWIFT_ACTIVE_COMPILATION_CONDITIONS=STACK_PERFORMANCE_TEST \
+  test '-only-testing:StarStackerTests/StackRegistrationTests/stacksFullSizeSampleWithForegroundProtection()'
+```
 
-厳格採用だけで枚数が不足する場合は予備候補を品質順で補完し、S/N低下を抑える。
+## 参考
 
-### 3.3 微調整
-受理後、inlier残差平均で並進を補正:
-
-$$
-\Delta t = \frac{1}{K}\sum_{j\in\mathrm{inlier}} (q_j - \hat{q}_j),
-\qquad t \leftarrow t + \Delta t
-$$
-
-## 4. 露出安定化
-### 4.1 フレーム露出正規化
-空マスク領域 $\Omega_{sky}$ の平均輝度を
-
-$$
-s_i = \frac{1}{|\Omega_{sky}|}\sum_{x\in\Omega_{sky}} I_i(x)
-$$
-
-とし、基準フレーム $s_{ref}$ に合わせて
-
-$$
-g_i = \mathrm{clamp}\left(\frac{s_{ref}}{s_i},\ 0.68,\ 1.28\right),
-\qquad I_i^{norm}(x)=g_i I_i(x)
-$$
-
-を適用する。
-
-### 4.2 出力輝度アンカー
-最終合成画像 $I$ と基準画像の平均輝度を $L(I),L(ref)$ として
-
-$$
-g_L=\mathrm{clamp}\left(\frac{L(ref)}{L(I)},\ 0.58,\ 1.02\right),
-\qquad I \leftarrow g_L I
-$$
-
-### 4.3 ピーク抑制
-ピーク値 $P=\max_{x,c} I_c(x)$ が 0.90 を超える場合
-
-$$
-g_P = \mathrm{clamp}\left(\frac{0.86}{P},\ 0.18,\ 1.0\right),
-\qquad I \leftarrow g_P I
-$$
-
-## 5. StackModeごとの統合
-### 5.1 mean
-輝度スコア上下をトリム後に平均:
-
-$$
-I_{mean}(x)=\frac{1}{|\mathcal{K}|}\sum_{i\in\mathcal{K}} I_i^{norm}(x)
-$$
-
-### 5.2 median（近似）
-画素単位medianではなく、フレーム輝度順位の中央帯 $\mathcal{K}_{mid}$ を抽出して平均。高速化とロバスト性の折衷。
-
-### 5.3 max
-
-$$
-I_{max}(x)=\max_i I_i^{norm}(x)
-$$
-
-### 5.4 percentile（実装近似）
-トリムmeanを基底、maxをアクセントとして混合:
-
-$$
-I_p=(1-\alpha)I_{mean}+\alpha I_{max},
-\qquad
-\alpha=\min\left(\frac{p-0.5}{0.48},\ 0.35\right)
-$$
-
-### 5.5 sigmaClipMean
-フレームスコア $s_i$ に対し
-
-$$
-|s_i-\mu_s| \le k\sigma_s
-$$
-
-を満たすフレームのみ平均。
-
-### 5.6 weightedMean
-重みを
-
-$$
-w_i \propto
-\frac{1}{1+\beta\,|s_i-s_{med}|/\max(s_{med},\epsilon)}
-\cdot
-\left(1+\gamma\,b_i\right)
-$$
-
-で定義（$b_i$ はstar mask輝度指標、上限あり）し、
-
-$$
-I_w(x)=\frac{\sum_i w_i I_i^{norm}(x)}{\sum_i w_i}
-$$
-
-を用いる。
-
-## 6. Denoise Anchor混合
-上下トリム集合 $\mathcal{A}$ からanchor画像を作成:
-
-$$
-A(x)=\frac{1}{|\mathcal{A}|}\sum_{i\in\mathcal{A}} I_i^{norm}(x)
-$$
-
-stack結果 $I_{stk}$ と混合:
-
-$$
-I_{stab}=(1-\lambda)I_{stk}+\lambda A
-$$
-
-ここで
-
-$$
-\lambda = \lambda_{mode}\,(1-0.45 t_N),
-\qquad t_N=\mathrm{clip}\left(\frac{N-2}{10},0,1\right)
-$$
-
-少枚数ほどanchor寄りにして安定化する。
-
-## 7. 空限定ノイズ低減
-2パス denoise:
-
-$$
-I_1 = \mathrm{NR}(I_{stab}; n_1,s_1),
-\qquad
-I_2 = \mathrm{NR}(I_1; n_2,s_2)
-$$
-
-適用マスク:
-
-$$
-M = \mathrm{soft}(M_{sky})\cdot\left(1-\mathrm{soft}(M_{star})\right)
-$$
-
-合成:
-
-$$
-I_{dn}=M\odot I_2 + (1-M)\odot I_{stab}
-$$
-
-星領域復元:
-
-$$
-I_{sh}=\mathrm{Sharpen}(I_{dn};\kappa(N)),
-\quad
-I_{out}=M_{star}^{soft}\odot I_{sh} + (1-M_{star}^{soft})\odot I_{dn}
-$$
-
-## 8. 不採用アルゴリズムと理由
-1. 厳格アラインのみ（予備補完なし）
-- 枚数不足で $\sqrt{N}$ 利得が失われ、ノイズ改善が体感しにくい。
-
-2. max主体の既定運用
-- $I_{max}$ はハイライトと背景ノイズを増幅しやすく、白飛びリスクが高い。
-
-3. 露出正規化なし
-- $g_i=1$ 固定では露出揺れがそのまま混入し、平均化後も明るさが不安定。
-
-4. 全域ノイズ低減
-- $M=1$ の運用では星芯と地上エッジまで平滑化し、解像感が低下。
-
-## 9. 主要パラメータ（現行）
-- align strict: inlierRatio 0.22 / RMSE 2.4
-- align backup: inlierRatio 0.15 / RMSE 3.1
-- exposure normalize gain: 0.68...1.28
-- luminance anchor gain: 0.58...1.02
-- peak limit trigger: 0.90
-- peak target: 0.86
-- denoise: 2-pass + frameCount適応
+- [Siril: Registration](https://siril.readthedocs.io/en/stable/preprocessing/registration.html): 星の三角形照合と幾何変換。
+- [Siril: Dynamic PSF](https://siril.readthedocs.io/en/stable/Dynamic-PSF.html): 局所背景と星像を用いた中心位置測定の考え方。
+- [Astropy: mad_std](https://docs.astropy.org/en/stable/api/astropy.stats.mad_std.html): MAD から頑健な残差スケールを推定。
+- [Siril: Stacking](https://siril.readthedocs.io/en/stable/preprocessing/stacking.html): 加算型の背景補正、欠損を除いた画素ごとの統合。
+- [Astropy: SigmaClip](https://docs.astropy.org/en/stable/api/astropy.stats.SigmaClip.html): 中央値を中心とした反復クリッピングと無効値の除外。

@@ -88,8 +88,10 @@ struct ContentView: View {
     @State private var sourceExifSummaries: [PhotoExifSummary] = []
     @State private var sourceImageProperties: [[CFString: Any]] = []
     @State private var stackedImage: StackImage?
+    @State private var showingAlignmentPreview = false
 
     @State private var isProcessing = false
+    @State private var stackProgress: Double?
     @State private var isExporting = false
     @State private var statusMessage = ""
 
@@ -127,6 +129,8 @@ struct ContentView: View {
     @State private var brushRedoHistory: [[UInt8]] = []
     @State private var brushStrokeStarted = false
     @State private var strokeStartMask: [UInt8]?
+    @State private var isDetectingGround = false
+    @State private var groundDetectionMessage: String?
 
     @State private var manualGroundPoints = Array(repeating: 0.62, count: groundPointCount)
 
@@ -335,6 +339,13 @@ struct ContentView: View {
         withPersistenceObservers(
             withCoreObservers(navigatedEditorContent)
         )
+        .sheet(isPresented: $showingAlignmentPreview) {
+            let order = stackImageOrder
+            AlignmentPreviewView(
+                images: order.map { sourceImages[$0] }, frameNumbers: order.map { $0 + 1 },
+                groundBrushMask: groundBrushMask, brushMaskResolution: Self.brushMaskResolution
+            )
+        }
         #if os(macOS)
         .fileImporter(isPresented: $showingFileImporter, allowedContentTypes: [.image], allowsMultipleSelection: true) {
             result in
@@ -403,12 +414,16 @@ struct ContentView: View {
                 project.settings.defaultProtectForeground = true
                 persistProjectState()
             }
-            .onChange(of: currentStep) { _, newStep in
+            .onChange(of: currentStep) { previousStep, newStep in
                 let clampedStep = min(newStep, maxAllowedStep)
                 if clampedStep != newStep {
                     withAnimation(.spring(response: 0.24, dampingFraction: 0.88)) {
                         currentStep = clampedStep
                     }
+                }
+
+                if clampedStep != previousStep {
+                    resetPreviewZoom()
                 }
 
                 if currentStep == 2, !showOverview {
@@ -733,11 +748,21 @@ struct ContentView: View {
     private var previewProcessingOverlay: some View {
         if isProcessing || isDetectingStars {
             VStack(spacing: 8) {
-                ProgressView()
-                    .progressViewStyle(.circular)
-                Text(processingOverlayTitle)
+                if let stackProgress {
+                    ProgressView(value: stackProgress) {
+                        Text("スタック処理中…")
+                    } currentValueLabel: {
+                        Text(stackProgress, format: .percent.precision(.fractionLength(0)))
+                    }
+                    .frame(width: 150)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                } else {
+                    ProgressView()
+                        .progressViewStyle(.circular)
+                    Text(processingOverlayTitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
@@ -1175,6 +1200,38 @@ struct ContentView: View {
         persistProjectState()
     }
 
+    private func detectGround() async {
+        guard !isDetectingGround, let reference = baseImage else { return }
+        guard let input = ImageStackProcessor.normalizedCIImage(from: reference) else {
+            groundDetectionMessage = GroundMaskDetector.Failure.invalidImage.localizedDescription
+            return
+        }
+
+        finishBrushStroke()
+        let originalMask = groundBrushMask
+        isDetectingGround = true
+        groundDetectionMessage = nil
+        defer { isDetectingGround = false }
+
+        do {
+            let result = try await GroundMaskDetector.detect(in: input, resolution: Self.brushMaskResolution)
+            guard let current = baseImage, currentStep == 2 else { return }
+            #if os(macOS)
+            let sameReference = current.cgImage === reference.cgImage && current.orientation == reference.orientation
+            #else
+            let sameReference = current === reference
+            #endif
+            guard sameReference, originalMask == groundBrushMask, !brushStrokeStarted else {
+                groundDetectionMessage = String(localized: "基準画像かマスクが変更されたため、検出結果を適用しませんでした。")
+                return
+            }
+            applyBrushMask(result.mask, recordHistory: true)
+            showOverview = true
+        } catch {
+            groundDetectionMessage = error.localizedDescription
+        }
+    }
+
     private func applyBrush(at location: CGPoint, in size: CGSize) {
         guard size.width > 0, size.height > 0 else { return }
         let adjustedLocation = locationInPreviewContent(from: location, canvasSize: size)
@@ -1491,6 +1548,12 @@ struct ContentView: View {
                 brushMode: $brushMode,
                 brushSize: $brushSize,
                 brushStrength: $brushStrength,
+                canDetectGround: baseImage != nil && !isProcessing,
+                isDetectingGround: isDetectingGround,
+                detectionMessage: groundDetectionMessage,
+                onDetectGround: {
+                    Task { await detectGround() }
+                },
                 canUndoBrush: !brushUndoHistory.isEmpty,
                 canRedoBrush: !brushRedoHistory.isEmpty,
                 onUndoBrush: {
@@ -1508,6 +1571,12 @@ struct ContentView: View {
             .padding(.trailing, 8)
         case 3:
             VStack(alignment: .leading, spacing: 12) {
+                Button("位置合わせを確認", systemImage: "scope") {
+                    showingAlignmentPreview = true
+                }
+                .buttonStyle(.bordered)
+                .disabled(isProcessing || sourceImages.count < 2)
+
                 StackSettingsStepView(
                     beginnerPreset: $beginnerPreset,
                     selectedCustomPresetID: $selectedCustomPresetID,
@@ -1726,8 +1795,7 @@ struct ContentView: View {
         refreshBrushOverlayImage()
 
         statusMessage = "\(images.count)枚を読み込みました。スタックできます。"
-        syncNewProjectIfNeeded(hasLoadedImages: !images.isEmpty)
-        persistProjectState()
+        persistProjectState(importedImageNames: names)
     }
 
     @MainActor
@@ -1738,7 +1806,7 @@ struct ContentView: View {
         isHydratingProjectState = true
         defer { isHydratingProjectState = false }
 
-        let state = project.editorState
+        let state = project.editorState.restoredInOriginalOrientation(brushMaskResolution: Self.brushMaskResolution)
 
         if state.hasSavedSession {
             selectedAssetIdentifiers = state.selectedAssetIdentifiers
@@ -1859,7 +1927,7 @@ struct ContentView: View {
     }
 
     @MainActor
-    private func persistProjectState(clampCurrentStep: Bool = true) {
+    private func persistProjectState(clampCurrentStep: Bool = true, importedImageNames: [String]? = nil) {
         guard !isHydratingProjectState else { return }
 
         let savedStep: Int
@@ -1882,7 +1950,10 @@ struct ContentView: View {
         state.hasSavedSession = true
         state.selectedAssetIdentifiers = selectedAssetIdentifiers
         state.cachedImageFileNames = cachedImageFileNames
-        state.sourceImageNames = sourceImageNames
+        state.hasAppliedSingleRotation = hasAppliedSingleRotation
+        if let importedImageNames {
+            state.sourceImageNames = importedImageNames
+        }
         state.detectedStars = detectedStars
         state.starDetectionSensitivity = starDetectionMaxDimension
         state.lastDetectedStarMaxDimension = lastDetectedStarMaxDimension
@@ -2012,8 +2083,6 @@ struct ContentView: View {
         sourceImageNames = loadedNames.isEmpty ? project.editorState.sourceImageNames : loadedNames
         sourceExifSummaries = loadedExifSummaries
         sourceImageProperties = loadedProperties
-        hasAppliedSingleRotation = false
-
         if !sourceImages.isEmpty {
             baseImageIndex = min(max(project.editorState.baseImageIndex, 0), sourceImages.count - 1)
         }
@@ -2062,7 +2131,8 @@ struct ContentView: View {
     private func loadImagesFromCacheIfNeeded(_ fileNames: [String]) async {
         isProcessing = true
         defer { isProcessing = false }
-        let loaded = await ProjectImageCache.loadImages(named: fileNames, in: projectCacheDirectoryURL())
+        let loaded = await ProjectImageCache.loadImages(
+            named: fileNames, displayNames: project.editorState.sourceImageNames, in: projectCacheDirectoryURL())
         guard !Task.isCancelled else { return }
         guard !loaded.isEmpty else {
             statusMessage = "キャッシュから画像を復元できませんでした。"
@@ -2073,8 +2143,6 @@ struct ContentView: View {
         sourceImageNames = loaded.map(\.name)
         sourceImageProperties = loaded.map(\.properties)
         sourceExifSummaries = sourceImageProperties.map(exifSummary(from:))
-        hasAppliedSingleRotation = false
-
         baseImageIndex = min(max(project.editorState.baseImageIndex, 0), sourceImages.count - 1)
         if sourceImages.count < 2 {
             currentStep = min(currentStep, 2)
@@ -2247,19 +2315,29 @@ struct ContentView: View {
     }
 
     @MainActor
+    private var stackImageOrder: [Int] {
+        var order = Array(sourceImages.indices)
+        if order.indices.contains(baseImageIndex) {
+            order.swapAt(0, baseImageIndex)
+        }
+        return order
+    }
+
     private func stackSelectedImages() async {
+        guard !isProcessing else { return }
         guard sourceImages.count >= 2 else {
             statusMessage = "2枚以上の写真を選んでください"
             return
         }
 
         isProcessing = true
+        defer {
+            stackProgress = nil
+            isProcessing = false
+        }
         statusMessage = "解析→星位置合わせ→スタック処理中..."
 
-        var images = sourceImages
-        if images.indices.contains(baseImageIndex) {
-            images.swapAt(0, baseImageIndex)
-        }
+        let images = stackImageOrder.map { sourceImages[$0] }
 
         let mode = stackMode
         let groundMode = groundStackMode
@@ -2273,8 +2351,10 @@ struct ContentView: View {
         let selectedExposure = exposureCompensation
         let selectedStars = detectedStars.filter(\.isSelected)
 
-        let result = await Task.detached(priority: .userInitiated) {
-            ImageStackProcessor.buildStackedImage(
+        let (updates, continuation) = AsyncStream<Double>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let task = Task.detached(priority: .userInitiated) {
+            defer { continuation.finish() }
+            return ImageStackProcessor.buildStackedImage(
                 from: images,
                 skyMode: mode,
                 groundMode: groundMode,
@@ -2287,16 +2367,28 @@ struct ContentView: View {
                 preserveForeground: preserveForeground,
                 selectedDetectedStars: selectedStars,
                 groundBrushMask: brushMask,
-                brushMaskResolution: Self.brushMaskResolution
+                brushMaskResolution: Self.brushMaskResolution,
+                progress: { continuation.yield($0) }
             )
-        }.value
+        }
+        let result = await withTaskCancellationHandler {
+            for await progress in updates {
+                stackProgress = progress
+            }
+            return await task.value
+        } onCancel: {
+            task.cancel()
+        }
 
-        isProcessing = false
+        guard !Task.isCancelled else {
+            statusMessage = "スタックをキャンセルしました。"
+            return
+        }
         if let result {
-            stackedImage = result
-            statusMessage = "スタック完了: \(images.count)枚 (ベース: \(baseImageIndex + 1)枚目)"
+            stackedImage = result.image
+            statusMessage = "スタック完了: 空 \(result.alignedFrameCount)/\(images.count)枚 (ベース: \(baseImageIndex + 1)枚目)"
         } else {
-            statusMessage = "合成に失敗しました。別の写真セットで試してください。"
+            statusMessage = "合成に失敗しました。画像を読み込めることと、2枚以上に共通の星が写っていることを確認してください。"
         }
     }
 
@@ -2448,28 +2540,21 @@ struct ContentView: View {
         if !sourceImages.isEmpty {
             for index in sourceImages.indices {
                 sourceImages[index] = autoreleasepool {
-                    shouldRotateBack
-                        ? Self.rotatedCounterClockwise(sourceImages[index])
-                        : Self.rotatedClockwise(sourceImages[index])
+                    sourceImages[index].rotated(clockwise: !shouldRotateBack)
                 }
                 didRotateAnyImage = true
             }
 
             if didRotateAnyImage {
                 // 星検出stepのoverviewを維持するため、検出座標も同方向へ回転する。
-                detectedStars =
-                    shouldRotateBack
-                    ? Self.rotatedDetectedStarsCounterClockwise(detectedStars)
-                    : Self.rotatedDetectedStarsClockwise(detectedStars)
+                detectedStars = ProjectEditorState.rotatedDetectedStars(detectedStars, clockwise: !shouldRotateBack)
                 clearStarSelectionHistory()
                 manualGroundPoints = Array(repeating: 0.62, count: Self.groundPointCount)
                 verticalAdjustment = 0
 
                 // 回転時もoverviewが消えないようにブラシマスクを画像と同方向へ回す。
-                groundBrushMask =
-                    shouldRotateBack
-                    ? Self.rotatedBrushMaskCounterClockwise(groundBrushMask, resolution: Self.brushMaskResolution)
-                    : Self.rotatedBrushMaskClockwise(groundBrushMask, resolution: Self.brushMaskResolution)
+                groundBrushMask = ProjectEditorState.rotatedBrushMask(
+                    groundBrushMask, resolution: Self.brushMaskResolution, clockwise: !shouldRotateBack)
                 clearBrushHistory()
                 refreshBrushOverlayImage()
             }
@@ -2477,9 +2562,7 @@ struct ContentView: View {
 
         if let stackedImage {
             self.stackedImage = autoreleasepool {
-                shouldRotateBack
-                    ? Self.rotatedCounterClockwise(stackedImage)
-                    : Self.rotatedClockwise(stackedImage)
+                stackedImage.rotated(clockwise: !shouldRotateBack)
             }
             didRotateAnyImage = true
         }
@@ -2494,147 +2577,6 @@ struct ContentView: View {
             persistProjectState(clampCurrentStep: false)
         } else {
             statusMessage = "回転対象がありません。"
-        }
-    }
-
-    private static func rotatedClockwise(_ image: StackImage) -> StackImage {
-        #if os(macOS)
-        return image.rotated(clockwise: true)
-        #else
-        if let cgImage = image.cgImage {
-            switch image.imageOrientation {
-            case .up, .right, .down, .left:
-                return UIImage(
-                    cgImage: cgImage,
-                    scale: image.scale,
-                    orientation: rotatedClockwiseOrientation(image.imageOrientation)
-                )
-            default:
-                break
-            }
-        }
-
-        let targetSize = CGSize(width: image.size.height, height: image.size.width)
-        let renderer = UIGraphicsImageRenderer(size: targetSize)
-        return renderer.image { context in
-            let cg = context.cgContext
-            cg.translateBy(x: targetSize.width / 2, y: targetSize.height / 2)
-            cg.rotate(by: .pi / 2)
-            image.draw(
-                in: CGRect(
-                    x: -image.size.width / 2, y: -image.size.height / 2, width: image.size.width,
-                    height: image.size.height))
-        }
-        #endif
-    }
-
-    private static func rotatedCounterClockwise(_ image: StackImage) -> StackImage {
-        #if os(macOS)
-        return image.rotated(clockwise: false)
-        #else
-        if let cgImage = image.cgImage {
-            switch image.imageOrientation {
-            case .up, .right, .down, .left:
-                return UIImage(
-                    cgImage: cgImage,
-                    scale: image.scale,
-                    orientation: rotatedCounterClockwiseOrientation(image.imageOrientation)
-                )
-            default:
-                break
-            }
-        }
-
-        let targetSize = CGSize(width: image.size.height, height: image.size.width)
-        let renderer = UIGraphicsImageRenderer(size: targetSize)
-        return renderer.image { context in
-            let cg = context.cgContext
-            cg.translateBy(x: targetSize.width / 2, y: targetSize.height / 2)
-            cg.rotate(by: -.pi / 2)
-            image.draw(
-                in: CGRect(
-                    x: -image.size.width / 2, y: -image.size.height / 2, width: image.size.width,
-                    height: image.size.height))
-        }
-        #endif
-    }
-
-    #if !os(macOS)
-    private static func rotatedClockwiseOrientation(_ orientation: UIImage.Orientation) -> UIImage.Orientation {
-        switch orientation {
-        case .up:
-            return .right
-        case .right:
-            return .down
-        case .down:
-            return .left
-        case .left:
-            return .up
-        default:
-            return .right
-        }
-    }
-
-    private static func rotatedCounterClockwiseOrientation(_ orientation: UIImage.Orientation) -> UIImage.Orientation {
-        switch orientation {
-        case .up:
-            return .left
-        case .left:
-            return .down
-        case .down:
-            return .right
-        case .right:
-            return .up
-        default:
-            return .left
-        }
-    }
-
-    #endif
-
-    private static func rotatedBrushMaskClockwise(_ mask: [UInt8], resolution: Int) -> [UInt8] {
-        guard resolution > 0, mask.count == resolution * resolution else { return mask }
-        var out = [UInt8](repeating: 0, count: mask.count)
-        for y in 0..<resolution {
-            for x in 0..<resolution {
-                let src = y * resolution + x
-                let nx = resolution - 1 - y
-                let ny = x
-                out[ny * resolution + nx] = mask[src]
-            }
-        }
-        return out
-    }
-
-    private static func rotatedBrushMaskCounterClockwise(_ mask: [UInt8], resolution: Int) -> [UInt8] {
-        guard resolution > 0, mask.count == resolution * resolution else { return mask }
-        var out = [UInt8](repeating: 0, count: mask.count)
-        for y in 0..<resolution {
-            for x in 0..<resolution {
-                let src = y * resolution + x
-                let nx = y
-                let ny = resolution - 1 - x
-                out[ny * resolution + nx] = mask[src]
-            }
-        }
-        return out
-    }
-
-    private static func rotatedDetectedStarsClockwise(_ stars: [DetectedStarState]) -> [DetectedStarState] {
-        stars.map { star in
-            var rotated = star
-            rotated.x = min(max(1 - star.y, 0), 1)
-            rotated.y = min(max(star.x, 0), 1)
-            return rotated
-        }
-    }
-
-    private static func rotatedDetectedStarsCounterClockwise(_ stars: [DetectedStarState]) -> [DetectedStarState] {
-        stars.map { star in
-            var rotated = star
-            rotated.x = min(max(star.y, 0), 1)
-            rotated.y = min(max(1 - star.x, 0), 1)
-            return rotated
         }
     }
 

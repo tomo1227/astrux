@@ -70,6 +70,31 @@ nonisolated struct StackImage: Sendable {
 import UIKit
 
 typealias StackImage = UIImage
+
+extension StackImage {
+    func rotated(clockwise: Bool) -> StackImage {
+        let orientation: UIImage.Orientation? =
+            switch imageOrientation {
+            case .up: clockwise ? .right : .left
+            case .right: clockwise ? .down : .up
+            case .down: clockwise ? .left : .right
+            case .left: clockwise ? .up : .down
+            default: nil
+            }
+        if let cgImage, let orientation {
+            return UIImage(cgImage: cgImage, scale: scale, orientation: orientation)
+        }
+
+        let targetSize = CGSize(width: size.height, height: size.width)
+        let renderer = UIGraphicsImageRenderer(size: targetSize)
+        return renderer.image { context in
+            let cg = context.cgContext
+            cg.translateBy(x: targetSize.width / 2, y: targetSize.height / 2)
+            cg.rotate(by: clockwise ? .pi / 2 : -.pi / 2)
+            draw(in: CGRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height))
+        }
+    }
+}
 #endif
 
 extension Image {

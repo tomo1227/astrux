@@ -7,21 +7,14 @@
 flowchart TD
     A[入力画像群] --> B[Orientation正規化とExtent統一]
     B --> C[星ベースアライン]
-    C --> D[空領域露出正規化]
-    D --> E{Sky StackMode}
-    E -->|mean/median| F[ロバスト平均系統合]
-    E -->|max/percentile| G[強調系統合]
-    E -->|sigma clip/weighted| H[外れ値抑制系統合]
-    F --> I[Denoise Anchor混合]
-    G --> I
+    C --> D[空の背景を正規化]
+    D --> E[有効画素をSky StackModeで統合]
+    B -->|地上マスクあり| F[星の変換を適用せずに地上背景を正規化]
+    F --> G[有効画素をGround StackModeで統合]
+    E -->|地上マスクなし| I[出力]
+    E --> H[BlendPolicyで空地合成]
+    G --> H
     H --> I
-    I --> J[地上Stack生成]
-    J --> K[BlendPolicyで空地合成]
-    K --> L[輝度アンカー]
-    L --> M[ピーク抑制]
-    M --> N[空限定2-passノイズ低減]
-    N --> O[星領域の軽い復元]
-    O --> P[最終出力]
 ```
 
 ## 2. 星検出（Native DoG）
@@ -39,7 +32,7 @@ flowchart TD
     J -->|通過| K[星候補として採用]
     J -->|除外| L[候補棄却]
     K --> M[brightness順で整列]
-    M --> N[Step1表示/アライン用途へ供給]
+    M --> N[Step1表示へ供給]
 ```
 
 ## 3. 合成（BlendPolicy）
@@ -48,23 +41,18 @@ flowchart TD
     A[Sky Stack結果] --> D
     B[Ground Stack結果] --> E
     C[ブラシマスク] --> F[Ground/Skyマスク生成]
-    A --> G[Star Mask生成]
     F --> H{BlendPolicy}
-    G --> H
     D[Sky前処理] --> H
     E[Ground前処理] --> H
     H -->|hardMask| I[二値寄り切替]
     H -->|alpha/feather| J[ソフトマスク合成]
     H -->|exposureMerge| K[地上EV補正+ソフト合成]
-    H -->|luminanceGuided| L[輝度誘導+星優先ゲート]
+    H -->|luminanceGuided| L[輝度で境界のぼかし量を調整]
     I --> M[合成結果]
     J --> M
     K --> M
     L --> M
-    M --> N[輝度アンカー]
-    N --> O[ピーク抑制]
-    O --> P[空限定デノイズ+星復元]
-    P --> Q[出力]
+    M --> Q[出力]
 ```
 
 ## 4. 地上境界推定（GroundEstimator）

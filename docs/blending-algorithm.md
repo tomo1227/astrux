@@ -7,7 +7,6 @@
 - StarStacker/ImageStackProcessor.swift
   - blendSkyAndGround
   - makeGroundMask
-  - makeStarRegionMask
 
 フローチャート:
 - algorithm-flowcharts.md の「3. 合成（BlendPolicy）」
@@ -17,7 +16,6 @@
 - $G(x)$: ground stack画像
 - $M_g(x)$: ground mask（white=ground）
 - $M_s(x)=1-M_g(x)$: sky mask
-- $M_\star(x)$: star region mask
 - $I(x)$: 合成結果
 
 基本合成式:
@@ -34,13 +32,6 @@ $$
 
 $$
 M_s = 1 - M_g
-$$
-
-### 3.3 Star mask
-基準画像でDoG検出した星近傍を円盤描画し、ガウシアンでソフト化:
-
-$$
-M_\star = \mathcal{G}_{\sigma_\star}(\mathrm{RasterizeStars})
 $$
 
 ## 4. BlendPolicy
@@ -93,16 +84,10 @@ $$
 L = \Gamma(\mathrm{Gray}(S),\ 0.72)
 $$
 
-星優先マスク:
+空マスクとぼかした空マスクを、空の輝度で補間する。境界から離れた領域では両マスクが同じ値になるため、暗い空にも地上側の画像は混ざらない。
 
 $$
-M_{prio} = \max\left(L,\ \mathcal{G}_{\sigma_\star}(M_\star)\right)
-$$
-
-空領域制約をかけるゲート:
-
-$$
-M = \min\left(\mathcal{G}_{\sigma_f}(M_s),\ M_{prio}\right)
+M = L\,\mathcal{G}_{\sigma_f}(M_s) + (1-L)M_s
 $$
 
 最終合成:
@@ -111,46 +96,12 @@ $$
 I=M S + (1-M)G
 $$
 
-## 5. 合成後の安定化
-合成の後段で実施:
-1. 輝度アンカー
-
-$$
-I \leftarrow g_L I,
-\quad
-g_L=\mathrm{clamp}(L_{ref}/L_I,0.58,1.02)
-$$
-
-2. ピーク抑制
-
-$$
-I \leftarrow g_P I,
-\quad
-g_P=\mathrm{clamp}(0.86/P,0.18,1)
-$$
-
-3. 空限定ノイズ低減
-
-$$
-M_{dn}=\mathrm{soft}(M_s)(1-\mathrm{soft}(M_\star))
-$$
-
-$$
-I_{dn}=M_{dn}\odot \mathrm{NR}(I) + (1-M_{dn})\odot I
-$$
-
-4. 星領域の軽い復元
-
-$$
-I_{out}=M_\star^{soft}\odot \mathrm{Sharpen}(I_{dn}) + (1-M_\star^{soft})\odot I_{dn}
-$$
-
-## 6. 設計上の意図
+## 5. 設計上の意図
 - マスク主導で空地の意味的分離を維持
 - 露出補正を合成ポリシーに組み込み、地上暗部/明部の破綻を抑制
-- 星保護マスクを複数段で使い、星芯の痩せと滲みを両方抑える
+- 合成後に全体を再調整・平滑化せず、各領域で選んだ統合方式の結果を保つ
 
-## 7. 不採用アルゴリズムと理由
+## 6. 不採用アルゴリズムと理由
 1. 固定アルファ一発合成
 - $M=\text{const}$ では地平線形状を反映できず不自然。
 
@@ -160,8 +111,6 @@ $$
 3. 露出補正なし合成
 - 空地の輝度段差が残り、継ぎ目が目立つ。
 
-4. 星保護なしdenoise
-- 星像のFWHM増大（滲み）や芯欠けが出やすい。
 
 ## 8. 実運用の目安
 - 境界段差が出る: alphaBlend / featherBlend

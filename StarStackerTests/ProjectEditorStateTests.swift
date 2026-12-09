@@ -1,0 +1,31 @@
+import Foundation
+import Testing
+
+@testable import StarStacker
+
+struct ProjectEditorStateTests {
+    @MainActor
+    @Test(arguments: [true, false, nil] as [Bool?])
+    func restoresOverlaysInOriginalOrientation(rotation: Bool?) throws {
+        var state = ProjectEditorState()
+        state.hasAppliedSingleRotation = rotation
+        let savedStar = DetectedStarState(x: 0.75, y: 0.5, brightness: 1, isSelected: true)
+        state.detectedStars = [savedStar]
+        state.groundBrushMask = [0, 255, 0, 42]
+        state.manualGroundPoints = [0.6, 0.7]
+        state.verticalAdjustment = 0.1
+
+        let data = try JSONEncoder().encode(state)
+        let restored = try JSONDecoder().decode(ProjectEditorState.self, from: data)
+            .restoredInOriginalOrientation(brushMaskResolution: 2)
+
+        #expect(restored.hasAppliedSingleRotation != true)
+        let star = try #require(restored.detectedStars.first)
+        #expect(star.id == savedStar.id && star.isSelected && star.brightness == savedStar.brightness)
+        #expect(star.x == (rotation == true ? 0.5 : 0.75))
+        #expect(star.y == (rotation == true ? 0.25 : 0.5))
+        #expect(restored.groundBrushMask == (rotation == true ? [255, 42, 0, 0] : [0, 255, 0, 42]))
+        #expect(restored.manualGroundPoints == (rotation == true ? [] : [0.6, 0.7]))
+        #expect(restored.verticalAdjustment == (rotation == true ? 0 : 0.1))
+    }
+}
