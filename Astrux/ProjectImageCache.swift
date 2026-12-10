@@ -17,6 +17,19 @@ nonisolated enum ProjectImageCache {
     static let sharpenedImageFileName = "sharpened_image.tiff"
     static let correctedImageFileNames = ["corrected_image_a.tiff", "corrected_image_b.tiff"]
 
+    @concurrent static func replaceImportedImages(_ images: [Data], in directory: URL) async throws -> [String] {
+        let files = FileManager.default
+        try files.createDirectory(at: directory, withIntermediateDirectories: true)
+        for file in try files.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
+            try files.removeItem(at: file)
+        }
+        return try images.enumerated().map { index, data in
+            let name = String(format: "image_%03d.bin", index)
+            try data.write(to: directory.appendingPathComponent(name), options: .atomic)
+            return name
+        }
+    }
+
     @concurrent static func loadImages(
         named fileNames: [String], displayNames: [String], in directory: URL
     ) async -> sending [CachedImage] {

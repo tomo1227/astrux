@@ -5,6 +5,29 @@ import Testing
 @testable import Astrux
 
 struct ProjectImageCacheTests {
+    @Test func replacesImportedFilesInSelectionOrder() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {
+            do {
+                try FileManager.default.removeItem(at: directory)
+            } catch {
+                Issue.record("Could not remove test cache: \(error)")
+            }
+        }
+
+        let initial = try await ProjectImageCache.replaceImportedImages(
+            [Data([1]), Data([2]), Data([3])], in: directory)
+        let previousStack = directory.appendingPathComponent("stacked_image.tiff")
+        try Data([4]).write(to: previousStack)
+        let replacement = [Data([6]), Data([5])]
+        let names = try await ProjectImageCache.replaceImportedImages(replacement, in: directory)
+
+        #expect(names == Array(initial.prefix(2)))
+        #expect(Set(try FileManager.default.contentsOfDirectory(atPath: directory.path)) == Set(names))
+        let contents = try names.map { try Data(contentsOf: directory.appendingPathComponent($0)) }
+        #expect(contents == replacement)
+    }
+
     @Test func restoresSharpenedImageSeparatelyInStackOrientation() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

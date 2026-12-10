@@ -4,6 +4,7 @@ struct EditorPreview<Overlay: View>: View {
     let image: StackImage
     let comparisonImage: StackImage?
     let comparisonMode: PreviewComparisonMode
+    let subtractionCache: ImageComparisonCache<CGImage>
     let isComparisonDragEnabled: Bool
     let scale: CGFloat
     let offset: CGSize
@@ -14,8 +15,8 @@ struct EditorPreview<Overlay: View>: View {
         ZStack {
             if let comparisonImage {
                 if comparisonMode == .subtraction {
-                    SubtractionPreview(before: comparisonImage, after: image)
-                        .id([imageIdentity(comparisonImage), imageIdentity(image)])
+                    SubtractionPreview(before: comparisonImage, after: image, cache: subtractionCache)
+                        .id(ImageComparisonKey(before: comparisonImage, after: image))
                 } else {
                     BeforeAfterSplitView(
                         beforeImage: comparisonImage,
@@ -38,18 +39,5 @@ struct EditorPreview<Overlay: View>: View {
         .scaleEffect(scale)
         .offset(offset)
         .clipShape(.rect(cornerRadius: 12))
-    }
-
-    private struct ImageIdentity: Hashable {
-        let object: ObjectIdentifier
-        let orientation: Int
-    }
-
-    private func imageIdentity(_ image: StackImage) -> ImageIdentity {
-        #if os(macOS)
-        ImageIdentity(object: ObjectIdentifier(image.cgImage), orientation: Int(image.orientation.rawValue))
-        #else
-        ImageIdentity(object: ObjectIdentifier(image), orientation: image.imageOrientation.rawValue)
-        #endif
     }
 }

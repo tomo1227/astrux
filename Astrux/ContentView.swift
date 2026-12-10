@@ -75,11 +75,11 @@ struct ContentView: View {
 
     #if os(macOS)
     @State private var showingFileImporter = false
-    @State private var showingFileError = false
-    @State private var fileErrorMessage = ""
     #else
     @State private var selectedItems: [PhotosPickerItem] = []
     #endif
+    @State private var showingFileError = false
+    @State private var fileErrorMessage = ""
     @State private var selectedAssetIdentifiers: [String] = []
     @State private var cachedImageFileNames: [String] = []
     @State private var stackedImageFileName: String?
@@ -159,6 +159,8 @@ struct ContentView: View {
     @State private var showBeforeAfter = true
     @State private var comparisonMode: PreviewComparisonMode = .color
     @State private var isShowingLuminanceHistogram = false
+    @State private var subtractionCache = ImageComparisonCache<CGImage>()
+    @State private var histogramCache = ImageComparisonCache<LuminanceHistogram.Distribution>()
     @State private var beforeAfterSplit = 0.5
 
     #if !os(macOS)
@@ -422,7 +424,8 @@ struct ContentView: View {
         }
         .sheet(isPresented: $isShowingLuminanceHistogram) {
             if let before = beforeComparisonImage, let after = previewImageForDisplay {
-                LuminanceHistogramView(before: before, after: after)
+                LuminanceHistogramView(before: before, after: after, cache: histogramCache)
+                    .id(ImageComparisonKey(before: before, after: after))
             } else {
                 ContentUnavailableView("比較できる画像がありません", systemImage: "chart.bar.xaxis")
             }
@@ -460,16 +463,16 @@ struct ContentView: View {
                 showFileError("画像の選択に失敗しました: \(error.localizedDescription)")
             }
         }
-        .alert("ファイル操作に失敗しました", isPresented: $showingFileError) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(fileErrorMessage)
-        }
         #else
         .sheet(item: $shareItem) { item in
             ActivityView(activityItems: [item.url])
         }
         #endif
+        .alert("ファイル操作に失敗しました", isPresented: $showingFileError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(fileErrorMessage)
+        }
     }
 
     private func withCoreObservers<Content: View>(_ view: Content) -> some View {
@@ -478,11 +481,8 @@ struct ContentView: View {
                 Task { await restoreProjectStateIfNeeded() }
             }
             #if !os(macOS)
-        .onChange(of: selectedItems) { _, _ in
-            selectedAssetIdentifiers = selectedItems.compactMap(\.itemIdentifier)
-            persistProjectState()
-            resetPreviewZoom()
-            Task { await loadSelectedImages() }
+        .onChange(of: selectedItems) { _, items in
+            Task { await loadSelectedImages(items) }
         }
             #endif
             .onChange(of: stackMode) { _, newValue in
@@ -839,6 +839,7 @@ struct ContentView: View {
             image: image,
             comparisonImage: beforeComparisonImage,
             comparisonMode: comparisonMode,
+            subtractionCache: subtractionCache,
             isComparisonDragEnabled: !isPortraitStepPanelSwipeArmed,
             scale: effectivePreviewScale,
             offset: previewBaseOffset,
@@ -1753,6 +1754,7 @@ struct ContentView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
+                .disabled(isProcessing)
                 #endif
             }
         case 1:
@@ -1973,12 +1975,12 @@ struct ContentView: View {
         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
-    #if os(macOS)
     private func showFileError(_ message: String) {
         fileErrorMessage = message
         showingFileError = true
     }
 
+    #if os(macOS)
     private func loadSelectedFiles(_ urls: [URL]) async {
         guard !isProcessing else { return }
         guard !urls.isEmpty else { return }
@@ -1997,91 +1999,113 @@ struct ContentView: View {
         var properties: [[CFString: Any]] = []
         for url in urls {
             do {
-                let (image, data) = try await Self.readImageFile(at: url)
+                let (image, data, metadata) = try await Self.readImageFile(at: url)
                 images.append(image)
                 imageData.append(data)
                 names.append(url.lastPathComponent)
-                properties.append(imageProperties(from: data) ?? [:])
+                properties.append(metadata)
             } catch {
                 showFileError("\(url.lastPathComponent) を読み込めませんでした: \(error.localizedDescription)")
                 return
             }
         }
 
-        selectedAssetIdentifiers = []
-        replaceStack(with: nil)
-        resetPreviewZoom()
-        applyImportedImages(
-            images, data: imageData, names: names, exif: properties.map(exifSummary(from:)), properties: properties)
-        if cachedImageFileNames.count != images.count {
-            showFileError("画像は読み込まれましたが、プロジェクトのキャッシュに保存できませんでした。")
-        }
-        if images.count == 1 {
-            statusMessage = "1枚を読み込みました。スタックには2枚以上必要です。"
-        }
+        await applyImportedImages(images, data: imageData, names: names, properties: properties, assetIdentifiers: [])
     }
+    #endif
 
-    @concurrent private static func readImageFile(at url: URL) async throws -> (StackImage, Data) {
+    @concurrent private static func readImageFile(at url: URL) async throws
+        -> sending (StackImage, Data, [CFString: Any])
+    {
+        #if os(macOS)
         let hasAccess = url.startAccessingSecurityScopedResource()
         defer {
             if hasAccess { url.stopAccessingSecurityScopedResource() }
         }
+        #endif
         let data = try Data(contentsOf: url)
+        let (image, properties) = try decodeImportedImage(data)
+        return (image, data, properties)
+    }
+
+    private nonisolated static func decodeImportedImage(_ data: Data) throws -> (StackImage, [CFString: Any]) {
         guard let image = StackImage(data: data) else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        return (image, data)
+        return (image, imageProperties(from: data) ?? [:])
     }
-    #else
-    @MainActor
-    private func loadSelectedImages() async {
+
+    #if !os(macOS)
+    @concurrent private static func readSelectedImageData(_ data: Data) async throws
+        -> sending (StackImage, [CFString: Any])
+    {
+        try decodeImportedImage(data)
+    }
+
+    private func loadSelectedImages(_ items: [PhotosPickerItem]) async {
+        guard !isProcessing, !items.isEmpty else { return }
         isProcessing = true
-        replaceStack(with: nil)
+        defer { isProcessing = false }
 
         var loaded: [StackImage] = []
         var loadedData: [Data] = []
         var loadedNames: [String] = []
-        var loadedExifSummaries: [PhotoExifSummary] = []
         var loadedProperties: [[CFString: Any]] = []
+        var loadedIdentifiers: [String] = []
 
-        for (index, item) in selectedItems.enumerated() {
+        for (index, item) in items.enumerated() {
             if let pickedFile = try? await item.loadTransferable(type: PickedImageFile.self),
-                let data = try? Data(contentsOf: pickedFile.url),
-                let image = UIImage(data: data)
+                let (image, data, properties) = try? await Self.readImageFile(at: pickedFile.url)
             {
                 loaded.append(image)
                 loadedData.append(data)
                 loadedNames.append(pickedFile.url.lastPathComponent)
-                loadedExifSummaries.append(
-                    exifSummary(from: pickedFile.url) ?? exifSummary(from: data)
-                        ?? PhotoExifSummary(iso: nil, exposureSeconds: nil, aperture: nil, focalLength: nil))
-                loadedProperties.append(imageProperties(from: pickedFile.url) ?? imageProperties(from: data) ?? [:])
+                loadedProperties.append(properties)
             } else if let data = try? await item.loadTransferable(type: Data.self),
-                let image = UIImage(data: data)
+                let (image, properties) = try? await Self.readSelectedImageData(data)
             {
                 loaded.append(image)
                 loadedData.append(data)
                 loadedNames.append(resolveDisplayName(for: item, fallbackIndex: index))
-                loadedExifSummaries.append(
-                    exifSummary(from: data)
-                        ?? PhotoExifSummary(iso: nil, exposureSeconds: nil, aperture: nil, focalLength: nil))
-                loadedProperties.append(imageProperties(from: data) ?? [:])
+                loadedProperties.append(properties)
+            } else {
+                continue
+            }
+            if let identifier = item.itemIdentifier {
+                loadedIdentifiers.append(identifier)
             }
         }
 
-        applyImportedImages(
-            loaded, data: loadedData, names: loadedNames, exif: loadedExifSummaries, properties: loadedProperties)
-        isProcessing = false
+        guard !loaded.isEmpty else {
+            showFileError("選択した写真を読み込めませんでした。")
+            return
+        }
+        await applyImportedImages(
+            loaded, data: loadedData, names: loadedNames, properties: loadedProperties,
+            assetIdentifiers: loadedIdentifiers)
+        if loaded.count != items.count, !showingFileError {
+            showFileError("選択した写真のうち\(items.count - loaded.count)枚を読み込めませんでした。")
+        }
     }
     #endif
 
     private func applyImportedImages(
-        _ images: [StackImage], data: [Data], names: [String], exif: [PhotoExifSummary], properties: [[CFString: Any]]
-    ) {
+        _ images: [StackImage], data: [Data], names: [String], properties: [[CFString: Any]], assetIdentifiers: [String]
+    ) async {
+        do {
+            cachedImageFileNames = try await ProjectImageCache.replaceImportedImages(
+                data, in: projectCacheDirectoryURL())
+        } catch {
+            cachedImageFileNames = []
+            showFileError("画像は読み込まれましたが、プロジェクトのキャッシュに保存できませんでした: \(error.localizedDescription)")
+        }
+        selectedAssetIdentifiers = assetIdentifiers
+        replaceStack(with: nil)
+        resetPreviewZoom()
         starProtection.excludedFrames = []
         sourceImages = images
         sourceImageNames = names
-        sourceExifSummaries = exif
+        sourceExifSummaries = properties.map(exifSummary(from:))
         sourceImageProperties = properties
         hasAppliedSingleRotation = false
         detectedStars = []
@@ -2091,10 +2115,12 @@ struct ContentView: View {
         manualGroundPoints = Array(repeating: 0.62, count: Self.groundPointCount)
         groundBrushMask = Array(repeating: 0, count: Self.brushMaskResolution * Self.brushMaskResolution)
         clearBrushHistory()
-        cachedImageFileNames = cacheSelectedImageData(data)
         refreshBrushOverlayImage()
 
-        statusMessage = "\(images.count)枚を読み込みました。スタックできます。"
+        statusMessage =
+            images.count == 1
+            ? "1枚を読み込みました。スタックには2枚以上必要です。"
+            : "\(images.count)枚を読み込みました。スタックできます。"
         persistProjectState(importedImageNames: names)
     }
 
@@ -2422,33 +2448,6 @@ struct ContentView: View {
 
     #endif
 
-    private func cacheSelectedImageData(_ imageDataList: [Data]) -> [String] {
-        let directory = projectCacheDirectoryURL()
-        let fm = FileManager.default
-
-        do {
-            if fm.fileExists(atPath: directory.path) {
-                let existing = try fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-                for file in existing {
-                    try? fm.removeItem(at: file)
-                }
-            } else {
-                try fm.createDirectory(at: directory, withIntermediateDirectories: true)
-            }
-
-            var fileNames: [String] = []
-            for (index, data) in imageDataList.enumerated() {
-                let fileName = String(format: "image_%03d.bin", index)
-                let fileURL = directory.appendingPathComponent(fileName)
-                try data.write(to: fileURL, options: .atomic)
-                fileNames.append(fileName)
-            }
-            return fileNames
-        } catch {
-            return []
-        }
-    }
-
     private func loadImagesFromCacheIfNeeded(_ fileNames: [String]) async {
         isProcessing = true
         defer { isProcessing = false }
@@ -2572,10 +2571,8 @@ struct ContentView: View {
                     ?? resources.first?.originalFilename
                     ?? "復元画像"
 
-                let exif =
-                    exifSummary(from: data)
-                    ?? PhotoExifSummary(iso: nil, exposureSeconds: nil, aperture: nil, focalLength: nil)
-                let properties = imageProperties(from: data) ?? [:]
+                let properties = Self.imageProperties(from: data) ?? [:]
+                let exif = exifSummary(from: properties)
                 continuation.resume(returning: (image: image, name: name, exif: exif, properties: properties))
             }
         }
@@ -2583,16 +2580,7 @@ struct ContentView: View {
 
     #endif
 
-    private func imageProperties(from url: URL) -> [CFString: Any]? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        else {
-            return nil
-        }
-        return properties
-    }
-
-    private func imageProperties(from data: Data) -> [CFString: Any]? {
+    private nonisolated static func imageProperties(from data: Data) -> [CFString: Any]? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
             let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         else {
@@ -2631,24 +2619,6 @@ struct ContentView: View {
         return "元ファイル名不明_\(fallbackIndex + 1)"
     }
     #endif
-
-    private func exifSummary(from url: URL) -> PhotoExifSummary? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        else {
-            return nil
-        }
-        return exifSummary(from: properties)
-    }
-
-    private func exifSummary(from data: Data) -> PhotoExifSummary? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        else {
-            return nil
-        }
-        return exifSummary(from: properties)
-    }
 
     private func exportMetadata(as format: ExportFormat) throws -> Data? {
         guard format != .psd, sourceImageProperties.indices.contains(baseImageIndex) else { return nil }
