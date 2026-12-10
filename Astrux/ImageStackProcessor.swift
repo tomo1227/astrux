@@ -414,13 +414,10 @@ nonisolated struct ImageStackProcessor {
             bounds: fineBounds, context: context,
             spreadAcross: extent
         )
-        let referenceCentroids = fineStars.compactMap { star -> CGPoint? in
-            guard !Task.isCancelled else { return nil }
-            return StarCentroid.measure(
-                in: reference, near: CGPoint(x: CGFloat(star.x), y: CGFloat(star.y)),
-                searchRadius: max(3, 1.5 / fineScale), context: context
-            )
-        }
+        let referenceCentroids = StarCentroid.measure(
+            in: reference, near: fineStars.map { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) },
+            searchRadius: max(3, 1.5 / fineScale), context: context
+        ).compactMap { $0 }
         guard !Task.isCancelled else { return nil }
         progress(0.2)
         guard referenceCentroids.count >= 6 else {
@@ -433,13 +430,15 @@ nonisolated struct ImageStackProcessor {
             // With a fixed camera, the same coordinates are a useful seed even when triangle matching fails.
             let seed = registration.estimate(moving: stars(in: image))?.matrix ?? .identity
             let inverse = seed.inverted()
+            let sources = StarCentroid.measure(
+                in: image, near: referenceCentroids.map { $0.applying(inverse) },
+                searchRadius: radius, context: context
+            )
             var pairs: [StarAlignment.Match] = []
-            for target in referenceCentroids {
+            for (target, source) in zip(referenceCentroids, sources) {
                 guard !Task.isCancelled else { return nil }
                 guard
-                    let source = StarCentroid.measure(
-                        in: image, near: target.applying(inverse), searchRadius: radius, context: context
-                    ),
+                    let source,
                     !pairs.contains(where: {
                         hypot($0.reference.x - target.x, $0.reference.y - target.y) < 1
                             || hypot($0.moving.x - source.x, $0.moving.y - source.y) < 1

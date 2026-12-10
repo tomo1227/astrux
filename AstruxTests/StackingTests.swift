@@ -394,10 +394,18 @@ struct StackRegistrationTests {
             return 0.14 + 0.6 * Float(exp(-(dx * dx / 9 + dy * dy / 5)))
         }
         let image = grayImage(values, width: side, height: side)
+        let context = CIContext()
+        let seed = CGPoint(x: 37, y: 38)
         let measured = try #require(
-            StarCentroid.measure(in: image, near: CGPoint(x: 37, y: 38), searchRadius: 7, context: CIContext())
+            StarCentroid.measure(in: image, near: seed, searchRadius: 7, context: context)
         )
         #expect(hypot(measured.x - center.x, measured.y - center.y) < 0.1)
+        let outside = CGPoint(x: 5, y: 5)
+        let otherSeed = CGPoint(x: 45, y: 31)
+        let seeds = [outside, seed] + Array(repeating: otherSeed, count: 16)
+        let batched = StarCentroid.measure(in: image, near: seeds, searchRadius: 7, context: context)
+        let expected = seeds.map { StarCentroid.measure(in: image, near: $0, searchRadius: 7, context: context) }
+        #expect(batched == expected)
     }
 
     @Test(arguments: [StarAlignment.Model.similarity, .affine, .projective])
