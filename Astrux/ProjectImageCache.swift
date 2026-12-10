@@ -15,6 +15,7 @@ nonisolated enum ProjectImageCache {
 
     private static let logger = Logger(subsystem: "Astrux", category: "ProjectImageCache")
     static let sharpenedImageFileName = "sharpened_image.tiff"
+    static let correctedImageFileNames = ["corrected_image_a.tiff", "corrected_image_b.tiff"]
 
     @concurrent static func loadImages(
         named fileNames: [String], displayNames: [String], in directory: URL
@@ -62,10 +63,28 @@ nonisolated enum ProjectImageCache {
             image, format: .tiff, metadata: nil, to: directory.appendingPathComponent(fileName))
     }
 
+    @MainActor static func saveStackedImage(
+        _ image: StackImage, rotated: Bool, named fileName: String, in directory: URL
+    ) async throws {
+        try await saveImage(rotated ? image.rotated(clockwise: false) : image, named: fileName, in: directory)
+    }
+
     @MainActor static func loadSharpenedImage(
         _ saved: ProjectEditorState.SavedSharpening, in directory: URL
     ) async -> StackImage? {
         guard let image = await loadImage(named: sharpenedImageFileName, in: directory) else { return nil }
+        if let clockwise = saved.rotateClockwiseOnRestore {
+            return image.rotated(clockwise: clockwise)
+        }
+        return image
+    }
+
+    @MainActor static func loadCorrectedImage(
+        _ saved: ProjectEditorState.SavedSharpening, named fileName: String, in directory: URL
+    ) async -> StackImage? {
+        guard correctedImageFileNames.contains(fileName),
+            let image = await loadImage(named: fileName, in: directory)
+        else { return nil }
         if let clockwise = saved.rotateClockwiseOnRestore {
             return image.rotated(clockwise: clockwise)
         }

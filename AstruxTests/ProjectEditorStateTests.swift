@@ -23,17 +23,29 @@ struct ProjectEditorStateTests {
         var state = ProjectEditorState()
         let legacy = try JSONEncoder().encode(state)
         let restoredLegacy = try JSONDecoder().decode(ProjectEditorState.self, from: legacy)
+        #expect(restoredLegacy.psfModel == nil)
         #expect(restoredLegacy.sharpeningMethods == nil)
         #expect(restoredLegacy.savedSharpening == nil)
+        #expect(restoredLegacy.correctionMethods == nil)
+        #expect(restoredLegacy.savedCorrection == nil)
+        #expect(restoredLegacy.correctedImageFileName == nil)
         #expect(restoredLegacy.stackedImageFileName == nil)
-        state.sharpeningMethods = [.wiener, .blurXTerminator, .unsharp]
+        state.sharpeningMethods = [.wiener, .nonLocalMeans, .blurXTerminator, .waveletDenoise]
         state.savedSharpening = .init(methods: [.unsharp, .wiener], rotateClockwiseOnRestore: false)
         state.stackedImageFileName = "stacked_image.tiff"
+        state.psfModel = .moffat
+        state.correctionMethods = [.radialComa, .nonLocalMeans]
+        state.savedCorrection = .init(methods: [.radialComa], rotateClockwiseOnRestore: true)
+        state.correctedImageFileName = ProjectImageCache.correctedImageFileNames[0]
         let updated = try JSONEncoder().encode(state)
         let restored = try JSONDecoder().decode(ProjectEditorState.self, from: updated)
         #expect(restored.sharpeningMethods == state.sharpeningMethods)
         #expect(restored.savedSharpening == state.savedSharpening)
         #expect(restored.stackedImageFileName == state.stackedImageFileName)
+        #expect(restored.psfModel == .moffat)
+        #expect(restored.correctionMethods == state.correctionMethods)
+        #expect(restored.savedCorrection == state.savedCorrection)
+        #expect(restored.correctedImageFileName == state.correctedImageFileName)
     }
 
     @MainActor
