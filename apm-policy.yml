@@ -20,6 +20,14 @@ dependencies:
     - github.com/twostraws/swiftui-agent-skill/swiftui-pro
     - github.com/emilkowalski/skills
     - github.com/flowritescode/fwc-swiftui-skills
+    - github.com/avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+    - github.com/charleswiltgen/axiom/axiom-codex/skills/axiom-build
+    - github.com/charleswiltgen/axiom/axiom-codex/skills/axiom-concurrency
+    - github.com/charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+    - github.com/charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+    - github.com/charleswiltgen/axiom/axiom-codex/skills/axiom-swift
+    - github.com/charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+    - github.com/charleswiltgen/axiom/axiom-codex/skills/axiom-testing
     - github.com/vercel-labs/**
   deny: []
   require_pinned_constraint: true
