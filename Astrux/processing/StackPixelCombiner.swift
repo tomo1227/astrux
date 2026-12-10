@@ -99,6 +99,7 @@ nonisolated enum StackPixelCombiner {
         let isMin = mode == .min
         let isSum = mode == .sum
         let effectiveWeights = usesFrameWeights ? weights : Array(repeating: 1, count: images.count)
+        let minimumAlpha: Float = fractionalCoverage ? 0.0001 : 0.999
 
         let succeeded = output.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) in
             guard let result = bytes.baseAddress else { return false }
@@ -119,56 +120,57 @@ nonisolated enum StackPixelCombiner {
                     }
                 }
 
-                for offset in Swift.stride(from: 0, to: rows * stride, by: 4) {
-                    var totalWeight: Float = 0
-                    var sum = SIMD3<Float>.zero
-                    var extreme = SIMD3<Float>(repeating: isMin ? .infinity : -.infinity)
-                    var count = 0
-                    for index in images.indices {
-                        let i = index * stripSize + offset
-                        let alpha = inputs[i + 3]
-                        guard alpha >= (fractionalCoverage ? 0.0001 : 0.999) else { continue }
-                        let premultiplied = SIMD3(inputs[i], inputs[i + 1], inputs[i + 2])
-                        let rgb = alpha == 1 ? premultiplied : premultiplied / alpha
-                        guard rgb.x.isFinite, rgb.y.isFinite, rgb.z.isFinite else { continue }
+                if isMean {
+                    combineMeanStrip(
+                        inputs, frameStride: stripSize, componentCount: rows * stride, weights: effectiveWeights,
+                        minimumAlpha: minimumAlpha, fractionalCoverage: fractionalCoverage, output: &stripOutput
+                    )
+                } else {
+                    for offset in Swift.stride(from: 0, to: rows * stride, by: 4) {
+                        var sum = SIMD3<Float>.zero
+                        var extreme = SIMD3<Float>(repeating: isMin ? .infinity : -.infinity)
+                        var count = 0
+                        for index in images.indices {
+                            let i = index * stripSize + offset
+                            let alpha = inputs[i + 3]
+                            guard alpha >= minimumAlpha, let rgb = sampleRGB(inputs, at: i, alpha: alpha) else {
+                                continue
+                            }
 
-                        if isMean {
-                            let weight = effectiveWeights[index] * (fractionalCoverage ? alpha : 1)
-                            sum += rgb * weight
-                            totalWeight += weight
-                        } else if isSum {
-                            sum += rgb
-                            count += 1
-                        } else if isMax {
-                            extreme = SIMD3(max(extreme.x, rgb.x), max(extreme.y, rgb.y), max(extreme.z, rgb.z))
-                        } else if isMin {
-                            extreme = SIMD3(min(extreme.x, rgb.x), min(extreme.y, rgb.y), min(extreme.z, rgb.z))
-                        } else {
-                            samples[count] = rgb
-                            count += 1
+                            if isSum {
+                                sum += rgb
+                                count += 1
+                            } else if isMax {
+                                extreme = SIMD3(max(extreme.x, rgb.x), max(extreme.y, rgb.y), max(extreme.z, rgb.z))
+                            } else if isMin {
+                                extreme = SIMD3(min(extreme.x, rgb.x), min(extreme.y, rgb.y), min(extreme.z, rgb.z))
+                            } else {
+                                samples[count] = rgb
+                                count += 1
+                            }
                         }
-                    }
 
-                    let rgb: SIMD3<Float>
-                    switch mode {
-                    case .mean, .weightedMean, .drizzleIntegration:
-                        rgb = totalWeight > 0 ? sum / totalWeight : .zero
-                    case .max, .min:
-                        rgb = extreme.x.isFinite ? extreme : .zero
-                    case .sum:
-                        rgb = sum
-                    case .median, .percentile, .sigmaClipMean, .kappaSigmaClipping, .minHorizonNoise,
-                        .maxHorizonAccuracy,
-                        .percentileClipMean, .madClipMean, .medianSigmaClipMean, .winsorizedSigmaClipMean,
-                        .linearFitClipMean, .generalizedESDMean:
-                        rgb = combineSamples(
-                            samples, count: count, channel: &channel, scratch: &scratch,
-                            mode: mode, percentile: p, sigma: k, esdCritical: critical)
+                        let rgb: SIMD3<Float>
+                        switch mode {
+                        case .max, .min:
+                            rgb = extreme.x.isFinite ? extreme : .zero
+                        case .sum:
+                            rgb = sum
+                        case .median, .percentile, .sigmaClipMean, .kappaSigmaClipping, .minHorizonNoise,
+                            .maxHorizonAccuracy,
+                            .percentileClipMean, .madClipMean, .medianSigmaClipMean, .winsorizedSigmaClipMean,
+                            .linearFitClipMean, .generalizedESDMean:
+                            rgb = combineSamples(
+                                samples, count: count, channel: &channel, scratch: &scratch,
+                                mode: mode, percentile: p, sigma: k, esdCritical: critical)
+                        case .mean, .weightedMean, .drizzleIntegration:
+                            preconditionFailure("Mean modes use the dedicated combiner")
+                        }
+                        stripOutput[offset] = rgb.x
+                        stripOutput[offset + 1] = rgb.y
+                        stripOutput[offset + 2] = rgb.z
+                        stripOutput[offset + 3] = extreme.x.isFinite || count > 0 ? 1 : 0
                     }
-                    stripOutput[offset] = rgb.x
-                    stripOutput[offset + 1] = rgb.y
-                    stripOutput[offset + 2] = rgb.z
-                    stripOutput[offset + 3] = totalWeight > 0 || extreme.x.isFinite || count > 0 ? 1 : 0
                 }
                 let status = stripOutput.withUnsafeMutableBytes { strip in
                     var source = vImage_Buffer(
@@ -190,6 +192,35 @@ nonisolated enum StackPixelCombiner {
             bitmapData: output, bytesPerRow: stride * MemoryLayout<UInt16>.stride,
             size: extent.size, format: .RGBAh, colorSpace: colorSpace
         ).transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY))
+    }
+
+    private static func sampleRGB(_ inputs: [Float], at index: Int, alpha: Float) -> SIMD3<Float>? {
+        let premultiplied = SIMD3(inputs[index], inputs[index + 1], inputs[index + 2])
+        let rgb = alpha == 1 ? premultiplied : premultiplied / alpha
+        return rgb.x.isFinite && rgb.y.isFinite && rgb.z.isFinite ? rgb : nil
+    }
+
+    private static func combineMeanStrip(
+        _ inputs: [Float], frameStride: Int, componentCount: Int, weights: [Float],
+        minimumAlpha: Float, fractionalCoverage: Bool, output: inout [Float]
+    ) {
+        for offset in Swift.stride(from: 0, to: componentCount, by: 4) {
+            var sum = SIMD3<Float>.zero
+            var totalWeight: Float = 0
+            for index in weights.indices {
+                let i = index * frameStride + offset
+                let alpha = inputs[i + 3]
+                guard alpha >= minimumAlpha, let rgb = sampleRGB(inputs, at: i, alpha: alpha) else { continue }
+                let weight = weights[index] * (fractionalCoverage ? alpha : 1)
+                sum += rgb * weight
+                totalWeight += weight
+            }
+            let rgb = totalWeight > 0 ? sum / totalWeight : .zero
+            output[offset] = rgb.x
+            output[offset + 1] = rgb.y
+            output[offset + 2] = rgb.z
+            output[offset + 3] = totalWeight > 0 ? 1 : 0
+        }
     }
 
     private static func combineSamples(

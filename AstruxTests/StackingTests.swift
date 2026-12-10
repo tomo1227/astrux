@@ -201,20 +201,22 @@ struct StackPixelCombinerTests {
         #expect(abs(rgba(result, at: CGPoint(x: 1, y: 0), context: context)[0] - 0.55) < 0.001)
     }
 
-    @Test func excludesWarpPaddingButKeepsRealBlackPixels() throws {
+    @Test(arguments: [(StackMode.mean, Float(0.3), Float(0.25)), (.weightedMean, 0.15, 0.275)])
+    func excludesWarpPaddingButKeepsRealBlackPixels(mode: StackMode, upper: Float, lower: Float) throws {
         let reference = grayImage([0.8, 0.6, 0.4, 0.2], width: 2, height: 2)
         let moving = grayImage([0, 0.3], width: 1, height: 2)
             .transformed(by: CGAffineTransform(translationX: 1, y: 0))
         let context = CIContext()
         let result = try #require(
             StackPixelCombiner.combine(
-                [reference, moving], weights: [1, 3], mode: .weightedMean, percentile: 0.5, sigma: 2.5,
-                extent: reference.extent, context: context
+                [reference, moving], weights: [1, 3], mode: mode, percentile: 0.5, sigma: 2.5,
+                extent: CGRect(x: 0, y: 0, width: 3, height: 2), context: context
             ))
 
         #expect(abs(rgba(result, at: CGPoint(x: 0, y: 1), context: context)[0] - 0.8) < 0.001)
-        #expect(abs(rgba(result, at: CGPoint(x: 1, y: 1), context: context)[0] - 0.15) < 0.001)
-        #expect(abs(rgba(result, at: CGPoint(x: 1, y: 0), context: context)[0] - 0.275) < 0.001)
+        #expect(abs(rgba(result, at: CGPoint(x: 1, y: 1), context: context)[0] - upper) < 0.001)
+        #expect(abs(rgba(result, at: CGPoint(x: 1, y: 0), context: context)[0] - lower) < 0.001)
+        #expect(rgba(result, at: CGPoint(x: 2, y: 0), context: context) == [0, 0, 0, 0])
     }
 
     @Test func clipsAgainAfterALargeOutlierIsRemoved() throws {
