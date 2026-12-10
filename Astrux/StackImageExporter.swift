@@ -47,15 +47,6 @@ nonisolated enum StackImageExporter {
             return
         }
 
-        let mutableData = NSMutableData()
-        guard
-            let destination = CGImageDestinationCreateWithData(
-                mutableData, format.contentType.identifier as CFString, 1, nil
-            )
-        else {
-            throw ExportError.encodingFailed
-        }
-
         var options: [String: Any] = [:]
         if let metadata {
             let decoded = try PropertyListSerialization.propertyList(from: metadata, format: nil)
@@ -71,10 +62,40 @@ nonisolated enum StackImageExporter {
         }
         options[kCGImagePropertyOrientation as String] = 1
 
+        if format == .tiff {
+            try writeTIFF(cgImage, options: options, to: url)
+            return
+        }
+
+        let mutableData = NSMutableData()
+        guard
+            let destination = CGImageDestinationCreateWithData(
+                mutableData, format.contentType.identifier as CFString, 1, nil
+            )
+        else { throw ExportError.encodingFailed }
         CGImageDestinationAddImage(destination, cgImage, options as CFDictionary)
         guard CGImageDestinationFinalize(destination) else {
             throw ExportError.encodingFailed
         }
         try (mutableData as Data).write(to: url, options: .atomic)
+    }
+
+    private static func writeTIFF(_ image: CGImage, options: [String: Any], to url: URL) throws {
+        let files = FileManager.default
+        let directory = try files.url(
+            for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: url, create: true)
+        defer { try? files.removeItem(at: directory) }
+        let temporaryURL = directory.appendingPathComponent("image.tiff")
+        guard
+            let destination = CGImageDestinationCreateWithURL(
+                temporaryURL as CFURL, UTType.tiff.identifier as CFString, 1, nil)
+        else { throw ExportError.encodingFailed }
+        CGImageDestinationAddImage(destination, image, options as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { throw ExportError.encodingFailed }
+        if files.fileExists(atPath: url.path) {
+            _ = try files.replaceItemAt(url, withItemAt: temporaryURL)
+        } else {
+            try files.moveItem(at: temporaryURL, to: url)
+        }
     }
 }
