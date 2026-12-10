@@ -33,33 +33,37 @@ nonisolated enum StackPixelCombiner {
         let height = Int(extent.height)
         let rowBytes = width * 4
         let stripRows = stripHeight(width: width, frameCount: frameCount)
-        var output = Data(count: height * rowBytes)
-        let succeeded = output.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) in
-            guard let base = bytes.baseAddress else { return false }
-            var lastProgress = -1
-            for top in Swift.stride(from: 0, to: height, by: stripRows) {
-                guard !Task.isCancelled else { return false }
-                let rows = min(stripRows, height - top)
-                let bounds = CGRect(
-                    x: extent.minX, y: extent.maxY - CGFloat(top + rows), width: CGFloat(width), height: CGFloat(rows))
-                let rendered = autoreleasepool {
-                    guard let image = stripImage(bounds) else { return false }
-                    context.render(
-                        image, toBitmap: base + top * rowBytes, rowBytes: rowBytes, bounds: bounds,
-                        format: .RGBA8, colorSpace: outputSpace
-                    )
-                    return true
-                }
-                guard rendered else { return false }
-                let percent = (top + rows) * 100 / height
-                if percent / 5 != lastProgress {
-                    lastProgress = percent / 5
-                    progress(Double(percent) / 100)
-                }
+        guard let output = calloc(height, rowBytes) else { return nil }
+        var ownsOutput = true
+        defer { if ownsOutput { free(output) } }
+        var lastProgress = -1
+        for top in Swift.stride(from: 0, to: height, by: stripRows) {
+            guard !Task.isCancelled else { return nil }
+            let rows = min(stripRows, height - top)
+            let bounds = CGRect(
+                x: extent.minX, y: extent.maxY - CGFloat(top + rows), width: CGFloat(width), height: CGFloat(rows))
+            let rendered = autoreleasepool {
+                guard let image = stripImage(bounds) else { return false }
+                context.render(
+                    image, toBitmap: output + top * rowBytes, rowBytes: rowBytes, bounds: bounds,
+                    format: .RGBA8, colorSpace: outputSpace
+                )
+                return true
             }
-            return true
+            guard rendered else { return nil }
+            let percent = (top + rows) * 100 / height
+            if percent / 5 != lastProgress {
+                lastProgress = percent / 5
+                progress(Double(percent) / 100)
+            }
         }
-        guard succeeded, let provider = CGDataProvider(data: output as CFData) else { return nil }
+        guard
+            let provider = CGDataProvider(
+                dataInfo: nil, data: output, size: height * rowBytes,
+                releaseData: { _, data, _ in free(UnsafeMutableRawPointer(mutating: data)) }
+            )
+        else { return nil }
+        ownsOutput = false
         return CGImage(
             width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: rowBytes,
             space: outputSpace, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
