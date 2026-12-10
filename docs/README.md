@@ -1,15 +1,29 @@
-# Algorithm Docs
+# アルゴリズムの実装資料
 
-- stack-algorithm.md
-- star-detection-algorithm.md
-- blending-algorithm.md
-- other-algorithms.md
-- algorithm-flowcharts.md
-- [stack-policy-comparison.md](./stack-policy-comparison.md) — Astruxと他の天体・星景写真ソフトのスタックと合成方式の比較
-- [sharpness-policy-comparison.md](./sharpness-policy-comparison.md) — Astruxと他の天体・星景写真ソフトの星像保護と鮮鋭化の比較
+## PSF推定・補正・鮮鋭化
 
-各ファイルに以下を記載しています。
-- 現行実装のアルゴリズム詳細
-- 実装の意図とトレードオフ
-- 不採用アルゴリズムとその理由
-- 処理順を俯瞰できるフローチャート（Mermaid）
+| 用途 | 文書 | 内容 |
+| --- | --- | --- |
+| ベース写真の星像を測る | [PSF推定](./psf-estimation-algorithm.md) | Gaussian／Moffatの当てはめ、星の採択条件、FWHM |
+| PSFを使った復元式を確認する | [共通の逆畳み込み](./deconvolution-algorithm.md) | Richardson–Lucy、Wiener、空間変動PSF、タイル処理 |
+| レンズ収差を補正する | [光学収差補正](./optical-correction-algorithm.md) | コマ収差、サジタルコマフレア、非点収差、RGB位置合わせ、色別PSF |
+| 追尾ズレ・撮影ブレ・シーイングを補正する | [ブレとシーイングの補正](./motion-seeing-correction-algorithm.md) | 7点のMotion PSF、星像カーネル、ブラインド逆畳み込み、複数フレーム復元 |
+| スタック後の輝度ノイズを減らす | [ノイズ除去](./denoising-algorithm.md) | Non-local Means、Wavelet、BM3D |
+| スタックまたは補正結果の細部を強調する | [鮮鋭化](./sharpening-algorithm.md) | アンシャープマスク、多重解像度、Split Bregman、外部TIFF連携 |
+
+PSF推定は任意の測定工程で、測定値は補正へ自動では渡さない。補正はスタック後、鮮鋭化は補正後（補正しない場合はスタック後）に適用する。
+
+## 星検出・スタック・合成
+
+- [星検出](./star-detection-algorithm.md)
+- [位置合わせとスタック](./stack-algorithm.md)
+- [スタックの外れ値除外](./stack-rejection-algorithm.md) — Kappa Sigma、MAD、Winsorized Sigma、地平線用トリム平均
+- [RGB Drizzle](./drizzle-algorithm.md) — ドロップと出力画素の重なり、コマ間の加重平均、欠損の扱い
+- [空と地上の合成](./blending-algorithm.md)
+- [その他のアルゴリズム資料](./other-algorithms.md)
+- [フローチャート](./algorithm-flowcharts.md)
+
+## 他ソフトとの比較
+
+- [スタックと合成方式](./stack-policy-comparison.md)
+- [星像保護と鮮鋭化](./sharpness-policy-comparison.md)
