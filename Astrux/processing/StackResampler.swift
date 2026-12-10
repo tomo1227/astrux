@@ -5,6 +5,34 @@ import simd
 nonisolated enum StackResampler {
     static let maximumDrizzlePixelCount: CGFloat = 160_000_000
 
+    enum DrizzleFailure: LocalizedError, Equatable {
+        case outputTooLarge
+        case insufficientMemory
+
+        var errorDescription: String? {
+            switch self {
+            case .outputTooLarge:
+                String(localized: "Drizzle出力が1億6000万画素を超えます。倍率を下げるか、入力画像を小さくしてください。")
+            case .insufficientMemory:
+                String(localized: "Drizzle出力に必要なメモリが不足しています。倍率を下げるか、入力画像を小さくするか、Drizzleを解除してください。")
+            }
+        }
+    }
+
+    static func validateDrizzleOutput(
+        _ extent: CGRect, availableMemory: UInt64? = ImageProcessingMemory.availableBytes
+    ) throws {
+        let pixelCount = extent.width * extent.height
+        guard pixelCount.isFinite, pixelCount <= maximumDrizzlePixelCount else {
+            throw DrizzleFailure.outputTooLarge
+        }
+        // Budget for the RGBA8 result, an output-sized copy during display/save, and working buffers.
+        let requiredBytes = Double(pixelCount) * 8 + 256 * 1024 * 1024
+        if let availableMemory, Double(availableMemory) < requiredBytes {
+            throw DrizzleFailure.insufficientMemory
+        }
+    }
+
     static func warp(
         _ image: CIImage, alignment: StarAlignment?, extent: CGRect,
         sampling: StarProtection.Sampling, reduceDistortion: Bool

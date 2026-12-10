@@ -23,7 +23,7 @@ struct SharpeningStepView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !hasStack {
-                Label("スタックを実行すると鮮鋭化できます。", systemImage: "info.circle")
+                Label("スタックを実行すると鮮鋭化・ノイズ除去できます。", systemImage: "info.circle")
                     .foregroundStyle(.secondary)
             } else if let externalMethod {
                 Text("\(externalMethod.rawValue)でTIFFを処理し、同じピクセル数のリニアTIFFを書き出して読み込んでください。")
@@ -42,9 +42,9 @@ struct SharpeningStepView: View {
                 Button("処理後のTIFFを読み込んで続ける", systemImage: "square.and.arrow.down") {
                     showingImporter = true
                 }
-                Button("鮮鋭化を中止", role: .cancel, action: onCancel)
+                Button("処理を中止", role: .cancel, action: onCancel)
             } else {
-                Text("上から順に適用します。元のスタックは保持されます。")
+                Text("上から順に画像全体に適用します。ノイズ除去は輝度のみを処理します。元のスタックは保持されます。")
                     .foregroundStyle(.secondary)
                 ForEach(Array(methods.enumerated()), id: \.element) { index, method in
                     HStack {
@@ -77,7 +77,7 @@ struct SharpeningStepView: View {
                 }
                 .disabled(methods.count == SharpeningMethod.allCases.count)
                 Button(action: onApply) {
-                    Label("鮮鋭化を適用", systemImage: "sparkles")
+                    Label("処理を適用", systemImage: "sparkles")
                         .prominentButtonForeground()
                 }
                 .buttonStyle(.borderedProminent)
@@ -87,9 +87,9 @@ struct SharpeningStepView: View {
                 Text("適用済み：\(applied.map(\.rawValue).joined(separator: " → "))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Toggle("鮮鋭化前後を比較", isOn: $showBeforeAfter)
+                Toggle("処理前後を比較", isOn: $showBeforeAfter)
                 if externalMethod == nil {
-                    Button("元のスタックに戻す", action: onReset)
+                    Button("鮮鋭化前に戻す", action: onReset)
                 }
             }
         }

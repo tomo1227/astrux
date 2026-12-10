@@ -26,7 +26,45 @@ private func rgba(_ image: CIImage, at point: CGPoint, context: CIContext) -> [F
 
 @MainActor
 struct StarProtectionTests {
-    @Test(arguments: [(3, 4), (4, 6), (5, 5), (6, 3)])
+    @Test func drizzleChecksDeviceMemoryEvenBelowThePixelLimit() throws {
+        let input = CGRect(x: 0, y: 0, width: 7008, height: 4672)
+        let output = input.applying(CGAffineTransform(scaleX: 2, y: 2))
+        #expect(throws: StackResampler.DrizzleFailure.insufficientMemory) {
+            try StackResampler.validateDrizzleOutput(output, availableMemory: 1024 * 1024 * 1024)
+        }
+        try StackResampler.validateDrizzleOutput(output, availableMemory: 2 * 1024 * 1024 * 1024)
+        #expect(throws: StackResampler.DrizzleFailure.outputTooLarge) {
+            try StackResampler.validateDrizzleOutput(
+                input.applying(CGAffineTransform(scaleX: 3, y: 3)), availableMemory: nil)
+        }
+    }
+
+    @Test func starDetectionPreviewsTheBaseEvenAfterStacking() throws {
+        let context = CIContext()
+        func image(width: Int) throws -> StackImage {
+            let bounds = CGRect(x: 0, y: 0, width: width, height: 2)
+            let cgImage = try #require(context.createCGImage(CIImage(color: .white).cropped(to: bounds), from: bounds))
+            return StackImage(cgImage: cgImage)
+        }
+        let base = try image(width: 4)
+        let stacked = try image(width: 6)
+        let corrected = try image(width: 8)
+        let sharpened = try image(width: 10)
+
+        for (step, expectedWidth) in [(1, 4), (2, 4), (5, 6), (6, 8), (7, 10), (8, 10)] {
+            let preview = ContentView.previewImage(
+                forStep: step, base: base, stacked: stacked, corrected: corrected, sharpened: sharpened)
+            #expect(preview?.size.width == CGFloat(expectedWidth))
+        }
+        let beforeStack = ContentView.previewImage(
+            forStep: 1, base: base, stacked: nil, corrected: nil, sharpened: nil)
+        #expect(beforeStack?.size.width == base.size.width)
+        #expect(
+            ContentView.previewImage(
+                forStep: 1, base: nil, stacked: stacked, corrected: corrected, sharpened: sharpened) == nil)
+    }
+
+    @Test(arguments: [(2, 3), (3, 5), (4, 8), (5, 7), (6, 4), (7, 2), (8, 6)])
     func preservesSavedStepIdentifiers(_ steps: (stored: Int, editor: Int)) {
         #expect(ContentView.editorStep(forStoredStep: steps.stored) == steps.editor)
         #expect(ContentView.storedStep(forEditorStep: steps.editor) == steps.stored)
@@ -163,20 +201,22 @@ struct StackPixelCombinerTests {
         #expect(abs(rgba(result, at: CGPoint(x: 1, y: 0), context: context)[0] - 0.55) < 0.001)
     }
 
-    @Test func excludesWarpPaddingButKeepsRealBlackPixels() throws {
+    @Test(arguments: [(StackMode.mean, Float(0.3), Float(0.25)), (.weightedMean, 0.15, 0.275)])
+    func excludesWarpPaddingButKeepsRealBlackPixels(mode: StackMode, upper: Float, lower: Float) throws {
         let reference = grayImage([0.8, 0.6, 0.4, 0.2], width: 2, height: 2)
         let moving = grayImage([0, 0.3], width: 1, height: 2)
             .transformed(by: CGAffineTransform(translationX: 1, y: 0))
         let context = CIContext()
         let result = try #require(
             StackPixelCombiner.combine(
-                [reference, moving], weights: [1, 3], mode: .weightedMean, percentile: 0.5, sigma: 2.5,
-                extent: reference.extent, context: context
+                [reference, moving], weights: [1, 3], mode: mode, percentile: 0.5, sigma: 2.5,
+                extent: CGRect(x: 0, y: 0, width: 3, height: 2), context: context
             ))
 
         #expect(abs(rgba(result, at: CGPoint(x: 0, y: 1), context: context)[0] - 0.8) < 0.001)
-        #expect(abs(rgba(result, at: CGPoint(x: 1, y: 1), context: context)[0] - 0.15) < 0.001)
-        #expect(abs(rgba(result, at: CGPoint(x: 1, y: 0), context: context)[0] - 0.275) < 0.001)
+        #expect(abs(rgba(result, at: CGPoint(x: 1, y: 1), context: context)[0] - upper) < 0.001)
+        #expect(abs(rgba(result, at: CGPoint(x: 1, y: 0), context: context)[0] - lower) < 0.001)
+        #expect(rgba(result, at: CGPoint(x: 2, y: 0), context: context) == [0, 0, 0, 0])
     }
 
     @Test func clipsAgainAfterALargeOutlierIsRemoved() throws {
@@ -354,10 +394,18 @@ struct StackRegistrationTests {
             return 0.14 + 0.6 * Float(exp(-(dx * dx / 9 + dy * dy / 5)))
         }
         let image = grayImage(values, width: side, height: side)
+        let context = CIContext()
+        let seed = CGPoint(x: 37, y: 38)
         let measured = try #require(
-            StarCentroid.measure(in: image, near: CGPoint(x: 37, y: 38), searchRadius: 7, context: CIContext())
+            StarCentroid.measure(in: image, near: seed, searchRadius: 7, context: context)
         )
         #expect(hypot(measured.x - center.x, measured.y - center.y) < 0.1)
+        let outside = CGPoint(x: 5, y: 5)
+        let otherSeed = CGPoint(x: 45, y: 31)
+        let seeds = [outside, seed] + Array(repeating: otherSeed, count: 16)
+        let batched = StarCentroid.measure(in: image, near: seeds, searchRadius: 7, context: context)
+        let expected = seeds.map { StarCentroid.measure(in: image, near: $0, searchRadius: 7, context: context) }
+        #expect(batched == expected)
     }
 
     @Test(arguments: [StarAlignment.Model.similarity, .affine, .projective])
@@ -505,7 +553,7 @@ struct StackRegistrationTests {
             StackImage(cgImage: try #require(context.createCGImage(frame, from: sky.extent)))
         }
         let groundMask = Array(repeating: UInt8(0), count: 56) + Array(repeating: UInt8(255), count: 8)
-        let result = try #require(stack(images, groundMask: groundMask, policy: policy))
+        let result = try #require(try stack(images, groundMask: groundMask, policy: policy))
 
         #expect(result.alignedFrameCount == 2)
         let output = try #require(ciImage(result.image))
@@ -526,10 +574,10 @@ struct StackRegistrationTests {
         let mask = Array(repeating: UInt8(0), count: 56) + Array(repeating: UInt8(255), count: 8)
         var protection = StarProtection()
         protection.horizon = .accuracy
-        let noise = try #require(stack(images, groundMask: mask, skyMode: .minHorizonNoise, protection: protection))
+        let noise = try #require(try stack(images, groundMask: mask, skyMode: .minHorizonNoise, protection: protection))
         protection.horizon = .noise
         let accuracy = try #require(
-            stack(images, groundMask: mask, skyMode: .maxHorizonAccuracy, protection: protection))
+            try stack(images, groundMask: mask, skyMode: .maxHorizonAccuracy, protection: protection))
         let noiseImage = try #require(ciImage(noise.image))
         let accuracyImage = try #require(ciImage(accuracy.image))
 
@@ -562,7 +610,7 @@ struct StackRegistrationTests {
         protection.excludedFrames = [2]
         protection.sampling = sampling
         protection.horizon = .accuracy
-        let result = try #require(stack(images, groundMask: mask, skyMode: skyMode, protection: protection))
+        let result = try #require(try stack(images, groundMask: mask, skyMode: skyMode, protection: protection))
         let output = try #require(ciImage(result.image))
 
         #expect(result.alignedFrameCount == 2)
@@ -637,7 +685,7 @@ struct StackRegistrationTests {
         let mask = Array(repeating: UInt8(0), count: 48) + Array(repeating: UInt8(255), count: 16)
         let clock = ContinuousClock()
         let start = clock.now
-        let result = try #require(stack(images, groundMask: mask, policy: .featherBlend, groundMode: .median))
+        let result = try #require(try stack(images, groundMask: mask, policy: .featherBlend, groundMode: .median))
         print("Full-size stack: \(start.duration(to: clock.now))")
         #expect(result.alignedFrameCount == 5)
         #expect(result.image.cgImage.width == images[0].cgImage.width)
@@ -734,10 +782,48 @@ struct StackRegistrationTests {
             let thumbnail = try #require(CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary))
             return StackImage(cgImage: thumbnail)
         }
-        let result = try #require(stack(images, groundMask: []))
+        let result = try #require(try stack(images, groundMask: []))
         #expect(result.alignedFrameCount >= 4)
         #expect(result.image.cgImage.width == images[0].cgImage.width)
         #expect(result.image.cgImage.height == images[0].cgImage.height)
+    }
+
+    @Test(arguments: zip([StackMode.mean, .drizzleIntegration], [1, 2]))
+    func estimatesPSFThenStacksTheRepositorySampleSequence(mode: StackMode, scale: Int) async throws {
+        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let folder = root.appending(path: "testdata/stack")
+        let options =
+            [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 1024,
+            ] as [CFString: Any]
+        let images = try (1...2).map { index in
+            let source = try #require(
+                CGImageSourceCreateWithURL(folder.appending(path: "img\(index).jpg") as CFURL, nil))
+            let thumbnail = try #require(CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary))
+            return StackImage(cgImage: thumbnail)
+        }
+        let detected = ImageStackProcessor.detectStarsDoG(from: images[0], maxDimension: 1024)
+        let positions = detected.sorted { $0.brightness > $1.brightness }.prefix(100).map {
+            CGPoint(x: CGFloat($0.x) / images[0].size.width, y: CGFloat($0.y) / images[0].size.height)
+        }
+        try #require(!positions.isEmpty)
+        let estimates = try await StarPSF.estimate(image: images[0], positions: positions, model: .gaussian)
+        try #require(!estimates.isEmpty)
+        let (updates, continuation) = AsyncStream<Double>.makeStream()
+        let result = try #require(
+            try stack(images, groundMask: [], skyMode: mode, progress: { continuation.yield($0) }))
+        continuation.finish()
+        var progress: [Double] = []
+        for await update in updates { progress.append(update) }
+        #expect(progress.first == 0)
+        #expect(progress.contains { $0 > 0 && $0 < 0.45 })
+        #expect(progress == progress.sorted())
+        #expect(progress.last == 1)
+        #expect(result.alignedFrameCount >= 2)
+        #expect(result.image.cgImage.width == images[0].cgImage.width * scale)
+        #expect(result.image.cgImage.height == images[0].cgImage.height * scale)
     }
     #endif
 
@@ -766,13 +852,13 @@ struct StackRegistrationTests {
     private func stack(
         _ images: [StackImage], groundMask: [UInt8], policy: BlendPolicy = .hardMask,
         skyMode: StackMode = .mean, groundMode: StackMode = .mean,
-        protection: StarProtection = StarProtection()
-    ) -> (image: StackImage, alignedFrameCount: Int)? {
-        ImageStackProcessor.buildStackedImage(
+        protection: StarProtection = StarProtection(), progress: @Sendable (Double) -> Void = { _ in }
+    ) throws -> (image: StackImage, alignedFrameCount: Int)? {
+        try ImageStackProcessor.buildStackedImage(
             from: images, skyMode: skyMode, groundMode: groundMode, blendPolicy: policy, percentile: 0.75,
             sigmaClipSigma: 2.5, weightedStarBoost: 1, featherRadius: 0.02, exposureCompensation: 0,
             preserveForeground: !groundMask.isEmpty, selectedDetectedStars: [],
-            groundBrushMask: groundMask, brushMaskResolution: 8, starProtection: protection
+            groundBrushMask: groundMask, brushMaskResolution: 8, starProtection: protection, progress: progress
         )
     }
 

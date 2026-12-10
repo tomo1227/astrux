@@ -75,11 +75,11 @@ struct ContentView: View {
 
     #if os(macOS)
     @State private var showingFileImporter = false
-    @State private var showingFileError = false
-    @State private var fileErrorMessage = ""
     #else
     @State private var selectedItems: [PhotosPickerItem] = []
     #endif
+    @State private var showingFileError = false
+    @State private var fileErrorMessage = ""
     @State private var selectedAssetIdentifiers: [String] = []
     @State private var cachedImageFileNames: [String] = []
     @State private var stackedImageFileName: String?
@@ -90,6 +90,10 @@ struct ContentView: View {
     @State private var sourceExifSummaries: [PhotoExifSummary] = []
     @State private var sourceImageProperties: [[CFString: Any]] = []
     @State private var stackedImage: StackImage?
+    @State private var correctedImage: StackImage?
+    @State private var correctedImageFileName: String?
+    @State private var correctionMethods: [SharpeningMethod] = []
+    @State private var savedCorrection: ProjectEditorState.SavedSharpening?
     @State private var sharpenedImage: StackImage?
     @State private var sharpeningMethods: [SharpeningMethod] = []
     @State private var starProtection = StarProtection()
@@ -104,6 +108,7 @@ struct ContentView: View {
 
     @State private var isProcessing = false
     @State private var stackProgress: Double?
+    @State private var correctionProgress: Double?
     @State private var isExporting = false
     @State private var statusMessage = ""
 
@@ -130,6 +135,8 @@ struct ContentView: View {
     @State private var starTapSelectionRadius = 12.0
     @State private var lastDetectedStarMaxDimension: Double?
     @State private var detectedStars: [DetectedStarState] = []
+    @State private var psfModel: StarPSF.Model = .gaussian
+    @State private var psfState: PSFStepView.EstimationState = .notEstimated
     @State private var starSelectionUndoHistory: [StarSelectionSnapshot] = []
     @State private var starSelectionRedoHistory: [StarSelectionSnapshot] = []
     @State private var brushMode: GroundBrushMode = .paintGround
@@ -152,6 +159,8 @@ struct ContentView: View {
     @State private var showBeforeAfter = true
     @State private var comparisonMode: PreviewComparisonMode = .color
     @State private var isShowingLuminanceHistogram = false
+    @State private var subtractionCache = ImageComparisonCache<CGImage>()
+    @State private var histogramCache = ImageComparisonCache<LuminanceHistogram.Distribution>()
     @State private var beforeAfterSplit = 0.5
 
     #if !os(macOS)
@@ -184,6 +193,29 @@ struct ContentView: View {
         return sourceImages[baseImageIndex]
     }
 
+    private struct PSFInput: Equatable {
+        let imageID: ObjectIdentifier
+        #if os(macOS)
+        let orientation: CGImagePropertyOrientation
+        #endif
+        let model: StarPSF.Model
+        let positions: [CGPoint]
+    }
+
+    private var psfInput: PSFInput? {
+        guard let image = baseImage else { return nil }
+        let positions = detectedStars.filter(\.isSelected)
+            .sorted { $0.brightness > $1.brightness }
+            .map { CGPoint(x: $0.x, y: $0.y) }
+        #if os(macOS)
+        return PSFInput(
+            imageID: ObjectIdentifier(image.cgImage), orientation: image.orientation,
+            model: psfModel, positions: positions)
+        #else
+        return PSFInput(imageID: ObjectIdentifier(image), model: psfModel, positions: positions)
+        #endif
+    }
+
     private var baseImageName: String {
         guard sourceImageNames.indices.contains(baseImageIndex) else { return "未選択" }
         return sourceImageNames[baseImageIndex]
@@ -195,12 +227,23 @@ struct ContentView: View {
     }
 
     private var previewImageForDisplay: StackImage? {
-        if currentStep >= 5, let sharpenedImage { return sharpenedImage }
-        return stackedImage ?? baseImage
+        Self.previewImage(
+            forStep: currentStep, base: baseImage, stacked: stackedImage,
+            corrected: correctedImage, sharpened: sharpenedImage)
+    }
+
+    static func previewImage(
+        forStep step: Int, base: StackImage?, stacked: StackImage?,
+        corrected: StackImage?, sharpened: StackImage?
+    ) -> StackImage? {
+        if step >= 7, let sharpened { return sharpened }
+        if step >= 6, let corrected { return corrected }
+        if step == 1 || step == 2 { return base }
+        return stacked ?? base
     }
 
     private var exportImage: StackImage? {
-        sharpenedImage ?? stackedImage
+        sharpenedImage ?? correctedImage ?? stackedImage
     }
 
     private var isPortraitPreview: Bool {
@@ -237,8 +280,8 @@ struct ContentView: View {
 
     private var maxAllowedStep: Int {
         if sourceImages.isEmpty { return 0 }
-        if sourceImages.count == 1 { return 2 }
-        return 6
+        if sourceImages.count == 1 { return 3 }
+        return 8
     }
 
     private var selectedDetectedStarCount: Int {
@@ -255,7 +298,7 @@ struct ContentView: View {
     }
 
     private var canShowBrushEditingOverlay: Bool {
-        currentStep == 2
+        currentStep == 3
     }
 
     private var canShowOverviewOverlay: Bool {
@@ -267,13 +310,14 @@ struct ContentView: View {
     }
 
     private var canShowStarOverviewOverlay: Bool {
-        currentStep == 1 && showStarOverview && stackedImage == nil
+        currentStep == 1 && showStarOverview && baseImage != nil
     }
 
     private var beforeComparisonImage: StackImage? {
         guard showBeforeAfter else { return nil }
-        if currentStep == 5 { return sharpenedImage == nil ? nil : stackedImage }
-        guard currentStep == 4 || currentStep == 6, stackedImage != nil else { return nil }
+        if currentStep == 6 { return correctedImage == nil ? nil : stackedImage }
+        if currentStep == 7 { return sharpenedImage == nil ? nil : correctedImage ?? stackedImage }
+        guard currentStep == 5 || currentStep == 8, stackedImage != nil else { return nil }
         return baseImage
     }
 
@@ -288,7 +332,7 @@ struct ContentView: View {
     private func isStepLocked(_ index: Int) -> Bool {
         if index == 0 { return false }
         if sourceImages.isEmpty { return true }
-        if sourceImages.count < 2 && index >= 3 { return true }
+        if sourceImages.count < 2 && index >= 4 { return true }
         return false
     }
 
@@ -350,11 +394,13 @@ struct ContentView: View {
         switch currentStep {
         case 0: return "画像を選択"
         case 1: return "星検出"
-        case 2: return "地上を保護する"
-        case 3: return "星像保護"
-        case 4: return "stackアルゴリズムの選択"
-        case 5: return "鮮鋭化"
-        case 6: return "画像の保存"
+        case 2: return "星のPSF推定"
+        case 3: return "地上を保護する"
+        case 4: return "星像保護"
+        case 5: return "stackアルゴリズムの選択"
+        case 6: return "収差補正・ノイズ除去"
+        case 7: return "鮮鋭化・ノイズ除去"
+        case 8: return "画像の保存"
         default: return ""
         }
     }
@@ -378,7 +424,8 @@ struct ContentView: View {
         }
         .sheet(isPresented: $isShowingLuminanceHistogram) {
             if let before = beforeComparisonImage, let after = previewImageForDisplay {
-                LuminanceHistogramView(before: before, after: after)
+                LuminanceHistogramView(before: before, after: after, cache: histogramCache)
+                    .id(ImageComparisonKey(before: before, after: after))
             } else {
                 ContentUnavailableView("比較できる画像がありません", systemImage: "chart.bar.xaxis")
             }
@@ -390,7 +437,7 @@ struct ContentView: View {
                 groundBrushMask: groundBrushMask, brushMaskResolution: Self.brushMaskResolution
             )
         }
-        .alert("鮮鋭化に失敗しました", isPresented: $showingSharpeningError) {
+        .alert("画像処理に失敗しました", isPresented: $showingSharpeningError) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(sharpeningErrorMessage)
@@ -416,16 +463,16 @@ struct ContentView: View {
                 showFileError("画像の選択に失敗しました: \(error.localizedDescription)")
             }
         }
-        .alert("ファイル操作に失敗しました", isPresented: $showingFileError) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(fileErrorMessage)
-        }
         #else
         .sheet(item: $shareItem) { item in
             ActivityView(activityItems: [item.url])
         }
         #endif
+        .alert("ファイル操作に失敗しました", isPresented: $showingFileError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(fileErrorMessage)
+        }
     }
 
     private func withCoreObservers<Content: View>(_ view: Content) -> some View {
@@ -434,11 +481,8 @@ struct ContentView: View {
                 Task { await restoreProjectStateIfNeeded() }
             }
             #if !os(macOS)
-        .onChange(of: selectedItems) { _, _ in
-            selectedAssetIdentifiers = selectedItems.compactMap(\.itemIdentifier)
-            persistProjectState()
-            resetPreviewZoom()
-            Task { await loadSelectedImages() }
+        .onChange(of: selectedItems) { _, items in
+            Task { await loadSelectedImages(items) }
         }
             #endif
             .onChange(of: stackMode) { _, newValue in
@@ -486,7 +530,7 @@ struct ContentView: View {
                     resetPreviewZoom()
                 }
 
-                if currentStep == 2, !showOverview {
+                if currentStep == 3, !showOverview {
                     showOverview = true
                 }
                 persistProjectState()
@@ -494,7 +538,14 @@ struct ContentView: View {
             .onChange(of: sharpeningMethods) {
                 persistProjectState()
             }
+            .onChange(of: correctionMethods) {
+                persistProjectState()
+            }
             .onChange(of: starProtection) { persistProjectState() }
+            .onChange(of: psfInput) {
+                psfState = .notEstimated
+            }
+            .onChange(of: psfModel) { persistProjectState() }
             .onChange(of: baseImageIndex) { _, _ in
                 persistProjectState()
                 resetPreviewZoom()
@@ -788,6 +839,7 @@ struct ContentView: View {
             image: image,
             comparisonImage: beforeComparisonImage,
             comparisonMode: comparisonMode,
+            subtractionCache: subtractionCache,
             isComparisonDragEnabled: !isPortraitStepPanelSwipeArmed,
             scale: effectivePreviewScale,
             offset: previewBaseOffset,
@@ -881,11 +933,21 @@ struct ContentView: View {
     private var previewProcessingOverlay: some View {
         if isProcessing || isDetectingStars {
             VStack(spacing: 8) {
-                if let stackProgress {
-                    ProgressView(value: stackProgress) {
-                        Text("スタック処理中…")
+                if let progress = stackProgress ?? correctionProgress {
+                    ProgressView(value: progress) {
+                        if correctionProgress != nil {
+                            if progress >= 0.95 {
+                                Text("補正結果を保存中…")
+                            } else {
+                                Text("収差補正・ノイズ除去中…")
+                            }
+                        } else if progress >= 0.95 {
+                            Text("スタック結果を保存中…")
+                        } else {
+                            Text("位置合わせ・スタック処理中…")
+                        }
                     } currentValueLabel: {
-                        Text(stackProgress, format: .percent.precision(.fractionLength(0)))
+                        Text(progress, format: .percent.precision(.fractionLength(0)))
                     }
                     .frame(width: 150)
                     .font(.caption)
@@ -906,8 +968,9 @@ struct ContentView: View {
 
     private var processingOverlayTitle: LocalizedStringKey {
         if isExporting { return "画像を書き出し中..." }
-        if isSharpening { return "鮮鋭化処理中..." }
+        if isSharpening { return "画像処理中..." }
         if isProcessing, isHydratingProjectState { return "画像を復元中..." }
+        if case .estimating = psfState { return "PSF推定中…" }
         return isProcessing ? "スタック処理中..." : "DoGで星を検出中..."
     }
 
@@ -1355,6 +1418,25 @@ struct ContentView: View {
         persistProjectState()
     }
 
+    private func estimatePSF() async {
+        guard !isProcessing, let image = baseImage, let input = psfInput else { return }
+        isProcessing = true
+        psfState = .estimating
+        defer {
+            if case .estimating = psfState { psfState = .notEstimated }
+            isProcessing = false
+        }
+        let outcome: PSFStepView.EstimationState
+        do {
+            let result = try await StarPSF.estimate(image: image, positions: input.positions, model: input.model)
+            outcome = .estimated(result)
+        } catch {
+            outcome = .failed(error.localizedDescription)
+        }
+        guard case .estimating = psfState, psfInput == input else { return }
+        psfState = outcome
+    }
+
     private func detectGround() async {
         guard !isDetectingGround, let reference = baseImage else { return }
         guard let input = ImageStackProcessor.normalizedCIImage(from: reference) else {
@@ -1370,7 +1452,7 @@ struct ContentView: View {
 
         do {
             let result = try await GroundMaskDetector.detect(in: input, resolution: Self.brushMaskResolution)
-            guard let current = baseImage, currentStep == 2 else { return }
+            guard let current = baseImage, currentStep == 3 else { return }
             #if os(macOS)
             let sameReference = current.cgImage === reference.cgImage && current.orientation == reference.orientation
             #else
@@ -1672,6 +1754,7 @@ struct ContentView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
+                .disabled(isProcessing)
                 #endif
             }
         case 1:
@@ -1701,6 +1784,11 @@ struct ContentView: View {
                 }
             )
         case 2:
+            PSFStepView(
+                model: $psfModel, selectedCount: selectedDetectedStarCount, isProcessing: isProcessing,
+                estimationState: psfState, onEstimate: { Task { await estimatePSF() } }
+            )
+        case 3:
             ForegroundProtectionStepView(
                 showOverview: $showOverview,
                 brushMode: $brushMode,
@@ -1726,12 +1814,12 @@ struct ContentView: View {
                     applyBrushMask(emptyMask, recordHistory: true)
                 }
             )
-        case 3:
+        case 4:
             StarProtectionSettingsView(
                 options: $starProtection, frames: sourceImages, frameNames: sourceImageNames
             )
             .disabled(isProcessing)
-        case 4:
+        case 5:
             VStack(alignment: .leading, spacing: 12) {
                 Button("位置合わせを確認", systemImage: "scope") {
                     showingAlignmentPreview = true
@@ -1778,7 +1866,23 @@ struct ContentView: View {
 
                 Color.clear.frame(height: 18)
             }
-        case 5:
+        case 6:
+            CorrectionStepView(
+                methods: $correctionMethods, showBeforeAfter: $showBeforeAfter, hasStack: stackedImage != nil,
+                applied: correctedImage == nil ? [] : savedCorrection?.methods ?? [],
+                isProcessing: isProcessing, onApply: { Task { await runCorrection() } },
+                onReset: {
+                    correctedImage = nil
+                    correctedImageFileName = nil
+                    savedCorrection = nil
+                    sharpenedImage = nil
+                    savedSharpening = nil
+                    sharpeningHandoff = nil
+                    statusMessage = "補正前のスタックに戻しました。"
+                    persistProjectState()
+                }
+            )
+        case 7:
             SharpeningStepView(
                 methods: $sharpeningMethods, showBeforeAfter: $showBeforeAfter,
                 hasStack: stackedImage != nil, applied: sharpenedImage == nil ? [] : savedSharpening?.methods ?? [],
@@ -1788,7 +1892,7 @@ struct ContentView: View {
                 onReset: {
                     sharpenedImage = nil
                     savedSharpening = nil
-                    statusMessage = "鮮鋭化前のスタックに戻しました。"
+                    statusMessage = "鮮鋭化前に戻しました。"
                     persistProjectState()
                 },
                 onExport: {
@@ -1798,13 +1902,13 @@ struct ContentView: View {
                 onImport: { url in Task { await runSharpening(externalOutput: url) } },
                 onCancel: {
                     sharpeningHandoff = nil
-                    statusMessage = "鮮鋭化を中止しました。"
+                    statusMessage = "画像処理を中止しました。"
                 },
                 onError: reportSharpeningError
             )
-        case 6:
+        case 8:
             if sharpeningHandoff != nil {
-                Label("鮮鋭化ステップで処理後のTIFFを読み込むか、処理を中止してください。", systemImage: "info.circle")
+                Label("鮮鋭化・ノイズ除去ステップで処理後のTIFFを読み込むか、処理を中止してください。", systemImage: "info.circle")
             } else {
                 ExportStepView(
                     isProcessing: isProcessing,
@@ -1823,11 +1927,13 @@ struct ContentView: View {
     private func stepHeight(for step: Int) -> CGFloat {
         switch step {
         case 1: return 250
-        case 2: return 390
-        case 3: return 430
+        case 2: return 260
+        case 3: return 390
         case 4: return 430
-        case 5: return 360
-        case 6: return 220
+        case 5: return 430
+        case 6: return 360
+        case 7: return 360
+        case 8: return 220
         default: return 260
         }
     }
@@ -1869,12 +1975,12 @@ struct ContentView: View {
         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
-    #if os(macOS)
     private func showFileError(_ message: String) {
         fileErrorMessage = message
         showingFileError = true
     }
 
+    #if os(macOS)
     private func loadSelectedFiles(_ urls: [URL]) async {
         guard !isProcessing else { return }
         guard !urls.isEmpty else { return }
@@ -1893,91 +1999,113 @@ struct ContentView: View {
         var properties: [[CFString: Any]] = []
         for url in urls {
             do {
-                let (image, data) = try await Self.readImageFile(at: url)
+                let (image, data, metadata) = try await Self.readImageFile(at: url)
                 images.append(image)
                 imageData.append(data)
                 names.append(url.lastPathComponent)
-                properties.append(imageProperties(from: data) ?? [:])
+                properties.append(metadata)
             } catch {
                 showFileError("\(url.lastPathComponent) を読み込めませんでした: \(error.localizedDescription)")
                 return
             }
         }
 
-        selectedAssetIdentifiers = []
-        replaceStack(with: nil)
-        resetPreviewZoom()
-        applyImportedImages(
-            images, data: imageData, names: names, exif: properties.map(exifSummary(from:)), properties: properties)
-        if cachedImageFileNames.count != images.count {
-            showFileError("画像は読み込まれましたが、プロジェクトのキャッシュに保存できませんでした。")
-        }
-        if images.count == 1 {
-            statusMessage = "1枚を読み込みました。スタックには2枚以上必要です。"
-        }
+        await applyImportedImages(images, data: imageData, names: names, properties: properties, assetIdentifiers: [])
     }
+    #endif
 
-    @concurrent private static func readImageFile(at url: URL) async throws -> (StackImage, Data) {
+    @concurrent private static func readImageFile(at url: URL) async throws
+        -> sending (StackImage, Data, [CFString: Any])
+    {
+        #if os(macOS)
         let hasAccess = url.startAccessingSecurityScopedResource()
         defer {
             if hasAccess { url.stopAccessingSecurityScopedResource() }
         }
+        #endif
         let data = try Data(contentsOf: url)
+        let (image, properties) = try decodeImportedImage(data)
+        return (image, data, properties)
+    }
+
+    private nonisolated static func decodeImportedImage(_ data: Data) throws -> (StackImage, [CFString: Any]) {
         guard let image = StackImage(data: data) else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        return (image, data)
+        return (image, imageProperties(from: data) ?? [:])
     }
-    #else
-    @MainActor
-    private func loadSelectedImages() async {
+
+    #if !os(macOS)
+    @concurrent private static func readSelectedImageData(_ data: Data) async throws
+        -> sending (StackImage, [CFString: Any])
+    {
+        try decodeImportedImage(data)
+    }
+
+    private func loadSelectedImages(_ items: [PhotosPickerItem]) async {
+        guard !isProcessing, !items.isEmpty else { return }
         isProcessing = true
-        replaceStack(with: nil)
+        defer { isProcessing = false }
 
         var loaded: [StackImage] = []
         var loadedData: [Data] = []
         var loadedNames: [String] = []
-        var loadedExifSummaries: [PhotoExifSummary] = []
         var loadedProperties: [[CFString: Any]] = []
+        var loadedIdentifiers: [String] = []
 
-        for (index, item) in selectedItems.enumerated() {
+        for (index, item) in items.enumerated() {
             if let pickedFile = try? await item.loadTransferable(type: PickedImageFile.self),
-                let data = try? Data(contentsOf: pickedFile.url),
-                let image = UIImage(data: data)
+                let (image, data, properties) = try? await Self.readImageFile(at: pickedFile.url)
             {
                 loaded.append(image)
                 loadedData.append(data)
                 loadedNames.append(pickedFile.url.lastPathComponent)
-                loadedExifSummaries.append(
-                    exifSummary(from: pickedFile.url) ?? exifSummary(from: data)
-                        ?? PhotoExifSummary(iso: nil, exposureSeconds: nil, aperture: nil, focalLength: nil))
-                loadedProperties.append(imageProperties(from: pickedFile.url) ?? imageProperties(from: data) ?? [:])
+                loadedProperties.append(properties)
             } else if let data = try? await item.loadTransferable(type: Data.self),
-                let image = UIImage(data: data)
+                let (image, properties) = try? await Self.readSelectedImageData(data)
             {
                 loaded.append(image)
                 loadedData.append(data)
                 loadedNames.append(resolveDisplayName(for: item, fallbackIndex: index))
-                loadedExifSummaries.append(
-                    exifSummary(from: data)
-                        ?? PhotoExifSummary(iso: nil, exposureSeconds: nil, aperture: nil, focalLength: nil))
-                loadedProperties.append(imageProperties(from: data) ?? [:])
+                loadedProperties.append(properties)
+            } else {
+                continue
+            }
+            if let identifier = item.itemIdentifier {
+                loadedIdentifiers.append(identifier)
             }
         }
 
-        applyImportedImages(
-            loaded, data: loadedData, names: loadedNames, exif: loadedExifSummaries, properties: loadedProperties)
-        isProcessing = false
+        guard !loaded.isEmpty else {
+            showFileError("選択した写真を読み込めませんでした。")
+            return
+        }
+        await applyImportedImages(
+            loaded, data: loadedData, names: loadedNames, properties: loadedProperties,
+            assetIdentifiers: loadedIdentifiers)
+        if loaded.count != items.count, !showingFileError {
+            showFileError("選択した写真のうち\(items.count - loaded.count)枚を読み込めませんでした。")
+        }
     }
     #endif
 
     private func applyImportedImages(
-        _ images: [StackImage], data: [Data], names: [String], exif: [PhotoExifSummary], properties: [[CFString: Any]]
-    ) {
+        _ images: [StackImage], data: [Data], names: [String], properties: [[CFString: Any]], assetIdentifiers: [String]
+    ) async {
+        do {
+            cachedImageFileNames = try await ProjectImageCache.replaceImportedImages(
+                data, in: projectCacheDirectoryURL())
+        } catch {
+            cachedImageFileNames = []
+            showFileError("画像は読み込まれましたが、プロジェクトのキャッシュに保存できませんでした: \(error.localizedDescription)")
+        }
+        selectedAssetIdentifiers = assetIdentifiers
+        replaceStack(with: nil)
+        resetPreviewZoom()
         starProtection.excludedFrames = []
         sourceImages = images
         sourceImageNames = names
-        sourceExifSummaries = exif
+        sourceExifSummaries = properties.map(exifSummary(from:))
         sourceImageProperties = properties
         hasAppliedSingleRotation = false
         detectedStars = []
@@ -1987,10 +2115,12 @@ struct ContentView: View {
         manualGroundPoints = Array(repeating: 0.62, count: Self.groundPointCount)
         groundBrushMask = Array(repeating: 0, count: Self.brushMaskResolution * Self.brushMaskResolution)
         clearBrushHistory()
-        cachedImageFileNames = cacheSelectedImageData(data)
         refreshBrushOverlayImage()
 
-        statusMessage = "\(images.count)枚を読み込みました。スタックできます。"
+        statusMessage =
+            images.count == 1
+            ? "1枚を読み込みました。スタックには2枚以上必要です。"
+            : "\(images.count)枚を読み込みました。スタックできます。"
         persistProjectState(importedImageNames: names)
     }
 
@@ -2008,6 +2138,8 @@ struct ContentView: View {
             selectedAssetIdentifiers = state.selectedAssetIdentifiers
             cachedImageFileNames = state.cachedImageFileNames
             stackedImageFileName = state.stackedImageFileName
+            savedCorrection = state.savedCorrection
+            correctedImageFileName = state.correctedImageFileName
             savedSharpening = state.savedSharpening
             detectedStars = state.detectedStars
             lastDetectedStarMaxDimension = state.lastDetectedStarMaxDimension
@@ -2042,8 +2174,11 @@ struct ContentView: View {
             protectForeground = true
             showOverview = state.showOverview
             currentStep = Self.editorStep(forStoredStep: state.currentStep)
+            psfModel = state.psfModel ?? .gaussian
             var uniqueMethods = Set<SharpeningMethod>()
             sharpeningMethods = (state.sharpeningMethods ?? []).filter { uniqueMethods.insert($0).inserted }
+            uniqueMethods.removeAll()
+            correctionMethods = (state.correctionMethods ?? []).filter { uniqueMethods.insert($0).inserted }
             starProtection = state.starProtection ?? StarProtection()
             brushMode = state.brushMode
             brushSize = state.brushSize
@@ -2179,6 +2314,10 @@ struct ContentView: View {
         state.protectForeground = true
         state.showOverview = showOverview
         state.currentStep = Self.storedStep(forEditorStep: savedStep)
+        state.psfModel = psfModel
+        state.correctionMethods = correctionMethods
+        state.savedCorrection = savedCorrection
+        state.correctedImageFileName = correctedImageFileName
         state.sharpeningMethods = sharpeningMethods
         state.savedSharpening = savedSharpening
         state.starProtection = starProtection
@@ -2298,7 +2437,7 @@ struct ContentView: View {
         if sourceImages.isEmpty {
             currentStep = 0
         } else if sourceImages.count < 2 {
-            currentStep = min(currentStep, 2)
+            currentStep = min(currentStep, 3)
         }
 
         statusMessage =
@@ -2308,33 +2447,6 @@ struct ContentView: View {
     }
 
     #endif
-
-    private func cacheSelectedImageData(_ imageDataList: [Data]) -> [String] {
-        let directory = projectCacheDirectoryURL()
-        let fm = FileManager.default
-
-        do {
-            if fm.fileExists(atPath: directory.path) {
-                let existing = try fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-                for file in existing {
-                    try? fm.removeItem(at: file)
-                }
-            } else {
-                try fm.createDirectory(at: directory, withIntermediateDirectories: true)
-            }
-
-            var fileNames: [String] = []
-            for (index, data) in imageDataList.enumerated() {
-                let fileName = String(format: "image_%03d.bin", index)
-                let fileURL = directory.appendingPathComponent(fileName)
-                try data.write(to: fileURL, options: .atomic)
-                fileNames.append(fileName)
-            }
-            return fileNames
-        } catch {
-            return []
-        }
-    }
 
     private func loadImagesFromCacheIfNeeded(_ fileNames: [String]) async {
         isProcessing = true
@@ -2353,7 +2465,7 @@ struct ContentView: View {
         sourceExifSummaries = sourceImageProperties.map(exifSummary(from:))
         baseImageIndex = min(max(project.editorState.baseImageIndex, 0), sourceImages.count - 1)
         if sourceImages.count < 2 {
-            currentStep = min(currentStep, 2)
+            currentStep = min(currentStep, 3)
         }
 
         statusMessage = "前回の画像セットをキャッシュから復元しました（\(sourceImages.count)枚）。"
@@ -2368,6 +2480,8 @@ struct ContentView: View {
         guard !Task.isCancelled else { return }
         guard let image = restoredStack else {
             self.stackedImageFileName = nil
+            savedCorrection = nil
+            correctedImageFileName = nil
             savedSharpening = nil
             persistProjectState()
             statusMessage = "保存済みのスタック結果を復元できませんでした。"
@@ -2375,11 +2489,32 @@ struct ContentView: View {
         }
 
         stackedImage = image
+        if let savedCorrection {
+            let restoredCorrection: StackImage?
+            if let correctedImageFileName {
+                restoredCorrection = await ProjectImageCache.loadCorrectedImage(
+                    savedCorrection, named: correctedImageFileName, in: directory)
+            } else {
+                restoredCorrection = nil
+            }
+            guard !Task.isCancelled else { return }
+            guard let restoredCorrection else {
+                self.savedCorrection = nil
+                correctedImageFileName = nil
+                savedSharpening = nil
+                persistProjectState()
+                sharpeningErrorMessage = "保存済みの補正結果を復元できませんでした。鮮鋭化結果も使用できません。"
+                statusMessage = sharpeningErrorMessage
+                showingSharpeningError = true
+                return
+            }
+            correctedImage = restoredCorrection
+        }
         guard let savedSharpening else { return }
         let restoredSharpening = await ProjectImageCache.loadSharpenedImage(savedSharpening, in: directory)
         guard !Task.isCancelled else { return }
         guard let restoredSharpening else {
-            sharpeningErrorMessage = "保存済みの鮮鋭化結果を復元できませんでした。"
+            sharpeningErrorMessage = "保存済みの画像処理結果を復元できませんでした。"
             statusMessage = sharpeningErrorMessage
             showingSharpeningError = true
             return
@@ -2436,10 +2571,8 @@ struct ContentView: View {
                     ?? resources.first?.originalFilename
                     ?? "復元画像"
 
-                let exif =
-                    exifSummary(from: data)
-                    ?? PhotoExifSummary(iso: nil, exposureSeconds: nil, aperture: nil, focalLength: nil)
-                let properties = imageProperties(from: data) ?? [:]
+                let properties = Self.imageProperties(from: data) ?? [:]
+                let exif = exifSummary(from: properties)
                 continuation.resume(returning: (image: image, name: name, exif: exif, properties: properties))
             }
         }
@@ -2447,16 +2580,7 @@ struct ContentView: View {
 
     #endif
 
-    private func imageProperties(from url: URL) -> [CFString: Any]? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        else {
-            return nil
-        }
-        return properties
-    }
-
-    private func imageProperties(from data: Data) -> [CFString: Any]? {
+    private nonisolated static func imageProperties(from data: Data) -> [CFString: Any]? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
             let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         else {
@@ -2495,24 +2619,6 @@ struct ContentView: View {
         return "元ファイル名不明_\(fallbackIndex + 1)"
     }
     #endif
-
-    private func exifSummary(from url: URL) -> PhotoExifSummary? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        else {
-            return nil
-        }
-        return exifSummary(from: properties)
-    }
-
-    private func exifSummary(from data: Data) -> PhotoExifSummary? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        else {
-            return nil
-        }
-        return exifSummary(from: properties)
-    }
 
     private func exportMetadata(as format: ExportFormat) throws -> Data? {
         guard format != .psd, sourceImageProperties.indices.contains(baseImageIndex) else { return nil }
@@ -2572,6 +2678,7 @@ struct ContentView: View {
             isProcessing = false
         }
         statusMessage = "解析→星位置合わせ→スタック処理中..."
+        stackProgress = 0
 
         let order = stackImageOrder
         let images = order.map { sourceImages[$0] }
@@ -2581,19 +2688,6 @@ struct ContentView: View {
         guard images.count - options.excludedFrames.count >= 2 else {
             reportStackError("空のスタックには、除外していない写真が2枚以上必要です。")
             return
-        }
-        let scale = stackMode.skySampling(using: options.sampling).scale
-        if scale > 1, let reference = images.first,
-            let extent = ImageStackProcessor.normalizedCIImage(from: reference)?.extent
-        {
-            if extent.width * extent.height * scale * scale > StackResampler.maximumDrizzlePixelCount {
-                reportStackError(
-                    scale > 2
-                        ? "Drizzle出力が1億6000万画素を超えます。倍率を下げてください。"
-                        : "Drizzle出力が1億6000万画素を超えます。入力画像を小さくするか、Drizzleを解除してください。"
-                )
-                return
-            }
         }
         let selectedProtection = options
 
@@ -2612,7 +2706,7 @@ struct ContentView: View {
         let (updates, continuation) = AsyncStream<Double>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let task = Task.detached(priority: .userInitiated) {
             defer { continuation.finish() }
-            return ImageStackProcessor.buildStackedImage(
+            return try ImageStackProcessor.buildStackedImage(
                 from: images,
                 skyMode: mode,
                 groundMode: groundMode,
@@ -2627,14 +2721,14 @@ struct ContentView: View {
                 groundBrushMask: brushMask,
                 brushMaskResolution: Self.brushMaskResolution,
                 starProtection: selectedProtection,
-                progress: { continuation.yield($0) }
+                progress: { continuation.yield($0 * 0.95) }
             )
         }
         let result = await withTaskCancellationHandler {
             for await progress in updates {
                 stackProgress = progress
             }
-            return await task.value
+            return await task.result
         } onCancel: {
             task.cancel()
         }
@@ -2643,12 +2737,16 @@ struct ContentView: View {
             statusMessage = "スタックをキャンセルしました。"
             return
         }
-        if let result {
+        switch result {
+        case .success(.some(let result)):
             replaceStack(with: result.image)
             statusMessage = "スタック完了: 空 \(result.alignedFrameCount)/\(images.count)枚 (ベース: \(baseImageIndex + 1)枚目)"
             await persistStackedImage(result.image)
-        } else {
+            stackProgress = 1
+        case .success(.none):
             reportStackError("合成に失敗しました。共通の星が写っていて、選別条件を満たす写真が2枚以上あることを確認してください。")
+        case .failure(let error):
+            reportStackError(error.localizedDescription)
         }
     }
 
@@ -2668,21 +2766,27 @@ struct ContentView: View {
     static func editorStep(forStoredStep step: Int) -> Int {
         // Preserve saved identifiers for the existing steps.
         switch step {
-        case 3: 4
-        case 4: 6
-        case 5: 5
-        case 6: 3
-        default: min(max(0, step), 6)
+        case 2: 3
+        case 3: 5
+        case 4: 8
+        case 5: 7
+        case 6: 4
+        case 7: 2
+        case 8: 6
+        default: min(max(0, step), 1)
         }
     }
 
     static func storedStep(forEditorStep step: Int) -> Int {
         switch step {
-        case 3: 6
-        case 4: 3
-        case 5: 5
-        case 6: 4
-        default: min(max(0, step), 6)
+        case 2: 7
+        case 3: 2
+        case 4: 6
+        case 5: 3
+        case 6: 8
+        case 7: 5
+        case 8: 4
+        default: min(max(0, step), 1)
         }
     }
 
@@ -2693,21 +2797,79 @@ struct ContentView: View {
             stackedImageFileName = nil
         }
         sharpenedImage = nil
+        correctedImage = nil
+        correctedImageFileName = nil
+        savedCorrection = nil
         savedSharpening = nil
         sharpeningHandoff = nil
     }
 
     private func persistStackedImage(_ image: StackImage) async {
         let fileName = "stacked_image.tiff"
+        stackedImageRotation = hasAppliedSingleRotation ? true : nil
         stackedImageFileName = nil
         persistProjectState()
 
         do {
-            try await ProjectImageCache.saveImage(image, named: fileName, in: projectCacheDirectoryURL())
+            try await ProjectImageCache.saveStackedImage(
+                image, rotated: hasAppliedSingleRotation, named: fileName, in: projectCacheDirectoryURL())
             stackedImageFileName = fileName
             persistProjectState()
         } catch {
             reportStackPersistenceError(error)
+        }
+    }
+
+    private func runCorrection() async {
+        guard !isProcessing, let stackedImage, !correctionMethods.isEmpty else { return }
+        let methods = correctionMethods
+        let stars = detectedStars.filter(\.isSelected)
+            .sorted { $0.brightness > $1.brightness }
+            .map { CGPoint(x: $0.x, y: $0.y) }
+        isProcessing = true
+        isSharpening = true
+        correctionProgress = 0
+        statusMessage = "補正処理中..."
+        defer {
+            correctionProgress = nil
+            isSharpening = false
+            isProcessing = false
+        }
+        do {
+            let restorationInput = restorationInput(for: methods)
+            let (updates, continuation) = AsyncStream<Double>.makeStream(bufferingPolicy: .bufferingNewest(1))
+            let task = Task {
+                defer { continuation.finish() }
+                return try await SharpeningProcessor.apply(
+                    methods, to: stackedImage, stars: stars, restorationInput: restorationInput,
+                    progress: { continuation.yield($0 * 0.95) })
+            }
+            let result = try await withTaskCancellationHandler {
+                for await progress in updates {
+                    correctionProgress = progress
+                }
+                return try await task.value
+            } onCancel: {
+                task.cancel()
+            }
+            try Task.checkCancellation()
+            correctionProgress = 0.95
+            let fileName =
+                correctedImageFileName == ProjectImageCache.correctedImageFileNames[0]
+                ? ProjectImageCache.correctedImageFileNames[1] : ProjectImageCache.correctedImageFileNames[0]
+            try await ProjectImageCache.saveImage(
+                result, named: fileName, in: projectCacheDirectoryURL())
+            correctedImage = result
+            correctedImageFileName = fileName
+            savedCorrection = .init(methods: methods, rotateClockwiseOnRestore: stackedImageRotation.map { !$0 })
+            sharpenedImage = nil
+            savedSharpening = nil
+            sharpeningHandoff = nil
+            persistProjectState()
+            correctionProgress = 1
+            statusMessage = "補正が完了しました。"
+        } catch {
+            reportSharpeningError(error)
         }
     }
 
@@ -2716,7 +2878,7 @@ struct ContentView: View {
         let methods = sharpeningMethods
         isProcessing = true
         isSharpening = true
-        statusMessage = "鮮鋭化処理中..."
+        statusMessage = "画像処理中..."
         defer {
             isSharpening = false
             isProcessing = false
@@ -2729,12 +2891,16 @@ struct ContentView: View {
                 input = try await SharpeningProcessor.readExternalOutput(externalOutput, matching: handoff.input)
                 pending = handoff.remaining
             } else {
-                input = stackedImage
+                input = correctedImage ?? stackedImage
                 pending = methods
             }
 
             let native = pending.prefix { !$0.isExternal }
-            let result = try await SharpeningProcessor.apply(Array(native), to: input)
+            let stars = detectedStars.filter(\.isSelected)
+                .sorted { $0.brightness > $1.brightness }
+                .map { CGPoint(x: $0.x, y: $0.y) }
+            let result = try await SharpeningProcessor.apply(
+                Array(native), to: input, stars: stars, restorationInput: restorationInput(for: Array(native)))
             if let next = pending.dropFirst(native.count).first {
                 sharpeningHandoff = SharpeningHandoff(
                     method: next, input: result, remaining: Array(pending.dropFirst(native.count + 1)))
@@ -2746,7 +2912,7 @@ struct ContentView: View {
                 sharpenedImage = result
                 savedSharpening = .init(methods: methods, rotateClockwiseOnRestore: stackedImageRotation.map { !$0 })
                 persistProjectState()
-                statusMessage = "鮮鋭化が完了しました。"
+                statusMessage = "画像処理が完了しました。"
             }
         } catch {
             reportSharpeningError(error)
@@ -2756,7 +2922,19 @@ struct ContentView: View {
     private func reportSharpeningError(_ error: Error) {
         sharpeningErrorMessage = error.localizedDescription
         showingSharpeningError = true
-        statusMessage = "鮮鋭化に失敗しました: \(sharpeningErrorMessage)"
+        statusMessage = "画像処理に失敗しました: \(sharpeningErrorMessage)"
+    }
+
+    private func restorationInput(for methods: [SharpeningMethod]) -> SharpeningProcessor.RestorationInput? {
+        guard methods.contains(.multiFrameRestoration) else { return nil }
+        let order = stackImageOrder
+        var options = starProtection
+        options.excludedFrames = Set(order.indices.filter { starProtection.excludedFrames.contains(order[$0]) })
+        return .init(
+            images: order.map { sourceImages[$0] },
+            groundBrushMask: options.freezeGround ? groundBrushMask : [],
+            brushMaskResolution: Self.brushMaskResolution,
+            options: options)
     }
 
     private var saveToCameraRollAction: (() -> Void)? {
@@ -2933,6 +3111,7 @@ struct ContentView: View {
             }
             stackedImageRotation = if stackedImageRotation == nil { !shouldRotateBack } else { nil }
             sharpenedImage = sharpenedImage?.rotated(clockwise: !shouldRotateBack)
+            correctedImage = correctedImage?.rotated(clockwise: !shouldRotateBack)
             sharpeningHandoff = nil
             didRotateAnyImage = true
         }

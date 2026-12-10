@@ -1,0 +1,3 @@
+interface:
+  display_name: "SwiftUI"
+  short_description: "Build, debug and speed up SwiftUI views"

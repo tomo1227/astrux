@@ -4,9 +4,10 @@ import SwiftUI
 struct LuminanceHistogramView: View {
     let before: StackImage
     let after: StackImage
+    let cache: ImageComparisonCache<LuminanceHistogram.Distribution>
 
     @Environment(\.dismiss) private var dismiss
-    @State private var distribution: (before: [Double], after: [Double])?
+    @State private var distribution: LuminanceHistogram.Distribution?
     @State private var calculationFailed = false
 
     var body: some View {
@@ -39,7 +40,10 @@ struct LuminanceHistogramView: View {
         .frame(minWidth: 460, minHeight: 340)
         #endif
         .task {
-            let result = await LuminanceHistogram.compare(before: before, after: after)
+            let key = ImageComparisonKey(before: before, after: after)
+            let result = await cache.value(for: key) {
+                await LuminanceHistogram.compare(before: before, after: after)
+            }
             guard !Task.isCancelled else { return }
             distribution = result
             calculationFailed = result == nil

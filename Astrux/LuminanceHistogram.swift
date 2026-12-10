@@ -2,11 +2,12 @@ import CoreImage
 import CoreImage.CIFilterBuiltins
 
 nonisolated enum LuminanceHistogram {
+    typealias Distribution = (before: [Double], after: [Double])
+
     private static let binCount = 256
     private static let context = CIContext(options: [.cacheIntermediates: false])
 
-    @concurrent static func compare(before: StackImage, after: StackImage) async -> (before: [Double], after: [Double])?
-    {
+    @concurrent static func compare(before: StackImage, after: StackImage) async -> Distribution? {
         guard !Task.isCancelled, let beforeBins = distribution(of: before),
             !Task.isCancelled, let afterBins = distribution(of: after)
         else { return nil }

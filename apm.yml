@@ -18,6 +18,14 @@ dependencies:
     - anthropics/skills/skills/frontend-design#e4bb5d960d87126ff3b3a8af1a104b7db67560ba
     - emilkowalski/skills#64eb3deb9a5fbfa041faf783e0bc3fd635872e9c
     - FloWritesCode/fwc-swiftui-skills#3a6c74be7bf9cbc6b19c2025922f6b364542c000
+    - AvdLee/Swift-Concurrency-Agent-Skill/skills/swift-concurrency#3b1580d8398e0b5408b3bf0bada0e941a1cfc642
+    - CharlesWiltgen/axiom/axiom-codex/skills/axiom-build#be709e0be7e68460c87ff638bd28b80dfa1f438a
+    - CharlesWiltgen/axiom/axiom-codex/skills/axiom-concurrency#be709e0be7e68460c87ff638bd28b80dfa1f438a
+    - CharlesWiltgen/axiom/axiom-codex/skills/axiom-graphics#be709e0be7e68460c87ff638bd28b80dfa1f438a
+    - CharlesWiltgen/axiom/axiom-codex/skills/axiom-performance#be709e0be7e68460c87ff638bd28b80dfa1f438a
+    - CharlesWiltgen/axiom/axiom-codex/skills/axiom-swift#be709e0be7e68460c87ff638bd28b80dfa1f438a
+    - CharlesWiltgen/axiom/axiom-codex/skills/axiom-swiftui#be709e0be7e68460c87ff638bd28b80dfa1f438a
+    - CharlesWiltgen/axiom/axiom-codex/skills/axiom-testing#be709e0be7e68460c87ff638bd28b80dfa1f438a
   mcp: []
 # apm pack に含めるローカルコンテンツ
 includes:

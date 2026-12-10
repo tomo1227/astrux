@@ -22,11 +22,26 @@ VS Code で Astrux を開き、Copilot Chat の入力欄で `/` を入力しま�
 | コマンド | 説明 | 入力例 |
 | --- | --- | --- |
 | `/write-swift` | Swift の型設計・並行処理・テスト | `/write-swift この非同期処理のデータ競合を確認して` |
+| `/swift-concurrency` | actor 分離や `Sendable` の診断、Swift 6 への移行 | `/swift-concurrency 画像処理タスクで出る Sendable の警告を調べて` |
 | `/swiftui-pro` | SwiftUI の API やアクセシビリティをレビュー | `/swiftui-pro TaskRow.swift の VoiceOver 対応をレビューして` |
 | `/swiftui-performance-audit` | SwiftUI の描画やスクロールが遅い原因を調査 | `/swiftui-performance-audit タイムラインがカクつく原因を調べて` |
 | `/swiftui-view-refactor` | SwiftUI のビューを整理 | `/swiftui-view-refactor DayWorkspace.swift の長いビューを挙動を変えずに分割して` |
 | `/swiftui-iphone-duo` | iPhone Duo の画面サイズとレイアウトに対応 | `/swiftui-iphone-duo 外側・内側の画面でサイドバーを確認して` |
 | `/swiftui-liquid-glass` | Liquid Glass を実装・レビュー | `/swiftui-liquid-glass ツールバーのガラス表現をレビューして` |
+
+## Axiom
+
+[Axiom](https://github.com/CharlesWiltgen/axiom) の Codex 向けスキルから Astrux に関連する7個を追加しています。プラグイン全体や、別スキルとして配布される監査コマンドは追加していません。`/swift-concurrency` は [Swift Concurrency Agent Skill](https://github.com/AvdLee/Swift-Concurrency-Agent-Skill) から追加しています。
+
+| コマンド | 説明 | 入力例 |
+| --- | --- | --- |
+| `/axiom-swift` | Swift の言語機能や標準 API の使い方を確認 | `/axiom-swift このデータ型のコピーを減らす方法を調べて` |
+| `/axiom-swiftui` | SwiftUI の状態管理やレイアウトを見直す | `/axiom-swiftui 画像プレビューの状態管理を見直して` |
+| `/axiom-concurrency` | Swift の並行処理の設計と診断 | `/axiom-concurrency 画像処理のキャンセルが正しく伝播するか確認して` |
+| `/axiom-graphics` | Metal やシェーダーの実装と診断 | `/axiom-graphics 画像合成を Metal で処理する場合の設計を比較して` |
+| `/axiom-performance` | CPU やメモリのボトルネックを調査 | `/axiom-performance スタック処理中のメモリ使用量を調べて` |
+| `/axiom-testing` | Swift Testing や XCTest でテストを設計 | `/axiom-testing 画像比較結果の回帰テストを設計して` |
+| `/axiom-build` | Xcode のビルドや Swift Package Manager の問題を診断 | `/axiom-build Xcode のビルドエラーの原因を調べて` |
 
 ## UI・アニメーション
 

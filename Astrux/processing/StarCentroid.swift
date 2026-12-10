@@ -3,27 +3,64 @@ import CoreImage
 
 nonisolated enum StarCentroid {
     private static let linearRGB = CGColorSpace(name: CGColorSpace.extendedLinearSRGB)
+    private static let aperture = 14
 
     static func measure(
         in image: CIImage, near seed: CGPoint, searchRadius: CGFloat, context: CIContext
     ) -> CGPoint? {
-        let aperture = 14
+        measure(in: image, near: [seed], searchRadius: searchRadius, context: context)[0]
+    }
+
+    static func measure(
+        in image: CIImage, near seeds: [CGPoint], searchRadius: CGFloat, context: CIContext
+    ) -> [CGPoint?] {
         let half = Int(ceil(searchRadius)) + aperture + 1
         let side = 2 * half + 1
-        let bounds = CGRect(
-            x: floor(seed.x) - CGFloat(half), y: floor(seed.y) - CGFloat(half),
-            width: CGFloat(side), height: CGFloat(side)
-        )
-        guard image.extent.contains(bounds) else { return nil }
+        let batchSize = 16
+        var result = [CGPoint?](repeating: nil, count: seeds.count)
+        for start in stride(from: 0, to: seeds.count, by: batchSize) {
+            if Task.isCancelled { break }
+            autoreleasepool {
+                var atlas: CIImage?
+                var cutouts: [(index: Int, bounds: CGRect)] = []
+                for index in start..<min(start + batchSize, seeds.count) {
+                    let seed = seeds[index]
+                    let bounds = CGRect(
+                        x: floor(seed.x) - CGFloat(half), y: floor(seed.y) - CGFloat(half),
+                        width: CGFloat(side), height: CGFloat(side)
+                    )
+                    guard image.extent.contains(bounds) else { continue }
+                    let cutout = image.cropped(to: bounds).transformed(
+                        by: CGAffineTransform(
+                            translationX: CGFloat(cutouts.count * side) - bounds.minX, y: -bounds.minY))
+                    atlas = atlas.map { cutout.composited(over: $0) } ?? cutout
+                    cutouts.append((index, bounds))
+                }
+                guard let atlas else { return }
+                let width = cutouts.count * side
+                let rowFloats = ((width * 4 + 15) / 16) * 16
+                var rgba = [Float](repeating: 0, count: rowFloats * side)
+                context.render(
+                    atlas, toBitmap: &rgba, rowBytes: rowFloats * MemoryLayout<Float>.stride,
+                    bounds: CGRect(x: 0, y: 0, width: width, height: side), format: .RGBAf, colorSpace: linearRGB
+                )
+                for (slot, cutout) in cutouts.enumerated() {
+                    result[cutout.index] = centroid(
+                        rgba, rowFloats: rowFloats, columnOffset: slot * side * 4, side: side, half: half,
+                        bounds: cutout.bounds, seed: seeds[cutout.index], searchRadius: searchRadius
+                    )
+                }
+            }
+        }
+        return result
+    }
 
-        let rowFloats = ((side * 4 + 15) / 16) * 16
-        var rgba = [Float](repeating: 0, count: rowFloats * side)
-        context.render(
-            image.cropped(to: bounds), toBitmap: &rgba, rowBytes: rowFloats * MemoryLayout<Float>.stride,
-            bounds: bounds, format: .RGBAf, colorSpace: linearRGB
-        )
+    private static func centroid(
+        _ rgba: [Float], rowFloats: Int, columnOffset: Int, side: Int, half: Int,
+        bounds: CGRect, seed: CGPoint, searchRadius: CGFloat
+    ) -> CGPoint? {
         let light = (0..<(side * side)).map { i in
-            let offset = (i / side) * rowFloats + (i % side) * 4
+            let offset = (i / side) * rowFloats + columnOffset + (i % side) * 4
             return 0.2126 * rgba[offset] + 0.7152 * rgba[offset + 1] + 0.0722 * rgba[offset + 2]
         }
         let border = light.indices.compactMap { i -> Float? in
@@ -66,7 +103,9 @@ nonisolated enum StarCentroid {
             head += 1
             let (x, y) = (i % side, i / side)
             let distanceSquared = (x - peak.x) * (x - peak.x) + (y - peak.y) * (y - peak.y)
-            guard distanceSquared < aperture * aperture, rgba[y * rowFloats + 4 * x + 3] > 0.99 else { return nil }
+            guard distanceSquared < aperture * aperture,
+                rgba[y * rowFloats + columnOffset + 4 * x + 3] > 0.99
+            else { return nil }
             let weight = Double(light[i] - background - threshold)
             sum += weight
             xSum += Double(x) * weight

@@ -5,6 +5,29 @@ import Testing
 @testable import Astrux
 
 struct ProjectImageCacheTests {
+    @Test func replacesImportedFilesInSelectionOrder() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {
+            do {
+                try FileManager.default.removeItem(at: directory)
+            } catch {
+                Issue.record("Could not remove test cache: \(error)")
+            }
+        }
+
+        let initial = try await ProjectImageCache.replaceImportedImages(
+            [Data([1]), Data([2]), Data([3])], in: directory)
+        let previousStack = directory.appendingPathComponent("stacked_image.tiff")
+        try Data([4]).write(to: previousStack)
+        let replacement = [Data([6]), Data([5])]
+        let names = try await ProjectImageCache.replaceImportedImages(replacement, in: directory)
+
+        #expect(names == Array(initial.prefix(2)))
+        #expect(Set(try FileManager.default.contentsOfDirectory(atPath: directory.path)) == Set(names))
+        let contents = try names.map { try Data(contentsOf: directory.appendingPathComponent($0)) }
+        #expect(contents == replacement)
+    }
+
     @Test func restoresSharpenedImageSeparatelyInStackOrientation() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -25,14 +48,27 @@ struct ProjectImageCacheTests {
         }
         let original = try image(width: 6, height: 4)
         let sharpened = try image(width: 4, height: 6)
-        try await ProjectImageCache.saveImage(original, named: "stacked_image.tiff", in: directory)
+        try await ProjectImageCache.saveStackedImage(
+            original.rotated(clockwise: true), rotated: true, named: "stacked_image.tiff", in: directory)
         try await ProjectImageCache.saveImage(sharpened, named: ProjectImageCache.sharpenedImageFileName, in: directory)
 
         let saved = ProjectEditorState.SavedSharpening(methods: [.unsharp], rotateClockwiseOnRestore: false)
+        try await ProjectImageCache.saveImage(
+            sharpened, named: ProjectImageCache.correctedImageFileNames[0], in: directory)
+        let corrected = try #require(
+            await ProjectImageCache.loadCorrectedImage(
+                saved, named: ProjectImageCache.correctedImageFileNames[0], in: directory))
+        #expect(corrected.size == original.size)
+        #expect(
+            await ProjectImageCache.loadCorrectedImage(saved, named: "missing.tiff", in: directory) == nil)
         let restored = try #require(await ProjectImageCache.loadSharpenedImage(saved, in: directory))
         let restoredStack = try #require(await ProjectImageCache.loadImage(named: "stacked_image.tiff", in: directory))
         #expect(restored.size == original.size)
         #expect(restoredStack.size == original.size)
+
+        try await ProjectImageCache.saveImage(sharpened, named: "stacked_image.tiff", in: directory)
+        let replacedStack = try #require(await ProjectImageCache.loadImage(named: "stacked_image.tiff", in: directory))
+        #expect(replacedStack.size == sharpened.size)
 
         try await StackImageExporter.write(
             restored, format: .tiff, metadata: nil, to: directory.appendingPathComponent("export.tiff"))
@@ -58,6 +94,16 @@ struct ProjectImageCacheTests {
         let restored = await ProjectImageCache.loadImage(named: "stacked_image.tiff", in: directory)
         #expect(restored?.size.width == image.size.width)
         #expect(restored?.size.height == image.size.height)
+
+        let context = try #require(
+            CGContext(
+                data: nil, width: 4, height: 3, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        let replacement = StackImage(cgImage: try #require(context.makeImage()))
+        try await ProjectImageCache.saveImage(replacement, named: "stacked_image.tiff", in: directory)
+        let reopened = try #require(await ProjectImageCache.loadImage(named: "stacked_image.tiff", in: directory))
+        #expect(reopened.size == replacement.size)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["stacked_image.tiff"])
     }
 
     @Test(arguments: [true, false])

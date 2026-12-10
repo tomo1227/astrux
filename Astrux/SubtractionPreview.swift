@@ -5,6 +5,7 @@ import SwiftUI
 struct SubtractionPreview: View {
     let before: StackImage
     let after: StackImage
+    let cache: ImageComparisonCache<CGImage>
 
     @State private var renderedImage: CGImage?
     @State private var renderFailed = false
@@ -26,13 +27,19 @@ struct SubtractionPreview: View {
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
         .task {
-            let result = await Self.render(before: before, after: after)
+            let key = ImageComparisonKey(before: before, after: after)
+            let result = await cache.value(
+                for: key, shouldCache: { image in image.bytesPerRow <= Self.cacheByteLimit / image.height }
+            ) {
+                await Self.render(before: before, after: after)
+            }
             guard !Task.isCancelled else { return }
             renderedImage = result
             renderFailed = result == nil
         }
     }
 
+    private static let cacheByteLimit = 64 * 1024 * 1024
     nonisolated private static let context = CIContext(options: [.cacheIntermediates: false])
 
     @concurrent nonisolated static func render(before: StackImage, after: StackImage) async -> CGImage? {
