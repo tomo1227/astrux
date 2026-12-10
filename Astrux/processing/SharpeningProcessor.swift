@@ -77,33 +77,13 @@ nonisolated enum SharpeningProcessor {
         let byteCount = width * height * 4
         let context = CIContext(options: [.cacheIntermediates: false])
         func checkMemory(outputAllocated: Bool) throws {
-            guard
-                !Self.hasMemoryForOutput(
-                    byteCount: byteCount, outputAllocated: outputAllocated,
-                    availableBytes: ImageProcessingMemory.availableBytes)
-            else { return }
-            context.clearCaches()
-            guard
-                Self.hasMemoryForOutput(
-                    byteCount: byteCount, outputAllocated: outputAllocated,
-                    availableBytes: ImageProcessingMemory.availableBytes)
-            else { throw Failure.insufficientMemory }
+            try checkOutputMemory(byteCount: byteCount, outputAllocated: outputAllocated, context: context)
         }
         try checkMemory(outputAllocated: false)
-        let frames: [CIImage]
-        if methods.contains(.multiFrameRestoration) {
-            guard let restorationInput,
-                let reference = restorationInput.images.first.flatMap(ImageStackProcessor.normalizedCIImage),
-                reference.extent == extent,
-                let prepared = ImageStackProcessor.restorationFrames(
-                    from: restorationInput.images, groundBrushMask: restorationInput.groundBrushMask,
-                    brushMaskResolution: restorationInput.brushMaskResolution, options: restorationInput.options),
-                prepared.count >= 2
-            else { throw Failure.invalidRestorationFrames }
-            frames = prepared
-        } else {
-            frames = []
-        }
+        let frames =
+            methods.contains(.multiFrameRestoration)
+            ? try prepareRestorationFrames(restorationInput, extent: extent)
+            : []
         let side = methods == [.bm3d] ? 128 : Self.side
         let core =
             methods == [.bm3d]
@@ -123,26 +103,7 @@ nonisolated enum SharpeningProcessor {
         let estimatedKernel =
             methods.contains(.estimatedBlur) || methods.contains(.blindDeconvolution)
             ? try StarPSF.estimatedKernel(image: source, positions: stars) : []
-        let needsSpectrum = methods.contains(.wiener) || methods.contains(.splitBregman)
-        let spectrum = needsSpectrum ? SharpeningSpectrum(side: side, kernel: standardPSF) : nil
-        if needsSpectrum && spectrum == nil { throw Failure.render }
-        var specialSpectra: [SharpeningMethod: SharpeningSpectrum] = [:]
-        for method in methods {
-            guard specialSpectra[method] == nil else { continue }
-            if let direction = method.trackingDirection {
-                guard let trackingSpectrum = SharpeningSpectrum(side: side, trackingDirection: direction) else {
-                    throw Failure.render
-                }
-                specialSpectra[method] = trackingSpectrum
-            } else if let sigmas = method.astigmatismSigmas {
-                guard
-                    let spectrum = SharpeningSpectrum(
-                        side: side, kernel: gaussian(sigma: sigmas.x), verticalKernel: gaussian(sigma: sigmas.y)
-                    )
-                else { throw Failure.render }
-                specialSpectra[method] = spectrum
-            }
-        }
+        let (spectrum, specialSpectra) = try prepareSpectra(for: methods, side: side)
         let tileCount = ((width - 1) / core + 1) * ((height - 1) / core + 1)
         var completedTiles = 0
         try checkMemory(outputAllocated: false)
@@ -281,6 +242,58 @@ nonisolated enum SharpeningProcessor {
             )
         else { throw Failure.render }
         return StackImage(cgImage: result)
+    }
+
+    private static func checkOutputMemory(byteCount: Int, outputAllocated: Bool, context: CIContext) throws {
+        guard
+            !hasMemoryForOutput(
+                byteCount: byteCount, outputAllocated: outputAllocated,
+                availableBytes: ImageProcessingMemory.availableBytes)
+        else { return }
+        context.clearCaches()
+        guard
+            hasMemoryForOutput(
+                byteCount: byteCount, outputAllocated: outputAllocated,
+                availableBytes: ImageProcessingMemory.availableBytes)
+        else { throw Failure.insufficientMemory }
+    }
+
+    private static func prepareRestorationFrames(_ input: RestorationInput?, extent: CGRect) throws -> [CIImage] {
+        guard let input,
+            let reference = input.images.first.flatMap(ImageStackProcessor.normalizedCIImage),
+            reference.extent == extent,
+            let prepared = ImageStackProcessor.restorationFrames(
+                from: input.images, groundBrushMask: input.groundBrushMask,
+                brushMaskResolution: input.brushMaskResolution, options: input.options),
+            prepared.count >= 2
+        else { throw Failure.invalidRestorationFrames }
+        return prepared
+    }
+
+    private static func prepareSpectra(
+        for methods: [SharpeningMethod], side: Int
+    ) throws -> (SharpeningSpectrum?, [SharpeningMethod: SharpeningSpectrum]) {
+        let needsSpectrum = methods.contains(.wiener) || methods.contains(.splitBregman)
+        let spectrum = needsSpectrum ? SharpeningSpectrum(side: side, kernel: standardPSF) : nil
+        if needsSpectrum && spectrum == nil { throw Failure.render }
+        var specialSpectra: [SharpeningMethod: SharpeningSpectrum] = [:]
+        for method in methods {
+            guard specialSpectra[method] == nil else { continue }
+            if let direction = method.trackingDirection {
+                guard let trackingSpectrum = SharpeningSpectrum(side: side, trackingDirection: direction) else {
+                    throw Failure.render
+                }
+                specialSpectra[method] = trackingSpectrum
+            } else if let sigmas = method.astigmatismSigmas {
+                guard
+                    let spectrum = SharpeningSpectrum(
+                        side: side, kernel: gaussian(sigma: sigmas.x), verticalKernel: gaussian(sigma: sigmas.y)
+                    )
+                else { throw Failure.render }
+                specialSpectra[method] = spectrum
+            }
+        }
+        return (spectrum, specialSpectra)
     }
 
     @concurrent static func externalInput(_ source: StackImage) async throws -> Data {
