@@ -28,7 +28,5 @@ dependencies:
     - CharlesWiltgen/axiom/axiom-codex/skills/axiom-swiftui#be709e0be7e68460c87ff638bd28b80dfa1f438a
     - CharlesWiltgen/axiom/axiom-codex/skills/axiom-testing#be709e0be7e68460c87ff638bd28b80dfa1f438a
   mcp: []
-# apm pack に含めるローカルコンテンツ
-includes:
-  - .apm/skills/japanese-tech-writing/SKILL.md
+includes: []
 scripts: {}

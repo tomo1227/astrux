@@ -2251,24 +2251,6 @@ deployments:
   content_hash: sha256:632be90e04261192112571b05abd5708fbb846808a4a7780717ee206daa6c6f6
 - kind: project-relative
   target: copilot
-  value: .agents/skills/japanese-tech-writing
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: null
-- kind: project-relative
-  target: copilot
-  value: .agents/skills/japanese-tech-writing/SKILL.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:ad350e0e6f5630fd94d8ab98a6aee194053b0096fdc944c23e271d6dfa09ee68
-- kind: project-relative
-  target: copilot
   value: .agents/skills/learn-taste
   runtime: null
   scope: project
@@ -3257,8 +3239,3 @@ deployments:
   - microsoft/apm/packages/apm-guide
   active_owner: microsoft/apm/packages/apm-guide
   content_hash: sha256:aecc7ce509b98322b8391b96f813234b6584c4889f5b6da8c5e9f230f07f643e
-local_deployed_files:
-- .agents/skills/japanese-tech-writing
-- .agents/skills/japanese-tech-writing/SKILL.md
-local_deployed_file_hashes:
-  .agents/skills/japanese-tech-writing/SKILL.md: sha256:ad350e0e6f5630fd94d8ab98a6aee194053b0096fdc944c23e271d6dfa09ee68
