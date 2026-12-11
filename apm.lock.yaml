@@ -378,6 +378,65 @@ dependencies:
   - path: LICENSE
     source: LICENSE
     hash: sha256:1deacd2e90d0a75c5e5472ce62bd07c18a540cc2d14cd5d004fb84b308ee4c45
+- repo_url: coji/natural-japanese
+  name: natural-japanese
+  host: github.com
+  resolved_commit: 840bd400cbcb64c8b64d492a144da54fc05776c5
+  resolved_ref: 840bd400cbcb64c8b64d492a144da54fc05776c5
+  version: unknown
+  virtual_path: skills/natural-japanese
+  is_virtual: true
+  package_type: claude_skill
+  deployed_files:
+  - .agents/skills/natural-japanese
+  - .agents/skills/natural-japanese/LICENSE
+  - .agents/skills/natural-japanese/SKILL.md
+  - .agents/skills/natural-japanese/assets/style-profile-template.md
+  - .agents/skills/natural-japanese/references/diagnose.md
+  - .agents/skills/natural-japanese/references/doctypes/guide.md
+  - .agents/skills/natural-japanese/references/doctypes/memo.md
+  - .agents/skills/natural-japanese/references/doctypes/minutes.md
+  - .agents/skills/natural-japanese/references/doctypes/report.md
+  - .agents/skills/natural-japanese/references/doctypes/slide.md
+  - .agents/skills/natural-japanese/references/manual-checklist.md
+  - .agents/skills/natural-japanese/scripts/calibrate.py
+  - .agents/skills/natural-japanese/scripts/calques.py
+  - .agents/skills/natural-japanese/scripts/fixtures/ai-smelly.md
+  - .agents/skills/natural-japanese/scripts/fixtures/natural.md
+  - .agents/skills/natural-japanese/scripts/lint.py
+  - .agents/skills/natural-japanese/scripts/newfacts.py
+  - .agents/skills/natural-japanese/scripts/outline.py
+  - .agents/skills/natural-japanese/scripts/paragraphs.py
+  - .agents/skills/natural-japanese/scripts/semantic.py
+  - .agents/skills/natural-japanese/scripts/terms.py
+  - .agents/skills/natural-japanese/scripts/textcore.py
+  deployed_file_hashes:
+    .agents/skills/natural-japanese/LICENSE: sha256:fb3dd814f7b2807de2a812446c61643cf235e731bbf8cf908c0a5962d8917121
+    .agents/skills/natural-japanese/SKILL.md: sha256:b8bfe51c441e6cff0dbbd3cc562d49e642aa884488585ac1d6f0ff0826d037c6
+    .agents/skills/natural-japanese/assets/style-profile-template.md: sha256:8f27705f5a39729b4ed20f553294f4ae5b4b370e0b1eb0bdf46535137c87692e
+    .agents/skills/natural-japanese/references/diagnose.md: sha256:2b6aa6fe17699eb9c62b45ae2c2adfc97d2f65c5e2e6415422f479c6dacad54c
+    .agents/skills/natural-japanese/references/doctypes/guide.md: sha256:6910c2b9cef8614ae5664156cf0fdf9b00e23c380477247d91477b6917e17ca5
+    .agents/skills/natural-japanese/references/doctypes/memo.md: sha256:2a318a8e5792032901822b5e3c6853dbfec1e54707f8110620bf5c993b9bc1ae
+    .agents/skills/natural-japanese/references/doctypes/minutes.md: sha256:c57ab1b8cebff9b9370e6709058a58f755cda818e9dd45d6e70be0587450fb64
+    .agents/skills/natural-japanese/references/doctypes/report.md: sha256:1d5aba2507581c5c945578783411f47a1afb5d11de82136751fbb7d48d6d763d
+    .agents/skills/natural-japanese/references/doctypes/slide.md: sha256:628b4e46620a1b7606070fcf4840795f43ecbe029f81a6f76e61b6e00cea199c
+    .agents/skills/natural-japanese/references/manual-checklist.md: sha256:5b47290aee250991184363225fd55eb2d8d42729aca30d17558b8404a150eab4
+    .agents/skills/natural-japanese/scripts/calibrate.py: sha256:ec0f52c5590c528660b150d519c388b5862f9b4a120ebdf25411811993672131
+    .agents/skills/natural-japanese/scripts/calques.py: sha256:e3118180f49f9ddc77ad3013256fd067e2f3bc1635909f357fcc69471b6f8875
+    .agents/skills/natural-japanese/scripts/fixtures/ai-smelly.md: sha256:c84979246c11005139ba35afe4e6c5f0a716cf2f8d7e9ac647efffe1b1c5c558
+    .agents/skills/natural-japanese/scripts/fixtures/natural.md: sha256:218c4e52cf0e231ba8c9192fc8f23b49de40d0b3463419a6697dea787862572e
+    .agents/skills/natural-japanese/scripts/lint.py: sha256:f68f769faf1efdf6072debfc101ca5f83d123227e74cfe5abc221072b4561ae3
+    .agents/skills/natural-japanese/scripts/newfacts.py: sha256:2859c3c1c890f62130b038729b3955baf7ab934afbcee4852963fcae45c2996d
+    .agents/skills/natural-japanese/scripts/outline.py: sha256:5cd5610182a65b8d3d0028f0ebd8ff86e90b5ce1fc47ac0d57d59e698bcbf874
+    .agents/skills/natural-japanese/scripts/paragraphs.py: sha256:745d0f80fb7de3263202f98a47782dfdc77f34acd3a09d30abd57bb6b4b0f9a1
+    .agents/skills/natural-japanese/scripts/semantic.py: sha256:47c1faebe503821c1c55d3b42703bc870f6b936deee0a7eccad5b8438e3b7ce8
+    .agents/skills/natural-japanese/scripts/terms.py: sha256:75d935ee37c597946838f62d888563074ae60012fa24bdcf9cb580052f90b19c
+    .agents/skills/natural-japanese/scripts/textcore.py: sha256:eee242215e94dfbd2340ccb682b3253546152848c973846d6ea86555469be721
+  content_hash: sha256:eaa53d80ac36ba184b6ea60de632d3645ed7cfc375b4cea1b3cbf602080e5783
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:fb3dd814f7b2807de2a812446c61643cf235e731bbf8cf908c0a5962d8917121
 - repo_url: dimillian/skills
   materialization_repo_url: Dimillian/Skills
   name: swiftui-performance-audit
@@ -2262,6 +2321,204 @@ deployments:
   - emilkowalski/skills
   active_owner: emilkowalski/skills
   content_hash: sha256:705e267bc47ea61e4c6f94d121efeebdb994055f482673b8a72f4a0dd62f1968
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/natural-japanese
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: null
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/natural-japanese/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:fb3dd814f7b2807de2a812446c61643cf235e731bbf8cf908c0a5962d8917121
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/natural-japanese/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:b8bfe51c441e6cff0dbbd3cc562d49e642aa884488585ac1d6f0ff0826d037c6
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/natural-japanese/assets/style-profile-template.md
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:8f27705f5a39729b4ed20f553294f4ae5b4b370e0b1eb0bdf46535137c87692e
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/natural-japanese/references/diagnose.md
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:2b6aa6fe17699eb9c62b45ae2c2adfc97d2f65c5e2e6415422f479c6dacad54c
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/natural-japanese/references/doctypes/guide.md
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:6910c2b9cef8614ae5664156cf0fdf9b00e23c380477247d91477b6917e17ca5
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/natural-japanese/references/doctypes/memo.md
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:2a318a8e5792032901822b5e3c6853dbfec1e54707f8110620bf5c993b9bc1ae
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/natural-japanese/references/doctypes/minutes.md
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:c57ab1b8cebff9b9370e6709058a58f755cda818e9dd45d6e70be0587450fb64
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/natural-japanese/references/doctypes/report.md
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:1d5aba2507581c5c945578783411f47a1afb5d11de82136751fbb7d48d6d763d
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/natural-japanese/references/doctypes/slide.md
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:628b4e46620a1b7606070fcf4840795f43ecbe029f81a6f76e61b6e00cea199c
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/natural-japanese/references/manual-checklist.md
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:5b47290aee250991184363225fd55eb2d8d42729aca30d17558b8404a150eab4
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/natural-japanese/scripts/calibrate.py
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:ec0f52c5590c528660b150d519c388b5862f9b4a120ebdf25411811993672131
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/natural-japanese/scripts/calques.py
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:e3118180f49f9ddc77ad3013256fd067e2f3bc1635909f357fcc69471b6f8875
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/natural-japanese/scripts/fixtures/ai-smelly.md
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:c84979246c11005139ba35afe4e6c5f0a716cf2f8d7e9ac647efffe1b1c5c558
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/natural-japanese/scripts/fixtures/natural.md
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:218c4e52cf0e231ba8c9192fc8f23b49de40d0b3463419a6697dea787862572e
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/natural-japanese/scripts/lint.py
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:f68f769faf1efdf6072debfc101ca5f83d123227e74cfe5abc221072b4561ae3
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/natural-japanese/scripts/newfacts.py
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:2859c3c1c890f62130b038729b3955baf7ab934afbcee4852963fcae45c2996d
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/natural-japanese/scripts/outline.py
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:5cd5610182a65b8d3d0028f0ebd8ff86e90b5ce1fc47ac0d57d59e698bcbf874
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/natural-japanese/scripts/paragraphs.py
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:745d0f80fb7de3263202f98a47782dfdc77f34acd3a09d30abd57bb6b4b0f9a1
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/natural-japanese/scripts/semantic.py
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:47c1faebe503821c1c55d3b42703bc870f6b936deee0a7eccad5b8438e3b7ce8
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/natural-japanese/scripts/terms.py
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:75d935ee37c597946838f62d888563074ae60012fa24bdcf9cb580052f90b19c
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/natural-japanese/scripts/textcore.py
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:eee242215e94dfbd2340ccb682b3253546152848c973846d6ea86555469be721
 - kind: project-relative
   target: copilot
   value: .agents/skills/pick-ui-library
