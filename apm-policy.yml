@@ -12,6 +12,7 @@ cache:
 dependencies:
   allow:
     - github.com/microsoft/**
+    - github.com/coji/natural-japanese/skills/natural-japanese
     - github.com/github/**
     - github.com/anthropics/**
     - github.com/dimillian/skills/swiftui-performance-audit

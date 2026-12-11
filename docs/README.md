@@ -27,3 +27,9 @@ PSF推定は任意の測定工程で、測定値は補正へ自動では渡さ�
 
 - [スタックと合成方式](./stack-policy-comparison.md)
 - [星像保護と鮮鋭化](./sharpness-policy-comparison.md)
+
+## 性能計測履歴
+
+- [2026-12-11：macOSでの輝度ノイズ除去（単独実行）](./performance/2026-12-11-macos-denoising.md)
+- [2026-12-11：macOSでの収差補正・復元（単独実行）](./performance/2026-12-11-macos-correction.md)
+- [2026-12-11：macOSでの鮮鋭化（単独実行）](./performance/2026-12-11-macos-sharpening.md)
