@@ -49,25 +49,43 @@ struct StarProtectionTests {
         let base = try image(width: 4)
         let stacked = try image(width: 6)
         let corrected = try image(width: 8)
+        let denoised = try image(width: 9)
         let sharpened = try image(width: 10)
 
-        for (step, expectedWidth) in [(1, 4), (2, 4), (5, 6), (6, 8), (7, 10), (8, 10)] {
+        for (step, expectedWidth) in [
+            (1, 4), (2, 4), (5, 6), (6, 8), (7, 9), (8, 10), (9, 10),
+        ] {
             let preview = ContentView.previewImage(
-                forStep: step, base: base, stacked: stacked, corrected: corrected, sharpened: sharpened)
+                forStep: step, base: base, stacked: stacked, corrected: corrected, denoised: denoised,
+                sharpened: sharpened)
             #expect(preview?.size.width == CGFloat(expectedWidth))
         }
+        let denoisingFallback = ContentView.previewImage(
+            forStep: 7, base: base, stacked: stacked, corrected: corrected, denoised: nil, sharpened: sharpened)
+        #expect(denoisingFallback?.size.width == corrected.size.width)
+        let sharpeningFallback = ContentView.previewImage(
+            forStep: 8, base: base, stacked: stacked, corrected: corrected, denoised: denoised, sharpened: nil)
+        #expect(sharpeningFallback?.size.width == denoised.size.width)
         let beforeStack = ContentView.previewImage(
-            forStep: 1, base: base, stacked: nil, corrected: nil, sharpened: nil)
+            forStep: 1, base: base, stacked: nil, corrected: nil, denoised: nil, sharpened: nil)
         #expect(beforeStack?.size.width == base.size.width)
         #expect(
             ContentView.previewImage(
-                forStep: 1, base: nil, stacked: stacked, corrected: corrected, sharpened: sharpened) == nil)
+                forStep: 1, base: nil, stacked: stacked, corrected: corrected, denoised: denoised,
+                sharpened: sharpened) == nil)
     }
 
-    @Test(arguments: [(2, 3), (3, 5), (4, 8), (5, 7), (6, 4), (7, 2), (8, 6)])
+    @Test(arguments: [(2, 3), (3, 5), (4, 9), (5, 8), (6, 4), (7, 2), (8, 6), (9, 7)])
     func preservesSavedStepIdentifiers(_ steps: (stored: Int, editor: Int)) {
         #expect(ContentView.editorStep(forStoredStep: steps.stored) == steps.editor)
         #expect(ContentView.storedStep(forEditorStep: steps.editor) == steps.stored)
+    }
+
+    @Test func alignsProcessingStepsWithManualTopics() {
+        #expect(ManualTopic(rawValue: 6) == .correction)
+        #expect(ManualTopic(rawValue: 7) == .denoising)
+        #expect(ManualTopic(rawValue: 8) == .sharpening)
+        #expect(ManualTopic(rawValue: 9) == .export)
     }
 
     @Test func combinesQualityCriteriaAndAlwaysKeepsTwoFrames() {

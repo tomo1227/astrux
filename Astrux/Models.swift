@@ -441,6 +441,8 @@ struct ProjectEditorState: Codable {
     var correctedImageFileName: String?
     var sharpeningMethods: [SharpeningMethod]?
     var savedSharpening: SavedSharpening?
+    var denoisingMethods: [SharpeningMethod]?
+    var savedDenoising: SavedSharpening?
     var starProtection: StarProtection?
     var brushMode: GroundBrushMode = .paintGround
     var brushSize: Double = 0.06

@@ -14,6 +14,7 @@ nonisolated enum ProjectImageCache {
     }
 
     private static let logger = Logger(subsystem: "Astrux", category: "ProjectImageCache")
+    static let denoisedImageFileName = "denoised_image.tiff"
     static let sharpenedImageFileName = "sharpened_image.tiff"
     static let correctedImageFileNames = ["corrected_image_a.tiff", "corrected_image_b.tiff"]
 
@@ -86,6 +87,16 @@ nonisolated enum ProjectImageCache {
         _ saved: ProjectEditorState.SavedSharpening, in directory: URL
     ) async -> StackImage? {
         guard let image = await loadImage(named: sharpenedImageFileName, in: directory) else { return nil }
+        if let clockwise = saved.rotateClockwiseOnRestore {
+            return image.rotated(clockwise: clockwise)
+        }
+        return image
+    }
+
+    @MainActor static func loadDenoisedImage(
+        _ saved: ProjectEditorState.SavedSharpening, in directory: URL
+    ) async -> StackImage? {
+        guard let image = await loadImage(named: denoisedImageFileName, in: directory) else { return nil }
         if let clockwise = saved.rotateClockwiseOnRestore {
             return image.rotated(clockwise: clockwise)
         }

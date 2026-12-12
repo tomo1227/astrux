@@ -94,6 +94,9 @@ struct ContentView: View {
     @State private var correctedImageFileName: String?
     @State private var correctionMethods: [SharpeningMethod] = []
     @State private var savedCorrection: ProjectEditorState.SavedSharpening?
+    @State private var denoisedImage: StackImage?
+    @State private var denoisingMethods: [SharpeningMethod] = []
+    @State private var savedDenoising: ProjectEditorState.SavedSharpening?
     @State private var sharpenedImage: StackImage?
     @State private var sharpeningMethods: [SharpeningMethod] = []
     @State private var starProtection = StarProtection()
@@ -229,21 +232,22 @@ struct ContentView: View {
     private var previewImageForDisplay: StackImage? {
         Self.previewImage(
             forStep: currentStep, base: baseImage, stacked: stackedImage,
-            corrected: correctedImage, sharpened: sharpenedImage)
+            corrected: correctedImage, denoised: denoisedImage, sharpened: sharpenedImage)
     }
 
     static func previewImage(
         forStep step: Int, base: StackImage?, stacked: StackImage?,
-        corrected: StackImage?, sharpened: StackImage?
+        corrected: StackImage?, denoised: StackImage?, sharpened: StackImage?
     ) -> StackImage? {
-        if step >= 7, let sharpened { return sharpened }
+        if step >= 8, let sharpened { return sharpened }
+        if step >= 7, let denoised { return denoised }
         if step >= 6, let corrected { return corrected }
         if step == 1 || step == 2 { return base }
         return stacked ?? base
     }
 
     private var exportImage: StackImage? {
-        sharpenedImage ?? correctedImage ?? stackedImage
+        sharpenedImage ?? denoisedImage ?? correctedImage ?? stackedImage
     }
 
     private var isPortraitPreview: Bool {
@@ -281,7 +285,7 @@ struct ContentView: View {
     private var maxAllowedStep: Int {
         if sourceImages.isEmpty { return 0 }
         if sourceImages.count == 1 { return 3 }
-        return 8
+        return 9
     }
 
     private var selectedDetectedStarCount: Int {
@@ -316,8 +320,9 @@ struct ContentView: View {
     private var beforeComparisonImage: StackImage? {
         guard showBeforeAfter else { return nil }
         if currentStep == 6 { return correctedImage == nil ? nil : stackedImage }
-        if currentStep == 7 { return sharpenedImage == nil ? nil : correctedImage ?? stackedImage }
-        guard currentStep == 5 || currentStep == 8, stackedImage != nil else { return nil }
+        if currentStep == 7 { return denoisedImage == nil ? nil : correctedImage ?? stackedImage }
+        if currentStep == 8 { return sharpenedImage == nil ? nil : denoisedImage ?? correctedImage ?? stackedImage }
+        guard currentStep == 5 || currentStep == 9, stackedImage != nil else { return nil }
         return baseImage
     }
 
@@ -398,9 +403,10 @@ struct ContentView: View {
         case 3: return "地上を保護する"
         case 4: return "星像保護"
         case 5: return "stackアルゴリズムの選択"
-        case 6: return "収差補正・ノイズ除去"
-        case 7: return "鮮鋭化・ノイズ除去"
-        case 8: return "画像の保存"
+        case 6: return "補正・復元"
+        case 7: return "ノイズ除去"
+        case 8: return "鮮鋭化"
+        case 9: return "画像の保存"
         default: return ""
         }
     }
@@ -539,6 +545,9 @@ struct ContentView: View {
                 persistProjectState()
             }
             .onChange(of: correctionMethods) {
+                persistProjectState()
+            }
+            .onChange(of: denoisingMethods) {
                 persistProjectState()
             }
             .onChange(of: starProtection) { persistProjectState() }
@@ -939,7 +948,7 @@ struct ContentView: View {
                             if progress >= 0.95 {
                                 Text("補正結果を保存中…")
                             } else {
-                                Text("収差補正・ノイズ除去中…")
+                                Text("補正・復元中…")
                             }
                         } else if progress >= 0.95 {
                             Text("スタック結果を保存中…")
@@ -1875,6 +1884,8 @@ struct ContentView: View {
                     correctedImage = nil
                     correctedImageFileName = nil
                     savedCorrection = nil
+                    denoisedImage = nil
+                    savedDenoising = nil
                     sharpenedImage = nil
                     savedSharpening = nil
                     sharpeningHandoff = nil
@@ -1883,6 +1894,22 @@ struct ContentView: View {
                 }
             )
         case 7:
+            DenoisingStepView(
+                methods: $denoisingMethods, showBeforeAfter: $showBeforeAfter,
+                hasStack: stackedImage != nil, applied: denoisedImage == nil ? [] : savedDenoising?.methods ?? [],
+                isProcessing: isProcessing,
+                onApply: { Task { await runDenoising() } },
+                onReset: {
+                    denoisedImage = nil
+                    savedDenoising = nil
+                    sharpenedImage = nil
+                    savedSharpening = nil
+                    sharpeningHandoff = nil
+                    statusMessage = "ノイズ除去前に戻しました。"
+                    persistProjectState()
+                }
+            )
+        case 8:
             SharpeningStepView(
                 methods: $sharpeningMethods, showBeforeAfter: $showBeforeAfter,
                 hasStack: stackedImage != nil, applied: sharpenedImage == nil ? [] : savedSharpening?.methods ?? [],
@@ -1906,9 +1933,9 @@ struct ContentView: View {
                 },
                 onError: reportSharpeningError
             )
-        case 8:
+        case 9:
             if sharpeningHandoff != nil {
-                Label("鮮鋭化・ノイズ除去ステップで処理後のTIFFを読み込むか、処理を中止してください。", systemImage: "info.circle")
+                Label("鮮鋭化ステップで処理後のTIFFを読み込むか、処理を中止してください。", systemImage: "info.circle")
             } else {
                 ExportStepView(
                     isProcessing: isProcessing,
@@ -1933,7 +1960,8 @@ struct ContentView: View {
         case 5: return 430
         case 6: return 360
         case 7: return 360
-        case 8: return 220
+        case 8: return 360
+        case 9: return 220
         default: return 260
         }
     }
@@ -2140,6 +2168,7 @@ struct ContentView: View {
             stackedImageFileName = state.stackedImageFileName
             savedCorrection = state.savedCorrection
             correctedImageFileName = state.correctedImageFileName
+            savedDenoising = state.savedDenoising
             savedSharpening = state.savedSharpening
             detectedStars = state.detectedStars
             lastDetectedStarMaxDimension = state.lastDetectedStarMaxDimension
@@ -2175,10 +2204,24 @@ struct ContentView: View {
             showOverview = state.showOverview
             currentStep = Self.editorStep(forStoredStep: state.currentStep)
             psfModel = state.psfModel ?? .gaussian
-            var uniqueMethods = Set<SharpeningMethod>()
-            sharpeningMethods = (state.sharpeningMethods ?? []).filter { uniqueMethods.insert($0).inserted }
-            uniqueMethods.removeAll()
-            correctionMethods = (state.correctionMethods ?? []).filter { uniqueMethods.insert($0).inserted }
+            let savedCorrectionMethods = state.correctionMethods ?? []
+            let savedDenoisingMethods = state.denoisingMethods ?? []
+            let savedSharpeningMethods = state.sharpeningMethods ?? []
+            func uniqueMethods(
+                from candidates: [SharpeningMethod], matching predicate: (SharpeningMethod) -> Bool
+            ) -> [SharpeningMethod] {
+                var seen = Set<SharpeningMethod>()
+                return candidates.filter { predicate($0) && seen.insert($0).inserted }
+            }
+            correctionMethods = uniqueMethods(
+                from: savedCorrectionMethods + savedDenoisingMethods + savedSharpeningMethods,
+                matching: \.isCorrection)
+            denoisingMethods = uniqueMethods(
+                from: savedDenoisingMethods + savedCorrectionMethods + savedSharpeningMethods,
+                matching: \.isDenoising)
+            sharpeningMethods = uniqueMethods(
+                from: savedSharpeningMethods + savedCorrectionMethods + savedDenoisingMethods,
+                matching: \.isSharpening)
             starProtection = state.starProtection ?? StarProtection()
             brushMode = state.brushMode
             brushSize = state.brushSize
@@ -2318,6 +2361,8 @@ struct ContentView: View {
         state.correctionMethods = correctionMethods
         state.savedCorrection = savedCorrection
         state.correctedImageFileName = correctedImageFileName
+        state.denoisingMethods = denoisingMethods
+        state.savedDenoising = savedDenoising
         state.sharpeningMethods = sharpeningMethods
         state.savedSharpening = savedSharpening
         state.starProtection = starProtection
@@ -2482,6 +2527,7 @@ struct ContentView: View {
             self.stackedImageFileName = nil
             savedCorrection = nil
             correctedImageFileName = nil
+            savedDenoising = nil
             savedSharpening = nil
             persistProjectState()
             statusMessage = "保存済みのスタック結果を復元できませんでした。"
@@ -2501,14 +2547,29 @@ struct ContentView: View {
             guard let restoredCorrection else {
                 self.savedCorrection = nil
                 correctedImageFileName = nil
+                savedDenoising = nil
                 savedSharpening = nil
                 persistProjectState()
-                sharpeningErrorMessage = "保存済みの補正結果を復元できませんでした。鮮鋭化結果も使用できません。"
+                sharpeningErrorMessage = "保存済みの補正結果を復元できませんでした。後続の処理結果も使用できません。"
                 statusMessage = sharpeningErrorMessage
                 showingSharpeningError = true
                 return
             }
             correctedImage = restoredCorrection
+        }
+        if let savedDenoising {
+            let restoredDenoising = await ProjectImageCache.loadDenoisedImage(savedDenoising, in: directory)
+            guard !Task.isCancelled else { return }
+            guard let restoredDenoising else {
+                self.savedDenoising = nil
+                savedSharpening = nil
+                persistProjectState()
+                sharpeningErrorMessage = "保存済みのノイズ除去結果を復元できませんでした。鮮鋭化結果も使用できません。"
+                statusMessage = sharpeningErrorMessage
+                showingSharpeningError = true
+                return
+            }
+            denoisedImage = restoredDenoising
         }
         guard let savedSharpening else { return }
         let restoredSharpening = await ProjectImageCache.loadSharpenedImage(savedSharpening, in: directory)
@@ -2768,11 +2829,12 @@ struct ContentView: View {
         switch step {
         case 2: 3
         case 3: 5
-        case 4: 8
-        case 5: 7
+        case 4: 9
+        case 5: 8
         case 6: 4
         case 7: 2
         case 8: 6
+        case 9: 7
         default: min(max(0, step), 1)
         }
     }
@@ -2784,8 +2846,9 @@ struct ContentView: View {
         case 4: 6
         case 5: 3
         case 6: 8
-        case 7: 5
-        case 8: 4
+        case 7: 9
+        case 8: 5
+        case 9: 4
         default: min(max(0, step), 1)
         }
     }
@@ -2798,8 +2861,10 @@ struct ContentView: View {
         }
         sharpenedImage = nil
         correctedImage = nil
+        denoisedImage = nil
         correctedImageFileName = nil
         savedCorrection = nil
+        savedDenoising = nil
         savedSharpening = nil
         sharpeningHandoff = nil
     }
@@ -2862,12 +2927,42 @@ struct ContentView: View {
             correctedImage = result
             correctedImageFileName = fileName
             savedCorrection = .init(methods: methods, rotateClockwiseOnRestore: stackedImageRotation.map { !$0 })
+            denoisedImage = nil
+            savedDenoising = nil
             sharpenedImage = nil
             savedSharpening = nil
             sharpeningHandoff = nil
             persistProjectState()
             correctionProgress = 1
             statusMessage = "補正が完了しました。"
+        } catch {
+            reportSharpeningError(error)
+        }
+    }
+
+    private func runDenoising() async {
+        guard !isProcessing, let stackedImage, !denoisingMethods.isEmpty else { return }
+        let methods = denoisingMethods
+        let input = correctedImage ?? stackedImage
+        isProcessing = true
+        isSharpening = true
+        statusMessage = "ノイズ除去処理中..."
+        defer {
+            isSharpening = false
+            isProcessing = false
+        }
+        do {
+            let result = try await SharpeningProcessor.apply(methods, to: input)
+            try Task.checkCancellation()
+            try await ProjectImageCache.saveImage(
+                result, named: ProjectImageCache.denoisedImageFileName, in: projectCacheDirectoryURL())
+            denoisedImage = result
+            savedDenoising = .init(methods: methods, rotateClockwiseOnRestore: stackedImageRotation.map { !$0 })
+            sharpenedImage = nil
+            savedSharpening = nil
+            sharpeningHandoff = nil
+            persistProjectState()
+            statusMessage = "ノイズ除去が完了しました。"
         } catch {
             reportSharpeningError(error)
         }
@@ -2891,7 +2986,7 @@ struct ContentView: View {
                 input = try await SharpeningProcessor.readExternalOutput(externalOutput, matching: handoff.input)
                 pending = handoff.remaining
             } else {
-                input = correctedImage ?? stackedImage
+                input = denoisedImage ?? correctedImage ?? stackedImage
                 pending = methods
             }
 

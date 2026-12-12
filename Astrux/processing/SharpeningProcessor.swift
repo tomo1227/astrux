@@ -22,11 +22,11 @@ nonisolated enum SharpeningProcessor {
 
         var errorDescription: String? {
             switch self {
-            case .invalidImage: "スタック画像を読み込めません。"
+            case .invalidImage: "処理対象の画像を読み込めません。"
             case .externalRequired: "この方式は外部アプリで処理してください。"
             case .invalidExternalImage: "書き出し時と同じ縦横のピクセル数のTIFFを選んでください。"
-            case .render: "鮮鋭化画像を生成できません。"
-            case .convolution(let error): "鮮鋭化の畳み込みに失敗しました（\(error)）。"
+            case .render: "画像処理結果を生成できません。"
+            case .convolution(let error): "画像処理の畳み込みに失敗しました（\(error)）。"
             case .insufficientChromaticStars: "色ずれを推定できません。飽和していない星を3個以上選択してください。"
             case .insufficientChannelPSFStars: "各色のPSFを推定できません。飽和していない星を3個以上選択してください。"
             case .insufficientKernelStars: "ブレカーネルを推定できません。飽和していない星を3個以上選択してください。"
