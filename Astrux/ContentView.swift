@@ -110,6 +110,7 @@ struct ContentView: View {
     @State private var showingAlignmentPreview = false
 
     @State private var isProcessing = false
+    @State private var isImportingImages = false
     @State private var stackProgress: Double?
     @State private var correctionProgress: Double?
     @State private var isExporting = false
@@ -985,6 +986,7 @@ struct ContentView: View {
     private var processingOverlayTitle: LocalizedStringKey {
         if isExporting { return "画像を書き出し中..." }
         if isSharpening { return "画像処理中..." }
+        if isImportingImages { return "画像を読み込み中..." }
         if isProcessing, isHydratingProjectState { return "画像を復元中..." }
         return isProcessing ? "スタック処理中..." : "DoGで星を検出中..."
     }
@@ -2049,7 +2051,11 @@ struct ContentView: View {
         }
 
         isProcessing = true
-        defer { isProcessing = false }
+        isImportingImages = true
+        defer {
+            isImportingImages = false
+            isProcessing = false
+        }
 
         var images: [StackImage] = []
         var imageData: [Data] = []
@@ -2082,15 +2088,22 @@ struct ContentView: View {
         }
         #endif
         let data = try Data(contentsOf: url)
-        let (image, properties) = try decodeImportedImage(data)
+        let (image, properties) = try decodeImportedImage(data, fileName: url.lastPathComponent)
         return (image, data, properties)
     }
 
-    private nonisolated static func decodeImportedImage(_ data: Data) throws -> (StackImage, [CFString: Any]) {
-        guard let image = StackImage(data: data) else {
+    private nonisolated static func decodeImportedImage(
+        _ data: Data, fileName: String? = nil
+    ) throws -> (StackImage, [CFString: Any]) {
+        #if os(macOS)
+        let image = StackImage(data: data, fileName: fileName)
+        #else
+        let image = StackImage(data: data)
+        #endif
+        guard let image else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        return (image, imageProperties(from: data) ?? [:])
+        return (image, imageProperties(from: data, fileName: fileName) ?? [:])
     }
 
     #if !os(macOS)
@@ -2103,7 +2116,11 @@ struct ContentView: View {
     private func loadSelectedImages(_ items: [PhotosPickerItem]) async {
         guard !isProcessing, !items.isEmpty else { return }
         isProcessing = true
-        defer { isProcessing = false }
+        isImportingImages = true
+        defer {
+            isImportingImages = false
+            isProcessing = false
+        }
 
         var loaded: [StackImage] = []
         var loadedData: [Data] = []
@@ -2669,8 +2686,8 @@ struct ContentView: View {
 
     #endif
 
-    private nonisolated static func imageProperties(from data: Data) -> [CFString: Any]? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+    private nonisolated static func imageProperties(from data: Data, fileName: String? = nil) -> [CFString: Any]? {
+        guard let source = ImportedImageSource.make(data: data, fileName: fileName),
             let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         else {
             return nil
