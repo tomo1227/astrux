@@ -15,6 +15,8 @@ struct ForegroundProtectionStepView: View {
     let onRedoBrush: () -> Void
     let onResetBrush: () -> Void
 
+    @State private var showingResetConfirmation = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Toggle("overview表示", isOn: $showOverview)
@@ -69,15 +71,25 @@ struct ForegroundProtectionStepView: View {
                 .disabled(!canRedoBrush)
             }
 
-            Button(role: .destructive, action: onResetBrush) {
+            Button(role: .destructive) {
+                showingResetConfirmation = true
+            } label: {
                 Label("ブラシ選択をリセット", systemImage: "trash")
+                    .foregroundStyle(.red)
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
+            .tint(.red)
             .controlSize(.regular)
 
             // ボタンの少し下までスライドしやすくするための余白。
             Color.clear.frame(height: 18)
+        }
+        .alert("ブラシ選択をリセットしますか？", isPresented: $showingResetConfirmation) {
+            Button("リセット", role: .destructive, action: onResetBrush)
+            Button("キャンセル", role: .cancel) {}
+        } message: {
+            Text("地上として指定した範囲をすべて消去します。")
         }
     }
 }
