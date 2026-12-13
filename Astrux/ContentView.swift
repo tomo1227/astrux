@@ -177,6 +177,10 @@ struct ContentView: View {
     @State private var hasAppliedSingleRotation = false
     @State private var previewBaseScale: CGFloat = 1
     @State private var previewBaseOffset: CGSize = .zero
+    @State private var previewCanvasSize: CGSize = .zero
+    @State private var previewPinchStartScale: CGFloat = 1
+    @State private var previewPinchStartOffset: CGSize = .zero
+    @State private var previewPinchStartAnchor: CGPoint = .zero
     @State private var previewPanStartOffset: CGSize = .zero
     @State private var isStarSelectionStrokeActive = false
     @State private var hasRecordedUndoInStarSelectionStroke = false
@@ -188,6 +192,7 @@ struct ContentView: View {
     @State private var groundBrushPreviewNormalizedLocation = CGPoint(x: 0.5, y: 0.5)
     @State private var groundBrushPreviewHideTask: Task<Void, Never>?
     @GestureState private var previewPinchScale: CGFloat = 1
+    @GestureState private var previewPinchAnchor = CGPoint(x: 0.5, y: 0.5)
 
     private var baseImage: StackImage? {
         guard sourceImages.indices.contains(baseImageIndex) else { return sourceImages.first }
@@ -322,6 +327,24 @@ struct ContentView: View {
 
     private var effectivePreviewScale: CGFloat {
         clampedPreviewScale(previewBaseScale * previewPinchScale)
+    }
+
+    private var effectivePreviewOffset: CGSize {
+        guard previewPinchScale != 1,
+            previewCanvasSize.width > 0,
+            previewCanvasSize.height > 0
+        else {
+            return previewBaseOffset
+        }
+
+        let offset = PhotoPreviewZoom.offsetAfterPinch(
+            startingOffset: previewBaseOffset,
+            startScale: previewBaseScale,
+            endScale: effectivePreviewScale,
+            normalizedAnchor: previewPinchAnchor,
+            canvasSize: previewCanvasSize
+        )
+        return clampedPreviewOffset(offset, in: previewCanvasSize, scale: effectivePreviewScale)
     }
 
     private var previewImageAlignment: Alignment {
@@ -821,13 +844,18 @@ struct ContentView: View {
             subtractionCache: subtractionCache,
             isComparisonDragEnabled: !isPortraitStepPanelSwipeArmed,
             scale: effectivePreviewScale,
-            offset: previewBaseOffset,
+            offset: effectivePreviewOffset,
             overlay: ZStack {
                 previewOverlayContent
                 previewProcessingOverlay
             },
             split: $beforeAfterSplit
         )
+        .onGeometryChange(for: CGSize.self) { proxy in
+            proxy.size
+        } action: { size in
+            previewCanvasSize = size
+        }
         .overlay {
             #if os(macOS)
             macPreviewInteraction
@@ -836,6 +864,14 @@ struct ContentView: View {
                 TwoFingerPanOverlay(
                     onPan: { translation, canvasSize, phase in
                         handleTwoFingerPan(translation: translation, canvasSize: canvasSize, phase: phase)
+                    },
+                    onPinch: { scale, anchor, canvasSize, phase in
+                        handleTwoFingerPinch(
+                            scale: scale,
+                            anchor: anchor,
+                            canvasSize: canvasSize,
+                            phase: phase
+                        )
                     },
                     onSingleFingerDrag: singleFingerDragHandler(),
                     onSingleFingerDragEnd: {
@@ -868,8 +904,9 @@ struct ContentView: View {
             }
             #endif
         }
+        #if os(macOS)
         .simultaneousGesture(previewZoomGesture)
-        #if !os(macOS)
+        #else
         .simultaneousGesture(previewSwipeGesture)
         .simultaneousGesture(previewStepPanelGesture)
         #endif
@@ -1223,21 +1260,28 @@ struct ContentView: View {
     #endif
 
     private var previewZoomGesture: some Gesture {
-        MagnificationGesture()
+        MagnifyGesture()
             .updating($previewPinchScale) { value, state, _ in
-                state = value
+                state = value.magnification
+            }
+            .updating($previewPinchAnchor) { value, state, _ in
+                state = CGPoint(x: value.startAnchor.x, y: value.startAnchor.y)
             }
             .onEnded { value in
-                previewBaseScale = clampedPreviewScale(previewBaseScale * value)
+                let newScale = clampedPreviewScale(previewBaseScale * value.magnification)
+                let offset = PhotoPreviewZoom.offsetAfterPinch(
+                    startingOffset: previewBaseOffset,
+                    startScale: previewBaseScale,
+                    endScale: newScale,
+                    normalizedAnchor: CGPoint(x: value.startAnchor.x, y: value.startAnchor.y),
+                    canvasSize: previewCanvasSize
+                )
+                previewBaseScale = newScale
+                previewBaseOffset = clampedPreviewOffset(offset, in: previewCanvasSize, scale: newScale)
                 if previewBaseScale <= 1.01 {
                     previewBaseOffset = .zero
-                    previewPanStartOffset = .zero
                 }
-                #if !os(macOS)
-                if previewBaseScale > 1.01 {
-                    isStepPanelSwipeArmed = false
-                }
-                #endif
+                previewPanStartOffset = previewBaseOffset
             }
     }
 
@@ -1273,6 +1317,48 @@ struct ContentView: View {
             previewBaseOffset = clampedPreviewOffset(rawOffset, in: canvasSize, scale: effectivePreviewScale)
             if phase == .ended {
                 previewPanStartOffset = previewBaseOffset
+            }
+        case .cancelled:
+            previewPanStartOffset = previewBaseOffset
+        }
+    }
+
+    private func handleTwoFingerPinch(scale: CGFloat, anchor: CGPoint, canvasSize: CGSize, phase: TwoFingerPanPhase) {
+        guard canvasSize.width > 0, canvasSize.height > 0 else { return }
+
+        switch phase {
+        case .began:
+            previewPinchStartScale = previewBaseScale
+            previewPinchStartOffset = previewBaseOffset
+            previewPinchStartAnchor = anchor
+        case .changed, .ended:
+            let newScale = clampedPreviewScale(previewPinchStartScale * scale)
+            let offset = PhotoPreviewZoom.offsetAfterPinch(
+                startingOffset: previewPinchStartOffset,
+                startScale: previewPinchStartScale,
+                endScale: newScale,
+                normalizedAnchor: CGPoint(
+                    x: previewPinchStartAnchor.x / canvasSize.width,
+                    y: previewPinchStartAnchor.y / canvasSize.height
+                ),
+                anchorMovement: CGSize(
+                    width: anchor.x - previewPinchStartAnchor.x,
+                    height: anchor.y - previewPinchStartAnchor.y
+                ),
+                canvasSize: canvasSize
+            )
+            previewBaseScale = newScale
+            previewBaseOffset =
+                newScale <= 1.01
+                ? .zero
+                : clampedPreviewOffset(offset, in: canvasSize, scale: newScale)
+            if phase == .ended {
+                previewPanStartOffset = previewBaseOffset
+                #if !os(macOS)
+                if newScale > 1.01 {
+                    isStepPanelSwipeArmed = false
+                }
+                #endif
             }
         case .cancelled:
             previewPanStartOffset = previewBaseOffset

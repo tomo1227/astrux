@@ -260,17 +260,20 @@ struct BrushPaintOverlay: UIViewRepresentable {
 
 struct TwoFingerPanOverlay: UIViewRepresentable {
     let onPan: (CGSize, CGSize, TwoFingerPanPhase) -> Void
+    let onPinch: (CGFloat, CGPoint, CGSize, TwoFingerPanPhase) -> Void
     let onSingleFingerDrag: ((CGPoint, CGSize) -> Void)?
     let onSingleFingerDragEnd: (() -> Void)?
     let onSingleFingerTap: ((CGPoint, CGSize) -> Void)?
 
     init(
         onPan: @escaping (CGSize, CGSize, TwoFingerPanPhase) -> Void,
+        onPinch: @escaping (CGFloat, CGPoint, CGSize, TwoFingerPanPhase) -> Void,
         onSingleFingerDrag: ((CGPoint, CGSize) -> Void)? = nil,
         onSingleFingerDragEnd: (() -> Void)? = nil,
         onSingleFingerTap: ((CGPoint, CGSize) -> Void)? = nil
     ) {
         self.onPan = onPan
+        self.onPinch = onPinch
         self.onSingleFingerDrag = onSingleFingerDrag
         self.onSingleFingerDragEnd = onSingleFingerDragEnd
         self.onSingleFingerTap = onSingleFingerTap
@@ -279,6 +282,7 @@ struct TwoFingerPanOverlay: UIViewRepresentable {
     func makeCoordinator() -> Coordinator {
         Coordinator(
             onPan: onPan,
+            onPinch: onPinch,
             onSingleFingerDrag: onSingleFingerDrag,
             onSingleFingerDragEnd: onSingleFingerDragEnd,
             onSingleFingerTap: onSingleFingerTap
@@ -297,6 +301,12 @@ struct TwoFingerPanOverlay: UIViewRepresentable {
         recognizer.cancelsTouchesInView = false
         recognizer.delegate = context.coordinator
         view.addGestureRecognizer(recognizer)
+
+        let pinchRecognizer = UIPinchGestureRecognizer(
+            target: context.coordinator, action: #selector(Coordinator.handlePinch(_:)))
+        pinchRecognizer.cancelsTouchesInView = false
+        pinchRecognizer.delegate = context.coordinator
+        view.addGestureRecognizer(pinchRecognizer)
 
         let singleFingerRecognizer = UIPanGestureRecognizer(
             target: context.coordinator, action: #selector(Coordinator.handleSingleFingerPan(_:)))
@@ -322,22 +332,30 @@ struct TwoFingerPanOverlay: UIViewRepresentable {
         context.coordinator.onSingleFingerDrag = onSingleFingerDrag
         context.coordinator.onSingleFingerDragEnd = onSingleFingerDragEnd
         context.coordinator.onSingleFingerTap = onSingleFingerTap
+        context.coordinator.onPan = onPan
+        context.coordinator.onPinch = onPinch
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var onPan: (CGSize, CGSize, TwoFingerPanPhase) -> Void
+        var onPinch: (CGFloat, CGPoint, CGSize, TwoFingerPanPhase) -> Void
         var onSingleFingerDrag: ((CGPoint, CGSize) -> Void)?
         var onSingleFingerDragEnd: (() -> Void)?
         var onSingleFingerTap: ((CGPoint, CGSize) -> Void)?
         weak var hostView: UIView?
+        private var isPanActive = false
+        private var isPinchActive = false
+        private var suppressPanUntilEnd = false
 
         init(
             onPan: @escaping (CGSize, CGSize, TwoFingerPanPhase) -> Void,
+            onPinch: @escaping (CGFloat, CGPoint, CGSize, TwoFingerPanPhase) -> Void,
             onSingleFingerDrag: ((CGPoint, CGSize) -> Void)?,
             onSingleFingerDragEnd: (() -> Void)?,
             onSingleFingerTap: ((CGPoint, CGSize) -> Void)?
         ) {
             self.onPan = onPan
+            self.onPinch = onPinch
             self.onSingleFingerDrag = onSingleFingerDrag
             self.onSingleFingerDragEnd = onSingleFingerDragEnd
             self.onSingleFingerTap = onSingleFingerTap
@@ -359,7 +377,46 @@ struct TwoFingerPanOverlay: UIViewRepresentable {
             default: return
             }
 
-            onPan(translationSize, canvasSize, phase)
+            if phase == .began {
+                isPanActive = true
+                if isPinchActive {
+                    suppressPanUntilEnd = true
+                }
+            }
+            if !isPinchActive && !suppressPanUntilEnd {
+                onPan(translationSize, canvasSize, phase)
+            }
+            if phase == .ended || phase == .cancelled {
+                isPanActive = false
+                suppressPanUntilEnd = false
+            }
+        }
+
+        @objc func handlePinch(_ recognizer: UIPinchGestureRecognizer) {
+            guard let view = hostView else { return }
+
+            let phase: TwoFingerPanPhase
+            switch recognizer.state {
+            case .began: phase = .began
+            case .changed: phase = .changed
+            case .ended: phase = .ended
+            case .cancelled, .failed: phase = .cancelled
+            default: return
+            }
+
+            if phase == .began {
+                isPinchActive = true
+                if isPanActive {
+                    suppressPanUntilEnd = true
+                }
+            }
+            onPinch(recognizer.scale, recognizer.location(in: view), view.bounds.size, phase)
+            if phase == .ended || phase == .cancelled {
+                isPinchActive = false
+                if !isPanActive {
+                    suppressPanUntilEnd = false
+                }
+            }
         }
 
         @objc func handleSingleFingerPan(_ recognizer: UIPanGestureRecognizer) {

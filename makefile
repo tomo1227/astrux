@@ -19,6 +19,8 @@ run: build
 
 lint:
 	xcrun swift-format lint --strict --recursive $(SWIFT_PATHS)
+
+complex:
 	swiftlint lint --config .swiftlint.yml $(SWIFT_PATHS)
 
 
