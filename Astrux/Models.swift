@@ -388,7 +388,7 @@ struct AppSettings: Codable {
     var maxImportSelectionCount: Int = 100
     // 星検出DoGの既定max-dimension（Rust CLIの --max-dimension 相当）。
     var defaultStarDetectionMaxDimension: Double = 1536
-    // Step2で星オーバーレイを手動編集する機能。
+    // Keep the legacy setting so older app versions can read saved settings.
     var enableStarOverviewTapSelection: Bool = false
     var showAdvancedMetrics: Bool = true
     var showStatusMessageInEditor: Bool = true

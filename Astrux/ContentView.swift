@@ -576,7 +576,7 @@ struct ContentView: View {
             .onChange(of: starTapSelectionMode) { _, _ in persistProjectState() }
             .onChange(of: starTapSelectionRadius) { _, _ in
                 persistProjectState()
-                guard canShowStarOverviewOverlay, appSettings.enableStarOverviewTapSelection else { return }
+                guard canShowStarOverviewOverlay else { return }
                 showStarSelectionRadiusPreview()
             }
             .onChange(of: percentileValue) { _, _ in persistProjectState() }
@@ -880,7 +880,7 @@ struct ContentView: View {
                             finishBrushStroke()
                             return
                         }
-                        if canShowStarOverviewOverlay, appSettings.enableStarOverviewTapSelection {
+                        if canShowStarOverviewOverlay {
                             finishStarSelectionStroke()
                         }
                     },
@@ -889,11 +889,7 @@ struct ContentView: View {
                             stepPanelSwipeHintID = nil
                             isStepPanelSwipeArmed.toggle()
                         }
-                        guard canShowStarOverviewOverlay,
-                            appSettings.enableStarOverviewTapSelection
-                        else {
-                            return
-                        }
+                        guard canShowStarOverviewOverlay else { return }
                         applyStarSelectionAroundTap(
                             at: location,
                             canvasSize: canvasSize,
@@ -1075,7 +1071,7 @@ struct ContentView: View {
             }
         }
 
-        if canShowStarOverviewOverlay, appSettings.enableStarOverviewTapSelection {
+        if canShowStarOverviewOverlay {
             return { location, size in
                 applyStarSelectionBrush(at: location, canvasSize: size)
             }
@@ -1147,15 +1143,12 @@ struct ContentView: View {
                             context.fill(centerDot, with: .color(.yellow.opacity(0.95)))
                         }
                     }
-                    .allowsHitTesting(appSettings.enableStarOverviewTapSelection)
                     .gesture(
                         DragGesture(minimumDistance: 0)
                             .onChanged { value in
-                                guard appSettings.enableStarOverviewTapSelection else { return }
                                 applyStarSelectionBrush(at: value.location, canvasSize: proxy.size)
                             }
                             .onEnded { value in
-                                guard appSettings.enableStarOverviewTapSelection else { return }
                                 applyStarSelectionBrush(at: value.location, canvasSize: proxy.size)
                                 finishStarSelectionStroke()
                             }
@@ -1865,7 +1858,6 @@ struct ContentView: View {
             StarDetectionStepView(
                 starDetectionMaxDimension: $starDetectionMaxDimension,
                 defaultStarDetectionMaxDimension: defaultStarDetectionMaxDimension,
-                enableStarOverviewTapSelection: $appSettings.enableStarOverviewTapSelection,
                 starTapSelectionMode: $starTapSelectionMode,
                 starTapSelectionRadius: $starTapSelectionRadius,
                 lastDetectedStarMaxDimension: lastDetectedStarMaxDimension,

@@ -3,7 +3,6 @@ import SwiftUI
 struct StarDetectionStepView: View {
     @Binding var starDetectionMaxDimension: Double
     let defaultStarDetectionMaxDimension: Double
-    @Binding var enableStarOverviewTapSelection: Bool
     @Binding var starTapSelectionMode: StarTapSelectionMode
     @Binding var starTapSelectionRadius: Double
     let lastDetectedStarMaxDimension: Double?
@@ -16,6 +15,8 @@ struct StarDetectionStepView: View {
     let onUndoSelection: () -> Void
     let onRedoSelection: () -> Void
     let onClearSelection: () -> Void
+
+    @State private var showingClearConfirmation = false
 
     private var countText: String {
         if let lastDetectedStarMaxDimension {
@@ -45,28 +46,28 @@ struct StarDetectionStepView: View {
                 .controlSize(.regular)
                 .disabled(isDetectingStars)
 
-                Button(role: .destructive, action: onClearSelection) {
+                Button(role: .destructive) {
+                    showingClearConfirmation = true
+                } label: {
                     Label("選択を全解除", systemImage: "xmark.circle")
+                        .foregroundStyle(.red)
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
+                .tint(.red)
                 .controlSize(.regular)
             }
 
-            Toggle("手動編集", isOn: $enableStarOverviewTapSelection)
-
-            if enableStarOverviewTapSelection {
-                Picker("タップモード", selection: $starTapSelectionMode) {
-                    ForEach(StarTapSelectionMode.allCases) { mode in
-                        Text(mode.displayName).tag(mode)
-                    }
+            Picker("タップモード", selection: $starTapSelectionMode) {
+                ForEach(StarTapSelectionMode.allCases) { mode in
+                    Text(mode.displayName).tag(mode)
                 }
-                .pickerStyle(.segmented)
-
-                Text("適用半径: \(Int(starTapSelectionRadius.rounded()))")
-                Slider(value: $starTapSelectionRadius, in: 4...48, step: 1)
-                    .resetSliderOnDoubleClick($starTapSelectionRadius, to: ProjectEditorState().starTapSelectionRadius)
             }
+            .pickerStyle(.segmented)
+
+            Text("適用半径: \(Int(starTapSelectionRadius.rounded()))")
+            Slider(value: $starTapSelectionRadius, in: 4...48, step: 1)
+                .resetSliderOnDoubleClick($starTapSelectionRadius, to: ProjectEditorState().starTapSelectionRadius)
 
             HStack(spacing: 10) {
                 Button {
@@ -91,6 +92,12 @@ struct StarDetectionStepView: View {
             Text(countText)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+        .alert("選択を全解除しますか？", isPresented: $showingClearConfirmation) {
+            Button("全解除", role: .destructive, action: onClearSelection)
+            Button("キャンセル", role: .cancel) {}
+        } message: {
+            Text("すべての星候補の選択を解除します。星候補は削除されません。")
         }
     }
 }
