@@ -936,7 +936,22 @@ struct ContentView: View {
                     moveBaseIndex(by: direction)
                     return true
                 },
-                onToggleOverview: currentStep == 1 ? { showStarOverview.toggle() } : nil
+                onToggleOverview: currentStep == 1 ? { showStarOverview.toggle() } : nil,
+                onHistory: { isRedo in
+                    switch currentStep {
+                    case 1:
+                        guard !(isRedo ? starSelectionRedoHistory : starSelectionUndoHistory).isEmpty else {
+                            return false
+                        }
+                        if isRedo { redoStarSelection() } else { undoStarSelection() }
+                    case 2:
+                        guard !(isRedo ? brushRedoHistory : brushUndoHistory).isEmpty else { return false }
+                        if isRedo { redoBrushMask() } else { undoBrushMask() }
+                    default:
+                        return false
+                    }
+                    return true
+                }
             )
         }
         .simultaneousGesture(previewZoomGesture)

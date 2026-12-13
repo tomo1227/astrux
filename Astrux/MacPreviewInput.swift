@@ -11,6 +11,7 @@ struct MacPreviewInput: NSViewRepresentable {
     var onStep: ((Int) -> Bool)?
     var onPhoto: ((Int) -> Bool)?
     var onToggleOverview: (() -> Void)?
+    var onHistory: ((Bool) -> Bool)?
 
     func makeNSView(context: Context) -> InputView {
         InputView()
@@ -24,6 +25,7 @@ struct MacPreviewInput: NSViewRepresentable {
         view.onStep = onStep
         view.onPhoto = onPhoto
         view.onToggleOverview = onToggleOverview
+        view.onHistory = onHistory
     }
 
     static func dismantleNSView(_ view: InputView, coordinator: ()) {
@@ -38,6 +40,7 @@ struct MacPreviewInput: NSViewRepresentable {
         var onStep: ((Int) -> Bool)?
         var onPhoto: ((Int) -> Bool)?
         var onToggleOverview: (() -> Void)?
+        var onHistory: ((Bool) -> Bool)?
         private var monitor: Any?
         private var suppressOngoingScroll = false
 
@@ -112,6 +115,18 @@ struct MacPreviewInput: NSViewRepresentable {
                     onToggleOverview()
                 }
                 return nil
+            }
+
+            if event.type == .keyDown, event.charactersIgnoringModifiers?.lowercased() == "z",
+                !(window.firstResponder is NSTextView), !(window.firstResponder is NSTextField)
+            {
+                let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock)
+                if modifiers == .command || modifiers == [.command, .shift],
+                    onHistory?(modifiers.contains(.shift)) == true
+                {
+                    return nil
+                }
+                return event
             }
 
             guard event.type == .keyDown, canReset, event.charactersIgnoringModifiers == " ",

@@ -264,5 +264,53 @@ struct MacPreviewInputTests {
         #expect(view.handle(event) != nil)
         #expect(shown)
     }
+
+    @Test func historyShortcutsPreserveTextEditing() {
+        let window = TestWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 200),
+            styleMask: .borderless, backing: .buffered, defer: false)
+        let view = MacPreviewInput.InputView(frame: NSRect(x: 0, y: 0, width: 100, height: 100))
+        window.contentView?.addSubview(view)
+        defer { view.removeFromSuperview() }
+        var actions: [Bool] = []
+        view.onHistory = {
+            actions.append($0)
+            return true
+        }
+        let event = TestEvent()
+        event.targetWindow = window
+        event.eventType = .keyDown
+        event.keyCharacters = "z"
+        event.flags = .command
+        #expect(view.handle(event) == nil)
+        event.keyCharacters = "Z"
+        event.flags = [.command, .shift]
+        #expect(view.handle(event) == nil)
+        #expect(actions == [false, true])
+
+        event.flags = [.command, .option]
+        #expect(view.handle(event) != nil)
+        event.flags = []
+        #expect(view.handle(event) != nil)
+        event.flags = .command
+        event.keyCharacters = "x"
+        #expect(view.handle(event) != nil)
+        event.keyCharacters = "z"
+        view.onHistory = { _ in false }
+        #expect(view.handle(event) != nil)
+        view.onHistory = {
+            actions.append($0)
+            return true
+        }
+        let textView = NSTextView(frame: NSRect(x: 0, y: 100, width: 100, height: 50))
+        window.contentView?.addSubview(textView)
+        #expect(window.makeFirstResponder(textView))
+        #expect(view.handle(event) != nil)
+        let button = NSButton(frame: NSRect(x: 100, y: 100, width: 80, height: 30))
+        window.contentView?.addSubview(button)
+        #expect(window.makeFirstResponder(button))
+        #expect(view.handle(event) == nil)
+        #expect(actions == [false, true, false])
+    }
 }
 #endif
