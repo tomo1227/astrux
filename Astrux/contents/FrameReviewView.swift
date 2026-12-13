@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 struct FrameReviewView: View {
     let frames: [StackImage]
@@ -14,6 +17,9 @@ struct FrameReviewView: View {
                     Button("前の写真", systemImage: "chevron.left") {
                         selectedFrame -= 1
                     }
+                    #if os(macOS)
+                    .keyboardShortcut(.leftArrow, modifiers: [])
+                    #endif
                     .disabled(selectedFrame == 0)
 
                     Text("\(selectedFrame + 1) / \(frames.count)")
@@ -22,6 +28,9 @@ struct FrameReviewView: View {
                     Button("次の写真", systemImage: "chevron.right") {
                         selectedFrame += 1
                     }
+                    #if os(macOS)
+                    .keyboardShortcut(.rightArrow, modifiers: [])
+                    #endif
                     .disabled(selectedFrame == frames.count - 1)
                     Spacer()
                 }
@@ -48,8 +57,18 @@ struct FrameReviewView: View {
                 Text("拡大してドラッグすると星を確認できます。写真を切り替えても拡大位置は保持されます。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                #if os(iOS)
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    Text("左右にスワイプして写真を切り替えます。拡大中は画像の端から外側にスワイプしてください。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                #endif
 
-                AlignmentZoomPreview(image: frames[selectedFrame], maxScale: PhotoPreviewZoom.maximumScale) {
+                AlignmentZoomPreview(
+                    image: frames[selectedFrame], maxScale: PhotoPreviewZoom.maximumScale,
+                    onSwipe: frameSwipeHandler
+                ) {
                     EmptyView()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -64,6 +83,19 @@ struct FrameReviewView: View {
         }
         #if os(macOS)
         .frame(minWidth: 800, minHeight: 600)
+        #endif
+    }
+
+    private var frameSwipeHandler: ((Int) -> Void)? {
+        #if os(iOS)
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return nil }
+        return { direction in
+            let next = selectedFrame + direction
+            guard frames.indices.contains(next) else { return }
+            selectedFrame = next
+        }
+        #else
+        return nil
         #endif
     }
 }

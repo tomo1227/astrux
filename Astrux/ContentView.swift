@@ -576,7 +576,7 @@ struct ContentView: View {
             .onChange(of: starTapSelectionMode) { _, _ in persistProjectState() }
             .onChange(of: starTapSelectionRadius) { _, _ in
                 persistProjectState()
-                guard canShowStarOverviewOverlay, appSettings.enableStarOverviewTapSelection else { return }
+                guard canShowStarOverviewOverlay else { return }
                 showStarSelectionRadiusPreview()
             }
             .onChange(of: percentileValue) { _, _ in persistProjectState() }
@@ -880,7 +880,7 @@ struct ContentView: View {
                             finishBrushStroke()
                             return
                         }
-                        if canShowStarOverviewOverlay, appSettings.enableStarOverviewTapSelection {
+                        if canShowStarOverviewOverlay {
                             finishStarSelectionStroke()
                         }
                     },
@@ -889,11 +889,7 @@ struct ContentView: View {
                             stepPanelSwipeHintID = nil
                             isStepPanelSwipeArmed.toggle()
                         }
-                        guard canShowStarOverviewOverlay,
-                            appSettings.enableStarOverviewTapSelection
-                        else {
-                            return
-                        }
+                        guard canShowStarOverviewOverlay else { return }
                         applyStarSelectionAroundTap(
                             at: location,
                             canvasSize: canvasSize,
@@ -909,7 +905,7 @@ struct ContentView: View {
         .background {
             MacPreviewInput(
                 canPan: effectivePreviewScale > 1.01,
-                canReset: previewBaseOffset != .zero,
+                canReset: previewBaseScale != 1 || previewBaseOffset != .zero,
                 onPan: { delta in
                     let offset = CGSize(
                         width: previewBaseOffset.width + delta.width,
@@ -918,9 +914,46 @@ struct ContentView: View {
                         offset, in: previewCanvasSize, scale: effectivePreviewScale)
                     previewPanStartOffset = previewBaseOffset
                 },
-                onReset: {
-                    previewBaseOffset = .zero
-                    previewPanStartOffset = .zero
+                onReset: { resetPreviewZoom() },
+                onStep: { direction in
+                    guard
+                        let nextStep = Self.keyboardStep(
+                            from: currentStep, direction: direction, maximum: maxAllowedStep,
+                            isProcessing: isProcessing),
+                        !isStepLocked(nextStep)
+                    else { return false }
+                    currentStep = nextStep
+                    return true
+                },
+                onPhoto: { direction in
+                    guard currentStep == 0, !isProcessing,
+                        sourceImages.indices.contains(baseImageIndex + direction)
+                    else { return false }
+                    moveBaseIndex(by: direction)
+                    return true
+                },
+                onToggleOverview: (currentStep == 1 || currentStep == 2)
+                    ? {
+                        if currentStep == 1 {
+                            showStarOverview.toggle()
+                        } else if currentStep == 2 {
+                            showOverview.toggle()
+                        }
+                    } : nil,
+                onHistory: { isRedo in
+                    switch currentStep {
+                    case 1:
+                        guard !(isRedo ? starSelectionRedoHistory : starSelectionUndoHistory).isEmpty else {
+                            return false
+                        }
+                        if isRedo { redoStarSelection() } else { undoStarSelection() }
+                    case 2:
+                        guard !(isRedo ? brushRedoHistory : brushUndoHistory).isEmpty else { return false }
+                        if isRedo { redoBrushMask() } else { undoBrushMask() }
+                    default:
+                        return false
+                    }
+                    return true
                 }
             )
         }
@@ -932,6 +965,15 @@ struct ContentView: View {
     }
 
     #if os(macOS)
+    static func keyboardStep(from current: Int, direction: Int, maximum: Int, isProcessing: Bool) -> Int? {
+        guard !isProcessing, direction == -1 || direction == 1 else { return nil }
+        let next = current + direction
+        guard next >= 0, next <= maximum, ManualTopic.editorSteps.contains(where: { $0.rawValue == next }) else {
+            return nil
+        }
+        return next
+    }
+
     private var macPreviewInteraction: some View {
         GeometryReader { proxy in
             if let drag = singleFingerDragHandler() {
@@ -1036,7 +1078,7 @@ struct ContentView: View {
             }
         }
 
-        if canShowStarOverviewOverlay, appSettings.enableStarOverviewTapSelection {
+        if canShowStarOverviewOverlay {
             return { location, size in
                 applyStarSelectionBrush(at: location, canvasSize: size)
             }
@@ -1108,15 +1150,12 @@ struct ContentView: View {
                             context.fill(centerDot, with: .color(.yellow.opacity(0.95)))
                         }
                     }
-                    .allowsHitTesting(appSettings.enableStarOverviewTapSelection)
                     .gesture(
                         DragGesture(minimumDistance: 0)
                             .onChanged { value in
-                                guard appSettings.enableStarOverviewTapSelection else { return }
                                 applyStarSelectionBrush(at: value.location, canvasSize: proxy.size)
                             }
                             .onEnded { value in
-                                guard appSettings.enableStarOverviewTapSelection else { return }
                                 applyStarSelectionBrush(at: value.location, canvasSize: proxy.size)
                                 finishStarSelectionStroke()
                             }
@@ -1826,7 +1865,6 @@ struct ContentView: View {
             StarDetectionStepView(
                 starDetectionMaxDimension: $starDetectionMaxDimension,
                 defaultStarDetectionMaxDimension: defaultStarDetectionMaxDimension,
-                enableStarOverviewTapSelection: $appSettings.enableStarOverviewTapSelection,
                 starTapSelectionMode: $starTapSelectionMode,
                 starTapSelectionRadius: $starTapSelectionRadius,
                 lastDetectedStarMaxDimension: lastDetectedStarMaxDimension,

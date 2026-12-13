@@ -6,6 +6,11 @@ struct StarProtectionSettingsView: View {
     let frameNames: [String]
     @State private var lastTappedFrame: Int?
     @State private var showingFrameReview = false
+    @State private var isManualSelectionExpanded = false
+    private static let frameGridColumnCount = 3
+    #if os(macOS)
+    @FocusState private var focusedFrame: Int?
+    #endif
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -82,9 +87,15 @@ struct StarProtectionSettingsView: View {
                 .padding(.trailing, 4)
                     #endif
             }
-            DisclosureGroup("フレームを確認・手動除外") {
+            DisclosureGroup("フレームを確認・手動除外", isExpanded: $isManualSelectionExpanded) {
                 manualSelection
             }
+            #if os(macOS)
+            .onChange(of: isManualSelectionExpanded) { _, isExpanded in
+                guard isExpanded, !frames.isEmpty else { return }
+                focusedFrame = lastTappedFrame.flatMap { frames.indices.contains($0) ? $0 : nil } ?? 0
+            }
+            #endif
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -101,11 +112,28 @@ struct StarProtectionSettingsView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 6), count: 3), spacing: 6) {
+            LazyVGrid(
+                columns: Array(
+                    repeating: GridItem(.flexible(minimum: 0), spacing: 6), count: Self.frameGridColumnCount),
+                spacing: 6
+            ) {
                 ForEach(frames.indices, id: \.self) { index in
                     frameTile(index)
                 }
             }
+            #if os(macOS)
+            .onMoveCommand { direction in
+                guard let focusedFrame,
+                    let next = Self.nextFrameIndex(from: focusedFrame, direction: direction, count: frames.count)
+                else { return }
+                self.focusedFrame = next
+            }
+            .onChange(of: focusedFrame) { _, index in
+                if let index, frames.indices.contains(index) {
+                    lastTappedFrame = index
+                }
+            }
+            #endif
         }
     }
 
@@ -116,6 +144,9 @@ struct StarProtectionSettingsView: View {
 
         return Button {
             lastTappedFrame = index
+            #if os(macOS)
+            focusedFrame = index
+            #endif
             if isExcluded {
                 options.excludedFrames.remove(index)
             } else {
@@ -146,9 +177,34 @@ struct StarProtectionSettingsView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        #if os(macOS)
+        .focused($focusedFrame, equals: index)
+        #endif
         .accessibilityLabel(label)
         .accessibilityValue(isExcluded ? Text("除外") : Text("採用"))
     }
+
+    #if os(macOS)
+    static func nextFrameIndex(from index: Int, direction: MoveCommandDirection, count: Int) -> Int? {
+        guard (0..<count).contains(index) else { return nil }
+        let next: Int
+        switch direction {
+        case .left:
+            guard index % frameGridColumnCount > 0 else { return nil }
+            next = index - 1
+        case .right:
+            guard index % frameGridColumnCount < frameGridColumnCount - 1 else { return nil }
+            next = index + 1
+        case .up:
+            next = index - frameGridColumnCount
+        case .down:
+            next = index + frameGridColumnCount
+        @unknown default:
+            return nil
+        }
+        return (0..<count).contains(next) ? next : nil
+    }
+    #endif
 
     private var automaticSelection: some View {
         VStack(alignment: .leading, spacing: 8) {
