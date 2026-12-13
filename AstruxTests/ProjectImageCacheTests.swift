@@ -1,10 +1,51 @@
 import CoreGraphics
 import Foundation
+import ImageIO
 import Testing
 
 @testable import Astrux
 
 struct ProjectImageCacheTests {
+    #if os(macOS)
+    private static let rawFixture =
+        URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .appending(path: "testdata/raw/img1.ARW")
+
+    @Test(
+        .enabled(if: FileManager.default.fileExists(atPath: rawFixture.path), "Optional RAW fixture is not available")
+    )
+    func importsAndRestoresRawImage() async throws {
+        let data = try Data(contentsOf: Self.rawFixture, options: .mappedIfSafe)
+        let image = try #require(StackImage(data: data, fileName: Self.rawFixture.lastPathComponent))
+        #expect(image.size == CGSize(width: 7008, height: 4672))
+        let source = try #require(ImportedImageSource.make(data: data, fileName: Self.rawFixture.lastPathComponent))
+        let properties = try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+        #expect(properties[kCGImagePropertyExifDictionary] != nil)
+
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {
+            do {
+                try FileManager.default.removeItem(at: directory)
+            } catch {
+                Issue.record("Could not remove test cache: \(error)")
+            }
+        }
+        let names = try await ProjectImageCache.replaceImportedImages([data], in: directory)
+        let restored = await ProjectImageCache.loadImages(
+            named: names, displayNames: [Self.rawFixture.lastPathComponent], in: directory)
+        let cached = try #require(restored.first)
+        #expect(restored.count == 1)
+        #expect(cached.image.size == image.size)
+        #expect(cached.properties[kCGImagePropertyExifDictionary] != nil)
+        let context = try #require(
+            CGContext(
+                data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        context.draw(cached.image.cgImage, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        #expect(context.makeImage() != nil)
+    }
+    #endif
+
     @Test func replacesImportedFilesInSelectionOrder() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer {

@@ -41,13 +41,18 @@ nonisolated enum ProjectImageCache {
             let url = directory.appendingPathComponent(name)
             do {
                 let data = try Data(contentsOf: url)
-                guard let image = StackImage(data: data) else {
+                let displayName = hasMatchingNames ? displayNames[index] : "元ファイル名不明_\(index + 1)"
+                #if os(macOS)
+                let image = StackImage(data: data, fileName: displayName)
+                #else
+                let image = StackImage(data: data)
+                #endif
+                guard let image else {
                     logger.error("Could not decode cached image \(name)")
                     continue
                 }
-                let source = CGImageSourceCreateWithData(data as CFData, nil)
+                let source = ImportedImageSource.make(data: data, fileName: displayName)
                 let properties = source.flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) } as? [CFString: Any]
-                let displayName = hasMatchingNames ? displayNames[index] : "元ファイル名不明_\(index + 1)"
                 loaded.append(CachedImage(image: image, name: displayName, properties: properties ?? [:]))
             } catch {
                 logger.error("Could not read cached image \(name): \(error.localizedDescription)")

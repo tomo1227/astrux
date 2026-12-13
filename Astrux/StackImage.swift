@@ -1,8 +1,23 @@
+import ImageIO
 import SwiftUI
+import UniformTypeIdentifiers
+
+nonisolated enum ImportedImageSource {
+    static func make(data: Data, fileName: String? = nil) -> CGImageSource? {
+        let fileExtension = fileName.map { URL(fileURLWithPath: $0).pathExtension } ?? ""
+        let type = UTType(filenameExtension: fileExtension)
+        let options: CFDictionary? =
+            if let type, type.conforms(to: .rawImage) {
+                [kCGImageSourceTypeIdentifierHint: type.identifier] as CFDictionary
+            } else {
+                nil
+            }
+        return CGImageSourceCreateWithData(data as CFData, options)
+    }
+}
 
 #if os(macOS)
 import CoreImage
-import ImageIO
 
 nonisolated struct StackImage: Sendable {
     let cgImage: CGImage
@@ -13,8 +28,8 @@ nonisolated struct StackImage: Sendable {
         self.orientation = orientation
     }
 
-    init?(data: Data) {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+    init?(data: Data, fileName: String? = nil) {
+        guard let source = ImportedImageSource.make(data: data, fileName: fileName),
             let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil)
         else { return nil }
         let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
