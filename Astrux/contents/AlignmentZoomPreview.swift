@@ -65,6 +65,18 @@ struct AlignmentZoomPreview<Overlay: View>: View {
                             .highPriorityGesture(panGesture(in: size), isEnabled: scale > 1)
                             .simultaneousGesture(zoomGesture(in: size))
                             .accessibilityHidden(true)
+                            #if os(macOS)
+                        .background {
+                            MacPreviewInput(
+                                canPan: displayScale > 1.01,
+                                canReset: offset != .zero,
+                                onPan: { delta in
+                                    offset = clampedOffset(translatedOffset(by: delta), in: size, at: displayScale)
+                                },
+                                onReset: { offset = .zero }
+                            )
+                        }
+                            #endif
                     }
                 }
         }

@@ -906,6 +906,24 @@ struct ContentView: View {
             #endif
         }
         #if os(macOS)
+        .background {
+            MacPreviewInput(
+                canPan: effectivePreviewScale > 1.01,
+                canReset: previewBaseOffset != .zero,
+                onPan: { delta in
+                    let offset = CGSize(
+                        width: previewBaseOffset.width + delta.width,
+                        height: previewBaseOffset.height + delta.height)
+                    previewBaseOffset = clampedPreviewOffset(
+                        offset, in: previewCanvasSize, scale: effectivePreviewScale)
+                    previewPanStartOffset = previewBaseOffset
+                },
+                onReset: {
+                    previewBaseOffset = .zero
+                    previewPanStartOffset = .zero
+                }
+            )
+        }
         .simultaneousGesture(previewZoomGesture)
         #else
         .simultaneousGesture(previewSwipeGesture)
