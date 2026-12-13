@@ -1,0 +1,81 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+
+struct MacPreviewInput: NSViewRepresentable {
+    let canPan: Bool
+    let canReset: Bool
+    let onPan: (CGSize) -> Void
+    let onReset: () -> Void
+
+    func makeNSView(context: Context) -> InputView {
+        InputView()
+    }
+
+    func updateNSView(_ view: InputView, context: Context) {
+        view.canPan = canPan
+        view.canReset = canReset
+        view.onPan = onPan
+        view.onReset = onReset
+    }
+
+    static func dismantleNSView(_ view: InputView, coordinator: ()) {
+        view.stopMonitoring()
+    }
+
+    final class InputView: NSView {
+        var canPan = false
+        var canReset = false
+        var onPan: (CGSize) -> Void = { _ in }
+        var onReset: () -> Void = {}
+        private var monitor: Any?
+        private var suppressOngoingScroll = false
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stopMonitoring()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .keyDown]) { [weak self] event in
+                guard let self else { return event }
+                return self.handle(event)
+            }
+        }
+
+        func stopMonitoring() {
+            if let monitor {
+                NSEvent.removeMonitor(monitor)
+                self.monitor = nil
+            }
+        }
+
+        func handle(_ event: NSEvent) -> NSEvent? {
+            guard let window, event.window === window, window.isKeyWindow, window.attachedSheet == nil,
+                !isHiddenOrHasHiddenAncestor
+            else { return event }
+
+            if event.type == .scrollWheel {
+                let location = convert(event.locationInWindow, from: nil)
+                guard canPan, event.hasPreciseScrollingDeltas,
+                    bounds.contains(location), visibleRect.contains(location)
+                else { return event }
+                if event.phase.contains(.began) || (event.phase.isEmpty && event.momentumPhase.isEmpty) {
+                    suppressOngoingScroll = false
+                }
+                guard !suppressOngoingScroll else { return nil }
+                onPan(CGSize(width: event.scrollingDeltaX, height: event.scrollingDeltaY))
+                return nil
+            }
+
+            guard event.type == .keyDown, canReset, event.charactersIgnoringModifiers == " ",
+                event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty,
+                !(window.firstResponder is NSTextView), !(window.firstResponder is NSControl)
+            else { return event }
+            suppressOngoingScroll = true
+            onReset()
+            return nil
+        }
+    }
+}
+#endif
