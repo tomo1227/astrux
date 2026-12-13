@@ -4,24 +4,31 @@ struct AlignmentZoomPreview<Overlay: View>: View {
     private let image: Image
     private let imageSize: CGSize
     private let maxScale: CGFloat
+    private let onSwipe: ((Int) -> Void)?
     @ViewBuilder let overlay: () -> Overlay
 
     @State private var scale: CGFloat = 1
     @State private var offset: CGSize = .zero
     @GestureState private var magnification: CGFloat = 1
+    @GestureState private var isPinching = false
     @GestureState private var translation: CGSize = .zero
 
     init(image: CGImage, @ViewBuilder overlay: @escaping () -> Overlay) {
         self.image = Image(decorative: image, scale: 1)
         self.imageSize = CGSize(width: image.width, height: image.height)
         self.maxScale = 5
+        self.onSwipe = nil
         self.overlay = overlay
     }
 
-    init(image: StackImage, maxScale: CGFloat, @ViewBuilder overlay: @escaping () -> Overlay) {
+    init(
+        image: StackImage, maxScale: CGFloat, onSwipe: ((Int) -> Void)? = nil,
+        @ViewBuilder overlay: @escaping () -> Overlay
+    ) {
         self.image = Image(stackImage: image)
         self.imageSize = image.size
         self.maxScale = maxScale
+        self.onSwipe = onSwipe
         self.overlay = overlay
     }
 
@@ -62,7 +69,7 @@ struct AlignmentZoomPreview<Overlay: View>: View {
                             .frame(width: size.width, height: size.height)
                             .clipped()
                             .contentShape(Rectangle())
-                            .highPriorityGesture(panGesture(in: size), isEnabled: scale > 1)
+                            .highPriorityGesture(panGesture(in: size), isEnabled: scale > 1 || onSwipe != nil)
                             .simultaneousGesture(zoomGesture(in: size))
                             .accessibilityHidden(true)
                             #if os(macOS)
@@ -87,6 +94,9 @@ struct AlignmentZoomPreview<Overlay: View>: View {
             .updating($magnification) { value, state, _ in
                 state = value.magnification
             }
+            .updating($isPinching) { _, state, _ in
+                state = true
+            }
             .onEnded { value in
                 setScale(scale * value.magnification)
                 offset = clampedOffset(offset, in: size, at: scale)
@@ -99,8 +109,29 @@ struct AlignmentZoomPreview<Overlay: View>: View {
                 state = value.translation
             }
             .onEnded { value in
+                if !isPinching, let onSwipe,
+                    let direction = Self.swipeDirection(
+                        translation: value.translation, startingOffset: offset, canvasSize: size, scale: scale)
+                {
+                    onSwipe(direction)
+                    return
+                }
                 offset = clampedOffset(translatedOffset(by: value.translation), in: size, at: scale)
             }
+    }
+
+    static func swipeDirection(
+        translation: CGSize, startingOffset: CGSize, canvasSize: CGSize, scale: CGFloat
+    ) -> Int? {
+        let dx = translation.width
+        guard abs(dx) >= 60, abs(dx) > abs(translation.height) * 1.5 else { return nil }
+        if scale > 1 {
+            let maxX = canvasSize.width * (scale - 1) / 2
+            guard maxX > 0 else { return nil }
+            if dx < 0, startingOffset.width > -maxX + 1 { return nil }
+            if dx > 0, startingOffset.width < maxX - 1 { return nil }
+        }
+        return dx < 0 ? 1 : -1
     }
 
     private func setScale(_ value: CGFloat) {
