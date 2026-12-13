@@ -14,6 +14,9 @@ struct FrameReviewView: View {
                     Button("前の写真", systemImage: "chevron.left") {
                         selectedFrame -= 1
                     }
+                    #if os(macOS)
+                    .keyboardShortcut(.leftArrow, modifiers: [])
+                    #endif
                     .disabled(selectedFrame == 0)
 
                     Text("\(selectedFrame + 1) / \(frames.count)")
@@ -22,6 +25,9 @@ struct FrameReviewView: View {
                     Button("次の写真", systemImage: "chevron.right") {
                         selectedFrame += 1
                     }
+                    #if os(macOS)
+                    .keyboardShortcut(.rightArrow, modifiers: [])
+                    #endif
                     .disabled(selectedFrame == frames.count - 1)
                     Spacer()
                 }
