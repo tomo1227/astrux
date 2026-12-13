@@ -909,7 +909,7 @@ struct ContentView: View {
         .background {
             MacPreviewInput(
                 canPan: effectivePreviewScale > 1.01,
-                canReset: previewBaseOffset != .zero,
+                canReset: previewBaseScale != 1 || previewBaseOffset != .zero,
                 onPan: { delta in
                     let offset = CGSize(
                         width: previewBaseOffset.width + delta.width,
@@ -918,10 +918,25 @@ struct ContentView: View {
                         offset, in: previewCanvasSize, scale: effectivePreviewScale)
                     previewPanStartOffset = previewBaseOffset
                 },
-                onReset: {
-                    previewBaseOffset = .zero
-                    previewPanStartOffset = .zero
-                }
+                onReset: { resetPreviewZoom() },
+                onStep: { direction in
+                    guard
+                        let nextStep = Self.keyboardStep(
+                            from: currentStep, direction: direction, maximum: maxAllowedStep,
+                            isProcessing: isProcessing),
+                        !isStepLocked(nextStep)
+                    else { return false }
+                    currentStep = nextStep
+                    return true
+                },
+                onPhoto: { direction in
+                    guard currentStep == 0, !isProcessing,
+                        sourceImages.indices.contains(baseImageIndex + direction)
+                    else { return false }
+                    moveBaseIndex(by: direction)
+                    return true
+                },
+                onToggleOverview: currentStep == 1 ? { showStarOverview.toggle() } : nil
             )
         }
         .simultaneousGesture(previewZoomGesture)
@@ -932,6 +947,15 @@ struct ContentView: View {
     }
 
     #if os(macOS)
+    static func keyboardStep(from current: Int, direction: Int, maximum: Int, isProcessing: Bool) -> Int? {
+        guard !isProcessing, direction == -1 || direction == 1 else { return nil }
+        let next = current + direction
+        guard next >= 0, next <= maximum, ManualTopic.editorSteps.contains(where: { $0.rawValue == next }) else {
+            return nil
+        }
+        return next
+    }
+
     private var macPreviewInteraction: some View {
         GeometryReader { proxy in
             if let drag = singleFingerDragHandler() {

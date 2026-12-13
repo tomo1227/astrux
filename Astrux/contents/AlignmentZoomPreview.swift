@@ -69,11 +69,11 @@ struct AlignmentZoomPreview<Overlay: View>: View {
                         .background {
                             MacPreviewInput(
                                 canPan: displayScale > 1.01,
-                                canReset: offset != .zero,
+                                canReset: scale != 1 || offset != .zero,
                                 onPan: { delta in
                                     offset = clampedOffset(translatedOffset(by: delta), in: size, at: displayScale)
                                 },
-                                onReset: { offset = .zero }
+                                onReset: { setScale(1) }
                             )
                         }
                             #endif
