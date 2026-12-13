@@ -145,8 +145,10 @@ struct StackSettingsStepView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("percentile p: \(Int((percentileValue * 100).rounded()))%")
                         .font(.caption)
-                    Slider(value: $percentileValue, in: 0.60...0.98, step: 0.01)
-                        .resetSliderOnDoubleClick($percentileValue, to: defaultRecommendation.percentile)
+                    ResettableSlider(
+                        value: $percentileValue, range: 0.60...0.98, step: 0.01,
+                        defaultValue: defaultRecommendation.percentile
+                    )
                 }
             }
 
@@ -154,8 +156,10 @@ struct StackSettingsStepView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("σクリッピング係数 k: \(String(format: "%.1f", sigmaClipSigma))")
                         .font(.caption)
-                    Slider(value: $sigmaClipSigma, in: 1.6...4.0, step: 0.1)
-                        .resetSliderOnDoubleClick($sigmaClipSigma, to: defaultRecommendation.sigmaClipSigma)
+                    ResettableSlider(
+                        value: $sigmaClipSigma, range: 1.6...4.0, step: 0.1,
+                        defaultValue: defaultRecommendation.sigmaClipSigma
+                    )
                 }
             }
 
@@ -163,8 +167,10 @@ struct StackSettingsStepView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("星強調ウェイト: \(String(format: "%.2f", weightedStarBoost))")
                         .font(.caption)
-                    Slider(value: $weightedStarBoost, in: 1.0...2.0, step: 0.05)
-                        .resetSliderOnDoubleClick($weightedStarBoost, to: defaultRecommendation.weightedStarBoost)
+                    ResettableSlider(
+                        value: $weightedStarBoost, range: 1.0...2.0, step: 0.05,
+                        defaultValue: defaultRecommendation.weightedStarBoost
+                    )
                 }
             }
 
@@ -172,8 +178,10 @@ struct StackSettingsStepView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("境界フェザー半径: \(String(format: "%.3f", featherRadius))")
                         .font(.caption)
-                    Slider(value: $featherRadius, in: 0.004...0.05, step: 0.002)
-                        .resetSliderOnDoubleClick($featherRadius, to: defaultRecommendation.featherRadius)
+                    ResettableSlider(
+                        value: $featherRadius, range: 0.004...0.05, step: 0.002,
+                        defaultValue: defaultRecommendation.featherRadius
+                    )
                 }
             }
 
@@ -181,8 +189,10 @@ struct StackSettingsStepView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("地上露出補正: \(String(format: "%.2f", exposureCompensation))")
                         .font(.caption)
-                    Slider(value: $exposureCompensation, in: 0.0...1.0, step: 0.05)
-                        .resetSliderOnDoubleClick($exposureCompensation, to: defaultRecommendation.exposureCompensation)
+                    ResettableSlider(
+                        value: $exposureCompensation, range: 0.0...1.0, step: 0.05,
+                        defaultValue: defaultRecommendation.exposureCompensation
+                    )
                 }
             }
 

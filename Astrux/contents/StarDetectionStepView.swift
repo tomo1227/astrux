@@ -33,8 +33,10 @@ struct StarDetectionStepView: View {
                 .font(.subheadline.weight(.semibold))
 
             Text("検出解像度: \(Int(starDetectionMaxDimension.rounded()))")
-            Slider(value: $starDetectionMaxDimension, in: 512...4096, step: 64)
-                .resetSliderOnDoubleClick($starDetectionMaxDimension, to: defaultStarDetectionMaxDimension)
+            ResettableSlider(
+                value: $starDetectionMaxDimension, range: 512...4096, step: 64,
+                defaultValue: defaultStarDetectionMaxDimension
+            )
 
             HStack(spacing: 12) {
                 Button(action: onRedetect) {
@@ -69,8 +71,10 @@ struct StarDetectionStepView: View {
             #endif
 
             Text("適用半径: \(Int(starTapSelectionRadius.rounded()))")
-            Slider(value: $starTapSelectionRadius, in: ProjectEditorState.starTapSelectionRadiusRange, step: 1)
-                .resetSliderOnDoubleClick($starTapSelectionRadius, to: ProjectEditorState().starTapSelectionRadius)
+            ResettableSlider(
+                value: $starTapSelectionRadius, range: ProjectEditorState.starTapSelectionRadiusRange, step: 1,
+                defaultValue: ProjectEditorState().starTapSelectionRadius
+            )
 
             HStack(spacing: 10) {
                 Button {
