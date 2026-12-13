@@ -11,6 +11,16 @@ import UIKit
 
 @MainActor
 struct SharpeningTests {
+    @Test func assignsEveryMethodToOneProcessingStage() {
+        for method in SharpeningMethod.allCases {
+            let stageCount = [method.isCorrection, method.isDenoising, method.isSharpening].filter { $0 }.count
+            #expect(stageCount == 1)
+        }
+        #expect(SharpeningMethod.splitBregman.isCorrection)
+        #expect(SharpeningMethod.bm3d.isDenoising)
+        #expect(SharpeningMethod.unsharp.isSharpening)
+    }
+
     @Test func correctionKeepsMemoryForItsOutputWhileProcessingTiles() {
         let bytes = 14_016 * 9_344 * 4
         let oneGiB: UInt64 = 1024 * 1024 * 1024
@@ -23,13 +33,7 @@ struct SharpeningTests {
         )
     }
 
-    @Test(
-        arguments: SharpeningMethod.allCases.filter {
-            !$0.isExternal && !$0.isDenoising && $0.trackingDirection == nil && $0.astigmatismSigmas == nil
-                && $0 != .rgbRegistration && $0 != .radialComa && $0 != .channelPSF && $0 != .sagittalFlare
-                && $0 != .estimatedBlur && $0 != .blindDeconvolution
-                && $0 != .spatialAstigmatism && $0 != .multiFrameRestoration
-        })
+    @Test(arguments: SharpeningMethod.allCases.filter { $0.isSharpening && !$0.isExternal })
     func sharpensSyntheticStarWithoutChangingFlatBackground(_ method: SharpeningMethod) throws {
         let side = 64
         let center = side / 2 * side + side / 2

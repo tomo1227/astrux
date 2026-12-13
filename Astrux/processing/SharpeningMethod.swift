@@ -37,6 +37,19 @@ nonisolated enum SharpeningMethod: String, CaseIterable, Codable, Identifiable, 
         self == .nonLocalMeans || self == .waveletDenoise || self == .bm3d
     }
 
+    var isSharpening: Bool {
+        switch self {
+        case .unsharp, .atrous, .multiscaleLinear, .multiscaleMedian, .blurXTerminator, .cosmicClarity:
+            true
+        default:
+            false
+        }
+    }
+
+    var isCorrection: Bool {
+        !isDenoising && !isSharpening
+    }
+
     var trackingDirection: (x: Float, y: Float)? {
         switch self {
         case .trackingHorizontal: (1, 0)

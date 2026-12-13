@@ -55,6 +55,8 @@ struct ProjectImageCacheTests {
         let saved = ProjectEditorState.SavedSharpening(methods: [.unsharp], rotateClockwiseOnRestore: false)
         try await ProjectImageCache.saveImage(
             sharpened, named: ProjectImageCache.correctedImageFileNames[0], in: directory)
+        try await ProjectImageCache.saveImage(
+            sharpened, named: ProjectImageCache.denoisedImageFileName, in: directory)
         let corrected = try #require(
             await ProjectImageCache.loadCorrectedImage(
                 saved, named: ProjectImageCache.correctedImageFileNames[0], in: directory))
@@ -62,8 +64,10 @@ struct ProjectImageCacheTests {
         #expect(
             await ProjectImageCache.loadCorrectedImage(saved, named: "missing.tiff", in: directory) == nil)
         let restored = try #require(await ProjectImageCache.loadSharpenedImage(saved, in: directory))
+        let restoredDenoised = try #require(await ProjectImageCache.loadDenoisedImage(saved, in: directory))
         let restoredStack = try #require(await ProjectImageCache.loadImage(named: "stacked_image.tiff", in: directory))
         #expect(restored.size == original.size)
+        #expect(restoredDenoised.size == original.size)
         #expect(restoredStack.size == original.size)
 
         try await ProjectImageCache.saveImage(sharpened, named: "stacked_image.tiff", in: directory)

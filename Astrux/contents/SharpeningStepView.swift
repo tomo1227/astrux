@@ -20,10 +20,15 @@ struct SharpeningStepView: View {
     @State private var showingImporter = false
     @State private var preparingTIFF = false
 
+    private let available: [SharpeningMethod] = [
+        .unsharp, .atrous, .multiscaleLinear, .multiscaleMedian,
+        .blurXTerminator, .cosmicClarity,
+    ]
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !hasStack {
-                Label("スタックを実行すると鮮鋭化・ノイズ除去できます。", systemImage: "info.circle")
+                Label("スタックを実行すると鮮鋭化できます。", systemImage: "info.circle")
                     .foregroundStyle(.secondary)
             } else if let externalMethod {
                 Text("\(externalMethod.rawValue)でTIFFを処理し、同じピクセル数のリニアTIFFを書き出して読み込んでください。")
@@ -44,7 +49,7 @@ struct SharpeningStepView: View {
                 }
                 Button("処理を中止", role: .cancel, action: onCancel)
             } else {
-                Text("上から順に画像全体に適用します。ノイズ除去は輝度のみを処理します。元のスタックは保持されます。")
+                Text("上から順に画像全体に適用します。元のスタックは保持されます。")
                     .foregroundStyle(.secondary)
                 ForEach(Array(methods.enumerated()), id: \.element) { index, method in
                     HStack {
@@ -69,13 +74,13 @@ struct SharpeningStepView: View {
                     .buttonStyle(.borderless)
                 }
                 Menu("方式を追加", systemImage: "plus") {
-                    ForEach(SharpeningMethod.allCases.filter { !methods.contains($0) }) { method in
+                    ForEach(available.filter { !methods.contains($0) }) { method in
                         Button(method.isExternal ? "\(method.rawValue)（外部）" : method.rawValue) {
                             methods.append(method)
                         }
                     }
                 }
-                .disabled(methods.count == SharpeningMethod.allCases.count)
+                .disabled(available.allSatisfy(methods.contains))
                 Button(action: onApply) {
                     Label("処理を適用", systemImage: "sparkles")
                         .prominentButtonForeground()

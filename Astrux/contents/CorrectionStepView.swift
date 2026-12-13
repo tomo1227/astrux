@@ -9,18 +9,26 @@ struct CorrectionStepView: View {
     let onApply: () -> Void
     let onReset: () -> Void
 
-    private let available: [SharpeningMethod] = [
-        .radialComa, .sagittalFlare, .estimatedBlur, .blindDeconvolution,
-        .astigmatismHorizontal, .astigmatismVertical, .spatialAstigmatism,
-        .trackingHorizontal, .trackingVertical, .trackingDiagonalDown, .trackingDiagonalUp,
-        .rgbRegistration, .channelPSF, .richardsonLucy, .multiFrameRestoration,
-        .wiener, .spatialPSF, .bm3d, .nonLocalMeans, .waveletDenoise,
+    private let opticalMethods: [SharpeningMethod] = [
+        .radialComa, .sagittalFlare, .astigmatismHorizontal, .astigmatismVertical,
+        .spatialAstigmatism, .rgbRegistration, .channelPSF,
     ]
+    private let motionMethods: [SharpeningMethod] = [
+        .estimatedBlur, .blindDeconvolution, .multiFrameRestoration, .trackingHorizontal,
+        .trackingVertical, .trackingDiagonalDown, .trackingDiagonalUp,
+    ]
+    private let generalRestorationMethods: [SharpeningMethod] = [
+        .richardsonLucy, .wiener, .spatialPSF, .splitBregman,
+    ]
+
+    private var available: [SharpeningMethod] {
+        opticalMethods + motionMethods + generalRestorationMethods
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !hasStack {
-                Label("スタックを実行すると補正できます。", systemImage: "info.circle")
+                Label("スタックを実行すると補正・復元できます。", systemImage: "info.circle")
                     .foregroundStyle(.secondary)
             } else {
                 Text("上から順に画像全体に適用します。元のスタックは保持されます。")
@@ -51,13 +59,31 @@ struct CorrectionStepView: View {
                     .buttonStyle(.borderless)
                 }
                 Menu("方式を追加", systemImage: "plus") {
-                    ForEach(available.filter { !methods.contains($0) }) { method in
-                        Button(method.rawValue) { methods.append(method) }
+                    if opticalMethods.contains(where: { !methods.contains($0) }) {
+                        Section("レンズ・色収差") {
+                            ForEach(opticalMethods.filter { !methods.contains($0) }) { method in
+                                Button(method.rawValue) { methods.append(method) }
+                            }
+                        }
+                    }
+                    if motionMethods.contains(where: { !methods.contains($0) }) {
+                        Section("撮影ブレ・追尾ズレ・シーイング") {
+                            ForEach(motionMethods.filter { !methods.contains($0) }) { method in
+                                Button(method.rawValue) { methods.append(method) }
+                            }
+                        }
+                    }
+                    if generalRestorationMethods.contains(where: { !methods.contains($0) }) {
+                        Section("汎用PSF復元") {
+                            ForEach(generalRestorationMethods.filter { !methods.contains($0) }) { method in
+                                Button(method.rawValue) { methods.append(method) }
+                            }
+                        }
                     }
                 }
                 .disabled(available.allSatisfy(methods.contains))
                 Button(action: onApply) {
-                    Label("補正を適用", systemImage: "sparkles")
+                    Label("補正・復元を適用", systemImage: "sparkles")
                         .prominentButtonForeground()
                 }
                 .buttonStyle(.borderedProminent)
