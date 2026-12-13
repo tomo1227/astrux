@@ -22,11 +22,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Lint
-        run: make lint
-
       - name: Install SwiftLint
         run: brew install swiftlint
+
+      - name: Lint
+        run: make lint
 
       - name: Check complexity
         run: make complex

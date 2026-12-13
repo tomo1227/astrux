@@ -1348,7 +1348,8 @@ struct ContentView: View {
                 canvasSize: canvasSize
             )
             previewBaseScale = newScale
-            previewBaseOffset = newScale <= 1.01
+            previewBaseOffset =
+                newScale <= 1.01
                 ? .zero
                 : clampedPreviewOffset(offset, in: canvasSize, scale: newScale)
             if phase == .ended {
