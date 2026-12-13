@@ -64,9 +64,12 @@ struct StarDetectionStepView: View {
                 }
             }
             .pickerStyle(.segmented)
+            #if os(macOS)
+            .labelsHidden()
+            #endif
 
             Text("適用半径: \(Int(starTapSelectionRadius.rounded()))")
-            Slider(value: $starTapSelectionRadius, in: 4...48, step: 1)
+            Slider(value: $starTapSelectionRadius, in: ProjectEditorState.starTapSelectionRadiusRange, step: 1)
                 .resetSliderOnDoubleClick($starTapSelectionRadius, to: ProjectEditorState().starTapSelectionRadius)
 
             HStack(spacing: 10) {

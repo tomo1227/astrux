@@ -4,6 +4,20 @@ import Testing
 @testable import Astrux
 
 struct ProjectEditorStateTests {
+    #if os(macOS)
+    @MainActor
+    @Test(arguments: [
+        (2.0, 4.0), (48.0, 48.0), (72.0, 72.0), (96.0, 96.0), (120.0, 96.0),
+    ])
+    func restoresStarSelectionRadius(saved: Double, expected: Double) throws {
+        var state = ProjectEditorState()
+        state.starTapSelectionRadius = saved
+        let data = try JSONEncoder().encode(state)
+        let restored = try JSONDecoder().decode(ProjectEditorState.self, from: data)
+        #expect(restored.restoredStarTapSelectionRadius == expected)
+    }
+    #endif
+
     @MainActor
     @Test func preservesKappaSigmaStackPoliciesAndThreshold() throws {
         var state = ProjectEditorState()

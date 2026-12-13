@@ -1048,7 +1048,7 @@ struct ContentView: View {
         if isSharpening { return "画像処理中..." }
         if isImportingImages { return "画像を読み込み中..." }
         if isProcessing, isHydratingProjectState { return "画像を復元中..." }
-        return isProcessing ? "スタック処理中..." : "DoGで星を検出中..."
+        return isProcessing ? "スタック処理中..." : "星を検出中..."
     }
 
     private func singleFingerDragHandler() -> ((CGPoint, CGSize) -> Void)? {
@@ -2276,7 +2276,7 @@ struct ContentView: View {
             detectedStars = state.detectedStars
             lastDetectedStarMaxDimension = state.lastDetectedStarMaxDimension
             starTapSelectionMode = state.starTapSelectionMode
-            starTapSelectionRadius = min(max(state.starTapSelectionRadius, 4), 48)
+            starTapSelectionRadius = state.restoredStarTapSelectionRadius
             clearStarSelectionHistory()
             let restoredSensitivity = state.starDetectionSensitivity
             if restoredSensitivity < 128 {
