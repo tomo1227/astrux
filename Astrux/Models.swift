@@ -435,7 +435,6 @@ struct ProjectEditorState: Codable {
     var protectForeground: Bool = true
     var showOverview: Bool = true
     var currentStep: Int = 0
-    var psfModel: StarPSF.Model?
     var correctionMethods: [SharpeningMethod]?
     var savedCorrection: SavedSharpening?
     var correctedImageFileName: String?

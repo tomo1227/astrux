@@ -9,7 +9,6 @@ extension ManualTopic {
         case .gettingStarted: Self.gettingStartedSections
         case .source: Self.sourceSections
         case .starDetection: Self.starDetectionSections
-        case .psf: Self.psfSections
         case .mask: Self.maskSections
         case .starProtection: Self.starProtectionSections
         case .stack: Self.stackSections
@@ -20,17 +19,6 @@ extension ManualTopic {
         case .settings: Self.settingsSections
         }
     }
-
-    private static let psfSections: [Section] = [
-        (
-            "星のPSF推定",
-            [
-                ("モデル", "ベース写真の選択した星に円形GaussianまたはMoffatモデルを当てはめます。ベース写真を変えた場合は星を再検出してください。"),
-                ("推定状態", "未推定・推定中・推定済み・失敗を表示します。未推定でもマスクに進めます。工程を移動しても結果は保持されますが、ベース写真・選択した星・モデルを変えると未推定に戻ります。"),
-                ("FWHM", "推定できた星の半値全幅の中央値です。画像端や飽和した星は除外します。推定だけでは画像は変化しません。"),
-            ]
-        )
-    ]
 
     private static let correctionSections: [Section] = [
         (

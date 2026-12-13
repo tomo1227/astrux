@@ -138,8 +138,6 @@ struct ContentView: View {
     @State private var starTapSelectionRadius = 12.0
     @State private var lastDetectedStarMaxDimension: Double?
     @State private var detectedStars: [DetectedStarState] = []
-    @State private var psfModel: StarPSF.Model = .gaussian
-    @State private var psfState: PSFStepView.EstimationState = .notEstimated
     @State private var starSelectionUndoHistory: [StarSelectionSnapshot] = []
     @State private var starSelectionRedoHistory: [StarSelectionSnapshot] = []
     @State private var brushMode: GroundBrushMode = .paintGround
@@ -196,29 +194,6 @@ struct ContentView: View {
         return sourceImages[baseImageIndex]
     }
 
-    private struct PSFInput: Equatable {
-        let imageID: ObjectIdentifier
-        #if os(macOS)
-        let orientation: CGImagePropertyOrientation
-        #endif
-        let model: StarPSF.Model
-        let positions: [CGPoint]
-    }
-
-    private var psfInput: PSFInput? {
-        guard let image = baseImage else { return nil }
-        let positions = detectedStars.filter(\.isSelected)
-            .sorted { $0.brightness > $1.brightness }
-            .map { CGPoint(x: $0.x, y: $0.y) }
-        #if os(macOS)
-        return PSFInput(
-            imageID: ObjectIdentifier(image.cgImage), orientation: image.orientation,
-            model: psfModel, positions: positions)
-        #else
-        return PSFInput(imageID: ObjectIdentifier(image), model: psfModel, positions: positions)
-        #endif
-    }
-
     private var baseImageName: String {
         guard sourceImageNames.indices.contains(baseImageIndex) else { return "未選択" }
         return sourceImageNames[baseImageIndex]
@@ -239,9 +214,9 @@ struct ContentView: View {
         forStep step: Int, base: StackImage?, stacked: StackImage?,
         corrected: StackImage?, denoised: StackImage?, sharpened: StackImage?
     ) -> StackImage? {
-        if step >= 8, let sharpened { return sharpened }
-        if step >= 7, let denoised { return denoised }
-        if step >= 6, let corrected { return corrected }
+        if step >= 7, let sharpened { return sharpened }
+        if step >= 6, let denoised { return denoised }
+        if step >= 5, let corrected { return corrected }
         if step == 1 || step == 2 { return base }
         return stacked ?? base
     }
@@ -284,8 +259,8 @@ struct ContentView: View {
 
     private var maxAllowedStep: Int {
         if sourceImages.isEmpty { return 0 }
-        if sourceImages.count == 1 { return 3 }
-        return 9
+        if sourceImages.count == 1 { return 2 }
+        return 8
     }
 
     private var selectedDetectedStarCount: Int {
@@ -302,7 +277,7 @@ struct ContentView: View {
     }
 
     private var canShowBrushEditingOverlay: Bool {
-        currentStep == 3
+        currentStep == 2
     }
 
     private var canShowOverviewOverlay: Bool {
@@ -319,10 +294,10 @@ struct ContentView: View {
 
     private var beforeComparisonImage: StackImage? {
         guard showBeforeAfter else { return nil }
-        if currentStep == 6 { return correctedImage == nil ? nil : stackedImage }
-        if currentStep == 7 { return denoisedImage == nil ? nil : correctedImage ?? stackedImage }
-        if currentStep == 8 { return sharpenedImage == nil ? nil : denoisedImage ?? correctedImage ?? stackedImage }
-        guard currentStep == 5 || currentStep == 9, stackedImage != nil else { return nil }
+        if currentStep == 5 { return correctedImage == nil ? nil : stackedImage }
+        if currentStep == 6 { return denoisedImage == nil ? nil : correctedImage ?? stackedImage }
+        if currentStep == 7 { return sharpenedImage == nil ? nil : denoisedImage ?? correctedImage ?? stackedImage }
+        guard currentStep == 4 || currentStep == 8, stackedImage != nil else { return nil }
         return baseImage
     }
 
@@ -399,14 +374,13 @@ struct ContentView: View {
         switch currentStep {
         case 0: return "画像を選択"
         case 1: return "星検出"
-        case 2: return "星のPSF推定"
-        case 3: return "地上を保護する"
-        case 4: return "星像保護"
-        case 5: return "stackアルゴリズムの選択"
-        case 6: return "補正・復元"
-        case 7: return "ノイズ除去"
-        case 8: return "鮮鋭化"
-        case 9: return "画像の保存"
+        case 2: return "地上を保護する"
+        case 3: return "星像保護"
+        case 4: return "stackアルゴリズムの選択"
+        case 5: return "補正・復元"
+        case 6: return "ノイズ除去"
+        case 7: return "鮮鋭化"
+        case 8: return "画像の保存"
         default: return ""
         }
     }
@@ -536,7 +510,7 @@ struct ContentView: View {
                     resetPreviewZoom()
                 }
 
-                if currentStep == 3, !showOverview {
+                if currentStep == 2, !showOverview {
                     showOverview = true
                 }
                 persistProjectState()
@@ -551,10 +525,6 @@ struct ContentView: View {
                 persistProjectState()
             }
             .onChange(of: starProtection) { persistProjectState() }
-            .onChange(of: psfInput) {
-                psfState = .notEstimated
-            }
-            .onChange(of: psfModel) { persistProjectState() }
             .onChange(of: baseImageIndex) { _, _ in
                 persistProjectState()
                 resetPreviewZoom()
@@ -979,7 +949,6 @@ struct ContentView: View {
         if isExporting { return "画像を書き出し中..." }
         if isSharpening { return "画像処理中..." }
         if isProcessing, isHydratingProjectState { return "画像を復元中..." }
-        if case .estimating = psfState { return "PSF推定中…" }
         return isProcessing ? "スタック処理中..." : "DoGで星を検出中..."
     }
 
@@ -1427,25 +1396,6 @@ struct ContentView: View {
         persistProjectState()
     }
 
-    private func estimatePSF() async {
-        guard !isProcessing, let image = baseImage, let input = psfInput else { return }
-        isProcessing = true
-        psfState = .estimating
-        defer {
-            if case .estimating = psfState { psfState = .notEstimated }
-            isProcessing = false
-        }
-        let outcome: PSFStepView.EstimationState
-        do {
-            let result = try await StarPSF.estimate(image: image, positions: input.positions, model: input.model)
-            outcome = .estimated(result)
-        } catch {
-            outcome = .failed(error.localizedDescription)
-        }
-        guard case .estimating = psfState, psfInput == input else { return }
-        psfState = outcome
-    }
-
     private func detectGround() async {
         guard !isDetectingGround, let reference = baseImage else { return }
         guard let input = ImageStackProcessor.normalizedCIImage(from: reference) else {
@@ -1461,7 +1411,7 @@ struct ContentView: View {
 
         do {
             let result = try await GroundMaskDetector.detect(in: input, resolution: Self.brushMaskResolution)
-            guard let current = baseImage, currentStep == 3 else { return }
+            guard let current = baseImage, currentStep == 2 else { return }
             #if os(macOS)
             let sameReference = current.cgImage === reference.cgImage && current.orientation == reference.orientation
             #else
@@ -1793,11 +1743,6 @@ struct ContentView: View {
                 }
             )
         case 2:
-            PSFStepView(
-                model: $psfModel, selectedCount: selectedDetectedStarCount, isProcessing: isProcessing,
-                estimationState: psfState, onEstimate: { Task { await estimatePSF() } }
-            )
-        case 3:
             ForegroundProtectionStepView(
                 showOverview: $showOverview,
                 brushMode: $brushMode,
@@ -1823,12 +1768,12 @@ struct ContentView: View {
                     applyBrushMask(emptyMask, recordHistory: true)
                 }
             )
-        case 4:
+        case 3:
             StarProtectionSettingsView(
                 options: $starProtection, frames: sourceImages, frameNames: sourceImageNames
             )
             .disabled(isProcessing)
-        case 5:
+        case 4:
             VStack(alignment: .leading, spacing: 12) {
                 Button("位置合わせを確認", systemImage: "scope") {
                     showingAlignmentPreview = true
@@ -1875,7 +1820,7 @@ struct ContentView: View {
 
                 Color.clear.frame(height: 18)
             }
-        case 6:
+        case 5:
             CorrectionStepView(
                 methods: $correctionMethods, showBeforeAfter: $showBeforeAfter, hasStack: stackedImage != nil,
                 applied: correctedImage == nil ? [] : savedCorrection?.methods ?? [],
@@ -1893,7 +1838,7 @@ struct ContentView: View {
                     persistProjectState()
                 }
             )
-        case 7:
+        case 6:
             DenoisingStepView(
                 methods: $denoisingMethods, showBeforeAfter: $showBeforeAfter,
                 hasStack: stackedImage != nil, applied: denoisedImage == nil ? [] : savedDenoising?.methods ?? [],
@@ -1909,7 +1854,7 @@ struct ContentView: View {
                     persistProjectState()
                 }
             )
-        case 8:
+        case 7:
             SharpeningStepView(
                 methods: $sharpeningMethods, showBeforeAfter: $showBeforeAfter,
                 hasStack: stackedImage != nil, applied: sharpenedImage == nil ? [] : savedSharpening?.methods ?? [],
@@ -1933,7 +1878,7 @@ struct ContentView: View {
                 },
                 onError: reportSharpeningError
             )
-        case 9:
+        case 8:
             if sharpeningHandoff != nil {
                 Label("鮮鋭化ステップで処理後のTIFFを読み込むか、処理を中止してください。", systemImage: "info.circle")
             } else {
@@ -1954,14 +1899,13 @@ struct ContentView: View {
     private func stepHeight(for step: Int) -> CGFloat {
         switch step {
         case 1: return 250
-        case 2: return 260
-        case 3: return 390
+        case 2: return 390
+        case 3: return 430
         case 4: return 430
-        case 5: return 430
+        case 5: return 360
         case 6: return 360
         case 7: return 360
-        case 8: return 360
-        case 9: return 220
+        case 8: return 220
         default: return 260
         }
     }
@@ -2203,7 +2147,6 @@ struct ContentView: View {
             protectForeground = true
             showOverview = state.showOverview
             currentStep = Self.editorStep(forStoredStep: state.currentStep)
-            psfModel = state.psfModel ?? .gaussian
             let savedCorrectionMethods = state.correctionMethods ?? []
             let savedDenoisingMethods = state.denoisingMethods ?? []
             let savedSharpeningMethods = state.sharpeningMethods ?? []
@@ -2357,7 +2300,6 @@ struct ContentView: View {
         state.protectForeground = true
         state.showOverview = showOverview
         state.currentStep = Self.storedStep(forEditorStep: savedStep)
-        state.psfModel = psfModel
         state.correctionMethods = correctionMethods
         state.savedCorrection = savedCorrection
         state.correctedImageFileName = correctedImageFileName
@@ -2825,30 +2767,28 @@ struct ContentView: View {
     }
 
     static func editorStep(forStoredStep step: Int) -> Int {
-        // Preserve saved identifiers for the existing steps.
         switch step {
-        case 2: 3
-        case 3: 5
-        case 4: 9
-        case 5: 8
-        case 6: 4
+        case 2: 2
+        case 3: 4
+        case 4: 8
+        case 5: 7
+        case 6: 3
         case 7: 2
-        case 8: 6
-        case 9: 7
+        case 8: 5
+        case 9: 6
         default: min(max(0, step), 1)
         }
     }
 
     static func storedStep(forEditorStep step: Int) -> Int {
         switch step {
-        case 2: 7
-        case 3: 2
-        case 4: 6
-        case 5: 3
-        case 6: 8
-        case 7: 9
-        case 8: 5
-        case 9: 4
+        case 2: 2
+        case 3: 6
+        case 4: 3
+        case 5: 8
+        case 6: 9
+        case 7: 5
+        case 8: 4
         default: min(max(0, step), 1)
         }
     }
