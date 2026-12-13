@@ -932,7 +932,14 @@ struct ContentView: View {
                     moveBaseIndex(by: direction)
                     return true
                 },
-                onToggleOverview: currentStep == 1 ? { showStarOverview.toggle() } : nil,
+                onToggleOverview: (currentStep == 1 || currentStep == 2)
+                    ? {
+                        if currentStep == 1 {
+                            showStarOverview.toggle()
+                        } else if currentStep == 2 {
+                            showOverview.toggle()
+                        }
+                    } : nil,
                 onHistory: { isRedo in
                     switch currentStep {
                     case 1:
