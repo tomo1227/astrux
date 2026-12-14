@@ -39,7 +39,7 @@ struct StarProtectionTests {
         }
     }
 
-    @Test func starDetectionPreviewsTheBaseEvenAfterStacking() throws {
+    @Test func preStackStepsPreviewTheBaseEvenAfterStacking() throws {
         let context = CIContext()
         func image(width: Int) throws -> StackImage {
             let bounds = CGRect(x: 0, y: 0, width: width, height: 2)
@@ -53,7 +53,7 @@ struct StarProtectionTests {
         let sharpened = try image(width: 10)
 
         for (step, expectedWidth) in [
-            (1, 4), (2, 4), (4, 6), (5, 8), (6, 9), (7, 10), (8, 10),
+            (0, 4), (1, 4), (2, 4), (3, 4), (4, 6), (5, 8), (6, 9), (7, 10), (8, 10),
         ] {
             let preview = ContentView.previewImage(
                 forStep: step, base: base, stacked: stacked, corrected: corrected, denoised: denoised,
@@ -69,10 +69,12 @@ struct StarProtectionTests {
         let beforeStack = ContentView.previewImage(
             forStep: 1, base: base, stacked: nil, corrected: nil, denoised: nil, sharpened: nil)
         #expect(beforeStack?.size.width == base.size.width)
-        #expect(
-            ContentView.previewImage(
-                forStep: 1, base: nil, stacked: stacked, corrected: corrected, denoised: denoised,
-                sharpened: sharpened) == nil)
+        for step in 0...3 {
+            #expect(
+                ContentView.previewImage(
+                    forStep: step, base: nil, stacked: stacked, corrected: corrected, denoised: denoised,
+                    sharpened: sharpened) == nil)
+        }
     }
 
     @Test(arguments: [(2, 2), (3, 4), (4, 8), (5, 7), (6, 3), (8, 5), (9, 6)])
