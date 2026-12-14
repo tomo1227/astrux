@@ -42,6 +42,9 @@ struct ForegroundProtectionStepView: View {
                 }
             }
             .pickerStyle(.segmented)
+            #if os(macOS)
+            .labelsHidden()
+            #endif
 
             Text("ブラシサイズ: \(Int(brushSize * 100))%")
             ResettableSlider(value: $brushSize, range: 0.01...0.20, defaultValue: ProjectEditorState().brushSize)
