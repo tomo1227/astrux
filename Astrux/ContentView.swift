@@ -69,8 +69,8 @@ struct ContentView: View {
 
     nonisolated private static let groundPointCount = 9
     // Internal mask resolution only. Preview size is determined by the image view layout.
-    nonisolated private static let brushMaskResolution = 128
-    nonisolated private static let brushOverlayRefreshInterval: TimeInterval = 0.16
+    nonisolated private static let brushMaskResolution = 384
+    nonisolated private static let brushOverlayRefreshInterval: TimeInterval = 0.05
     nonisolated private static let brushHistoryLimit = 24
     nonisolated private static let stepBlockMaxHeight: CGFloat = 320
 
@@ -153,7 +153,10 @@ struct ContentView: View {
     @State private var brushRedoHistory: [[UInt8]] = []
     @State private var brushStrokeStarted = false
     @State private var strokeStartMask: [UInt8]?
+    @State private var previousBrushLocation: CGPoint?
     @State private var isDetectingGround = false
+    @State private var groundDetectionModel = GroundDetectionModel.defaultModel
+    @State private var sam3InputResolution = SAM3InputResolution.defaultResolution
     @State private var groundDetectionMessage: String?
 
     @State private var manualGroundPoints = Array(repeating: 0.62, count: groundPointCount)
@@ -583,6 +586,14 @@ struct ContentView: View {
 
     private func withPersistenceObservers<Content: View>(_ view: Content) -> some View {
         view
+            .onChange(of: groundDetectionModel) { _, _ in
+                groundDetectionMessage = nil
+                persistProjectState()
+            }
+            .onChange(of: sam3InputResolution) { _, _ in
+                groundDetectionMessage = nil
+                persistProjectState()
+            }
             .onChange(of: brushMode) { _, _ in persistProjectState() }
             .onChange(of: brushSize) { _, _ in
                 persistProjectState()
@@ -1028,7 +1039,7 @@ struct ContentView: View {
 
     @ViewBuilder
     private var previewProcessingOverlay: some View {
-        if isProcessing || isDetectingStars {
+        if isProcessing || isDetectingStars || isDetectingGround {
             VStack(spacing: 8) {
                 if let progress = stackProgress ?? correctionProgress {
                     ProgressView(value: progress) {
@@ -1068,6 +1079,7 @@ struct ContentView: View {
         if isSharpening { return "画像処理中..." }
         if isImportingImages { return "画像を読み込み中..." }
         if isProcessing, isHydratingProjectState { return "画像を復元中..." }
+        if isDetectingGround { return "地上を検出中…" }
         return isProcessing ? "スタック処理中..." : "星を検出中..."
     }
 
@@ -1589,20 +1601,26 @@ struct ContentView: View {
 
         finishBrushStroke()
         let originalMask = groundBrushMask
+        let detectionModel = groundDetectionModel
+        let inputResolution = sam3InputResolution
         isDetectingGround = true
         groundDetectionMessage = nil
         defer { isDetectingGround = false }
 
         do {
-            let result = try await GroundMaskDetector.detect(in: input, resolution: Self.brushMaskResolution)
+            let result = try await GroundMaskDetector.detect(
+                in: input, resolution: Self.brushMaskResolution, model: detectionModel,
+                sam3InputResolution: inputResolution)
             guard let current = baseImage, currentStep == 2 else { return }
             #if os(macOS)
             let sameReference = current.cgImage === reference.cgImage && current.orientation == reference.orientation
             #else
             let sameReference = current === reference
             #endif
-            guard sameReference, originalMask == groundBrushMask, !brushStrokeStarted else {
-                groundDetectionMessage = String(localized: "基準画像かマスクが変更されたため、検出結果を適用しませんでした。")
+            guard sameReference, originalMask == groundBrushMask, !brushStrokeStarted,
+                detectionModel == groundDetectionModel, inputResolution == sam3InputResolution
+            else {
+                groundDetectionMessage = String(localized: "基準画像、マスク、検出モデル、または入力解像度が変更されたため、検出結果を適用しませんでした。")
                 return
             }
             applyBrushMask(result.mask, recordHistory: true)
@@ -1615,45 +1633,23 @@ struct ContentView: View {
     private func applyBrush(at location: CGPoint, in size: CGSize) {
         guard size.width > 0, size.height > 0 else { return }
         let adjustedLocation = locationInPreviewContent(from: location, canvasSize: size)
-        guard let imageRect = previewImageRect(in: size), imageRect.contains(adjustedLocation) else { return }
+        guard let imageRect = previewImageRect(in: size), imageRect.contains(adjustedLocation) else {
+            previousBrushLocation = nil
+            return
+        }
         beginBrushStrokeIfNeeded()
         showGroundBrushSizePreview(at: location, canvasSize: size)
 
-        let resolution = Self.brushMaskResolution
         let normalizedX = min(max((adjustedLocation.x - imageRect.minX) / imageRect.width, 0), 1)
         let normalizedY = min(max((adjustedLocation.y - imageRect.minY) / imageRect.height, 0), 1)
-        let px = normalizedX * CGFloat(resolution - 1)
-        let py = normalizedY * CGFloat(resolution - 1)
-
-        let radius = max(1.0, CGFloat(resolution) * CGFloat(brushSize))
-        let radius2 = radius * radius
-        let minX = max(0, Int(floor(px - radius)))
-        let maxX = min(resolution - 1, Int(ceil(px + radius)))
-        let minY = max(0, Int(floor(py - radius)))
-        let maxY = min(resolution - 1, Int(ceil(py + radius)))
-
-        for y in minY...maxY {
-            for x in minX...maxX {
-                let dx = CGFloat(x) - px
-                let dy = CGFloat(y) - py
-                let distance2 = dx * dx + dy * dy
-                if distance2 > radius2 { continue }
-
-                let normalized = max(0, 1 - (distance2 / radius2))
-                let intensity = pow(normalized, 1.1) * brushStrength
-                let index = y * resolution + x
-                let current = Double(groundBrushMask[index]) / 255.0
-
-                switch brushMode {
-                case .paintGround:
-                    let updated = min(1.0, current + intensity)
-                    groundBrushMask[index] = UInt8(updated * 255)
-                case .erase:
-                    let updated = max(0.0, current - intensity)
-                    groundBrushMask[index] = UInt8(updated * 255)
-                }
-            }
-        }
+        let point = CGPoint(x: normalizedX, y: normalizedY)
+        var mask = groundBrushMask
+        GroundBrushMask.paint(
+            &mask, resolution: Self.brushMaskResolution, from: previousBrushLocation ?? point, to: point,
+            aspectRatio: imageRect.height / imageRect.width, radius: CGFloat(brushSize),
+            strength: brushStrength, erase: brushMode == .erase)
+        groundBrushMask = mask
+        previousBrushLocation = point
 
         replaceStack(with: nil)
 
@@ -1677,6 +1673,7 @@ struct ContentView: View {
         let previousMask = strokeStartMask
         brushStrokeStarted = false
         strokeStartMask = nil
+        previousBrushLocation = nil
 
         if let previousMask, previousMask != groundBrushMask {
             brushUndoHistory.append(previousMask)
@@ -1738,6 +1735,7 @@ struct ContentView: View {
         brushRedoHistory.removeAll(keepingCapacity: true)
         brushStrokeStarted = false
         strokeStartMask = nil
+        previousBrushLocation = nil
     }
 
     private func refreshBrushOverlayImage() {
@@ -1779,8 +1777,7 @@ struct ContentView: View {
                     if let brushOverlay = groundBrushOverlayImage {
                         Image(stackImage: brushOverlay)
                             .resizable()
-                            .interpolation(.none)
-                            .antialiased(false)
+                            .interpolation(.high)
                             .frame(width: imageRect.width, height: imageRect.height)
                             .position(x: imageRect.midX, y: imageRect.midY)
                             .allowsHitTesting(false)
@@ -1933,6 +1930,8 @@ struct ContentView: View {
                 brushMode: $brushMode,
                 brushSize: $brushSize,
                 brushStrength: $brushStrength,
+                detectionModel: $groundDetectionModel,
+                sam3InputResolution: $sam3InputResolution,
                 canDetectGround: baseImage != nil && !isProcessing,
                 isDetectingGround: isDetectingGround,
                 detectionMessage: groundDetectionMessage,
@@ -2349,7 +2348,9 @@ struct ContentView: View {
         isHydratingProjectState = true
         defer { isHydratingProjectState = false }
 
-        let state = project.editorState.restoredInOriginalOrientation(brushMaskResolution: Self.brushMaskResolution)
+        var state = project.editorState
+        state.groundBrushMask = GroundBrushMask.upscaleLegacy(state.groundBrushMask, to: Self.brushMaskResolution)
+        state = state.restoredInOriginalOrientation(brushMaskResolution: Self.brushMaskResolution)
 
         if state.hasSavedSession {
             selectedAssetIdentifiers = state.selectedAssetIdentifiers
@@ -2412,6 +2413,8 @@ struct ContentView: View {
                 from: savedSharpeningMethods + savedCorrectionMethods + savedDenoisingMethods,
                 matching: \.isSharpening)
             starProtection = state.starProtection ?? StarProtection()
+            groundDetectionModel = state.groundDetectionModel ?? GroundDetectionModel.defaultModel
+            sam3InputResolution = state.sam3InputResolution ?? .defaultResolution
             brushMode = state.brushMode
             brushSize = state.brushSize
             brushStrength = state.brushStrength
@@ -2432,6 +2435,8 @@ struct ContentView: View {
         } else {
             stackMode = project.settings.defaultStackMode
             starProtection = StarProtection()
+            groundDetectionModel = GroundDetectionModel.defaultModel
+            sam3InputResolution = .defaultResolution
             groundStackMode = project.settings.defaultGroundStackMode ?? .median
             blendPolicy = project.settings.defaultBlendPolicy ?? .alphaBlend
             percentileValue = 0.85
@@ -2576,6 +2581,8 @@ struct ContentView: View {
         state.sharpeningMethods = sharpeningMethods
         state.savedSharpening = savedSharpening
         state.starProtection = starProtection
+        state.groundDetectionModel = groundDetectionModel
+        state.sam3InputResolution = sam3InputResolution
         state.brushMode = brushMode
         state.brushSize = brushSize
         state.brushStrength = brushStrength

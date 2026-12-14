@@ -67,6 +67,11 @@ rust
 # Generated sky segmentation models
 /Astrux/SkyWaterSeg.mlpackage/
 /Astrux/SkyWaterModels.bundle/
+/Astrux/SAM3GroundModels.bundle/
+/Astrux/SAM3GroundModels672.bundle/
+/Astrux/SAM3GroundModels1008.bundle/
 
 # APM dependencies
 apm_modules/
+
+__pycache__/

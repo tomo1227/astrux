@@ -5,6 +5,8 @@ struct ForegroundProtectionStepView: View {
     @Binding var brushMode: GroundBrushMode
     @Binding var brushSize: Double
     @Binding var brushStrength: Double
+    @Binding var detectionModel: GroundDetectionModel
+    @Binding var sam3InputResolution: SAM3InputResolution
     let canDetectGround: Bool
     let isDetectingGround: Bool
     let detectionMessage: String?
@@ -21,13 +23,49 @@ struct ForegroundProtectionStepView: View {
         VStack(alignment: .leading, spacing: 12) {
             Toggle("overview表示", isOn: $showOverview)
 
+            VStack(alignment: .leading, spacing: 4) {
+                #if os(macOS)
+                Text("検出モデル")
+                    .accessibilityHidden(true)
+                #endif
+                Picker("検出モデル", selection: $detectionModel) {
+                    ForEach(GroundDetectionModel.allCases) { model in
+                        Text(model.rawValue).tag(model)
+                    }
+                }
+                .pickerStyle(.segmented)
+                #if os(macOS)
+                .labelsHidden()
+                #endif
+                .disabled(isDetectingGround)
+            }
+
+            if detectionModel == .sam3 {
+                Picker("SAM 3の入力解像度", selection: $sam3InputResolution) {
+                    ForEach(SAM3InputResolution.allCases) { resolution in
+                        Text("\(resolution.rawValue) × \(resolution.rawValue)").tag(resolution)
+                    }
+                }
+                .disabled(isDetectingGround)
+            }
+
+            if let reason = detectionModel.unavailabilityReason {
+                Text(reason)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else if detectionModel == .sam3, let reason = sam3InputResolution.unavailabilityReason {
+                Text(reason)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
             Button("地上を自動検出", systemImage: "wand.and.stars", action: onDetectGround)
                 .buttonStyle(.bordered)
-                .disabled(!canDetectGround || isDetectingGround)
+                .disabled(
+                    !canDetectGround || isDetectingGround || detectionModel.unavailabilityReason != nil
+                        || (detectionModel == .sam3 && sam3InputResolution.unavailabilityReason != nil))
 
-            if isDetectingGround {
-                ProgressView("地上を検出中…")
-            } else if let detectionMessage {
+            if !isDetectingGround, let detectionMessage {
                 Text(detectionMessage)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -42,6 +80,9 @@ struct ForegroundProtectionStepView: View {
                 }
             }
             .pickerStyle(.segmented)
+            #if os(macOS)
+            .labelsHidden()
+            #endif
 
             Text("ブラシサイズ: \(Int(brushSize * 100))%")
             ResettableSlider(value: $brushSize, range: 0.01...0.20, defaultValue: ProjectEditorState().brushSize)

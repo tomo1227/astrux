@@ -5,6 +5,26 @@ import Testing
 
 struct ProjectEditorStateTests {
     @MainActor
+    @Test(arguments: [nil, .skyWater, .sam3] as [GroundDetectionModel?])
+    func preservesGroundDetectionModelAndReadsLegacyState(model: GroundDetectionModel?) throws {
+        var state = ProjectEditorState()
+        state.groundDetectionModel = model
+        let data = try JSONEncoder().encode(state)
+        let restored = try JSONDecoder().decode(ProjectEditorState.self, from: data)
+        #expect(restored.groundDetectionModel == model)
+    }
+
+    @MainActor
+    @Test(arguments: [nil, .small, .medium, .full] as [SAM3InputResolution?])
+    func preservesSAM3InputResolutionAndReadsLegacyState(size: SAM3InputResolution?) throws {
+        var state = ProjectEditorState()
+        state.sam3InputResolution = size
+        let data = try JSONEncoder().encode(state)
+        let restored = try JSONDecoder().decode(ProjectEditorState.self, from: data)
+        #expect(restored.sam3InputResolution == size)
+    }
+
+    @MainActor
     @Test func preservesDetectionPercentageAndReadsLegacyState() throws {
         var state = ProjectEditorState()
         state.starDetectionSensitivity = 1536

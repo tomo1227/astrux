@@ -10,12 +10,14 @@ import CoreAI
 nonisolated enum GroundMaskDetector {
     enum Failure: LocalizedError {
         case missingModel
+        case unavailableModel(String)
         case invalidImage
         case invalidModelOutput
 
         var errorDescription: String? {
             switch self {
             case .missingModel: String(localized: "地上検出モデルがアプリに含まれていません。")
+            case .unavailableModel(let reason): reason
             case .invalidImage: String(localized: "地上検出用の画像を読み込めませんでした。")
             case .invalidModelOutput: String(localized: "地上検出モデルの出力が正しくありません。")
             }
@@ -23,6 +25,7 @@ nonisolated enum GroundMaskDetector {
     }
 
     enum Engine: String {
+        case sam3 = "SAM 3 (Core AI)"
         case coreAI = "Core AI"
         case coreML = "Core ML"
     }
@@ -34,8 +37,31 @@ nonisolated enum GroundMaskDetector {
     private static let logger = Logger(subsystem: "Astrux", category: "GroundMaskDetector")
 
     @concurrent
-    static func detect(in image: CIImage, resolution: Int) async throws -> (mask: [UInt8], engine: Engine) {
+    static func detect(
+        in image: CIImage, resolution: Int, model: GroundDetectionModel,
+        sam3InputResolution: SAM3InputResolution = .defaultResolution
+    ) async throws -> (mask: [UInt8], engine: Engine) {
         try Task.checkCancellation()
+        if let reason = model.unavailabilityReason {
+            throw Failure.unavailableModel(reason)
+        }
+        if model == .sam3 {
+            if let reason = sam3InputResolution.unavailabilityReason {
+                throw Failure.unavailableModel(reason)
+            }
+            #if canImport(CoreAI) && arch(arm64)
+            if #available(iOS 27, macOS 27, *),
+                let bundle = sam3InputResolution.bundleURL
+            {
+                return (
+                    try await SAM3GroundMaskDetector.detect(
+                        in: image, resolution: resolution, inputSize: sam3InputResolution.rawValue, bundle: bundle),
+                    .sam3
+                )
+            }
+            #endif
+            throw Failure.missingModel
+        }
         let input = try makeInput(from: image)
 
         #if canImport(CoreAI)
@@ -104,7 +130,11 @@ nonisolated enum GroundMaskDetector {
     }
     #endif
 
-    static func makeInput(from image: CIImage) throws -> [Float] {
+    static func makeInput(
+        from image: CIImage, size: Int = 384,
+        mean: [Float] = [0.485, 0.456, 0.406], deviation: [Float] = [0.229, 0.224, 0.225]
+    ) throws -> [Float] {
+        precondition(size > 0 && mean.count == 3 && deviation.count == 3 && deviation.allSatisfy { $0 > 0 })
         let extent = image.extent
         guard !extent.isEmpty, !extent.isInfinite else { throw Failure.invalidImage }
         let bounds = CGRect(x: 0, y: 0, width: size, height: size)
@@ -130,8 +160,6 @@ nonisolated enum GroundMaskDetector {
         }
         guard rendered else { throw Failure.invalidImage }
 
-        let mean: [Float] = [0.485, 0.456, 0.406]
-        let deviation: [Float] = [0.229, 0.224, 0.225]
         var input = [Float](repeating: 0, count: pixelCount * 3)
         for channel in 0..<3 {
             for pixel in 0..<pixelCount {

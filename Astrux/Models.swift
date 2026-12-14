@@ -456,6 +456,8 @@ struct ProjectEditorState: Codable {
     var denoisingMethods: [SharpeningMethod]?
     var savedDenoising: SavedSharpening?
     var starProtection: StarProtection?
+    var groundDetectionModel: GroundDetectionModel?
+    var sam3InputResolution: SAM3InputResolution?
     var brushMode: GroundBrushMode = .paintGround
     var brushSize: Double = 0.06
     var brushStrength: Double = 0.9
