@@ -80,6 +80,7 @@ struct AlignmentPreviewView: View {
                     Text("補正後").tag(true)
                 }
                 .pickerStyle(.segmented)
+                .tint(.blue)
 
                 Text("○ 基準写真の星　＋ 比較する写真の星")
                     .font(.caption)

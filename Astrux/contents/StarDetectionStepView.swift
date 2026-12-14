@@ -66,6 +66,7 @@ struct StarDetectionStepView: View {
                 }
             }
             .pickerStyle(.segmented)
+            .tint(.blue)
             #if os(macOS)
             .labelsHidden()
             #endif
