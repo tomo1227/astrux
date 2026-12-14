@@ -5,6 +5,66 @@ import Testing
 @testable import Astrux
 
 struct GroundMaskDetectorTests {
+    @Test func brushConnectsDistantSamplesAndErasesContinuously() {
+        let resolution = 101
+        var mask = [UInt8](repeating: 0, count: resolution * resolution)
+        let start = CGPoint(x: 0.1, y: 0.5)
+        let end = CGPoint(x: 0.9, y: 0.5)
+        GroundBrushMask.paint(
+            &mask, resolution: resolution, from: start, to: end,
+            aspectRatio: 1, radius: 0.02, strength: 1, erase: false)
+        for x in 10...90 {
+            #expect(mask[50 * resolution + x] == 255)
+        }
+        #expect(mask[40 * resolution + 50] == 0)
+
+        GroundBrushMask.paint(
+            &mask, resolution: resolution, from: start, to: end,
+            aspectRatio: 1, radius: 0.02, strength: 1, erase: true)
+        for x in 10...90 {
+            #expect(mask[50 * resolution + x] == 0)
+        }
+    }
+
+    @Test func brushIsRoundInNonSquareImages() {
+        let resolution = 101
+        var mask = [UInt8](repeating: 0, count: resolution * resolution)
+        let center = CGPoint(x: 0.5, y: 0.5)
+        GroundBrushMask.paint(
+            &mask, resolution: resolution, from: center, to: center,
+            aspectRatio: 0.5, radius: 0.1, strength: 1, erase: false)
+        #expect(mask[50 * resolution + 55] == mask[60 * resolution + 50])
+        #expect(mask[50 * resolution + 62] == 0)
+        #expect(mask[74 * resolution + 50] == 0)
+    }
+
+    @Test func legacyMaskIsPreservedBeforeRestoringRotation() {
+        var legacy = [UInt8](repeating: 0, count: 128 * 128)
+        legacy[0] = 255
+        legacy[127 * 128 + 127] = 90
+        var state = ProjectEditorState()
+        state.hasAppliedSingleRotation = true
+        state.groundBrushMask = GroundBrushMask.upscaleLegacy(legacy, to: 384)
+        let restored = state.restoredInOriginalOrientation(brushMaskResolution: 384)
+        #expect(restored.groundBrushMask[383 * 384] == 255)
+        #expect(restored.groundBrushMask[383] == 90)
+        #expect(restored.groundBrushMask[0] == 0)
+    }
+
+    @Test func stackingInterpolatesMaskBoundaries() throws {
+        let extent = CGRect(x: 0, y: 0, width: 100, height: 100)
+        let image = try #require(
+            ImageStackProcessor.makeGroundMask(
+                extent: extent, groundBrushMask: [0, 255, 0, 255], brushMaskResolution: 2))
+        var pixels = [UInt8](repeating: 0, count: 100 * 100)
+        CIContext().render(
+            image, toBitmap: &pixels, rowBytes: 100, bounds: extent, format: .L8,
+            colorSpace: CGColorSpaceCreateDeviceGray())
+        #expect(pixels[50 * 100 + 10] == 0)
+        #expect(pixels[50 * 100 + 90] == 255)
+        #expect((110...145).contains(Int(pixels[50 * 100 + 50])))
+    }
+
     @Test func skyClassIsInvertedAndBoundaryCoverageIsPreserved() throws {
         let sky = [
             true, true, true, false,

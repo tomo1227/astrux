@@ -810,7 +810,7 @@ nonisolated struct ImageStackProcessor {
         return softenedMask(mask, radius: 1.8, extent: extent)
     }
 
-    private static func makeGroundMask(
+    static func makeGroundMask(
         extent: CGRect,
         groundBrushMask: [UInt8],
         brushMaskResolution: Int
@@ -821,29 +821,13 @@ nonisolated struct ImageStackProcessor {
             return nil
         }
 
-        let maskWidth = 1024
-        let ratio = Double(extent.height / max(extent.width, 1))
-        let maskHeight = max(Int(Double(maskWidth) * ratio), 64)
-        var bytes = [UInt8](repeating: 0, count: maskWidth * maskHeight)
-
-        for x in 0..<maskWidth {
-            for y in 0..<maskHeight {
-                let bx = min(brushMaskResolution - 1, (x * brushMaskResolution) / maskWidth)
-                let by = min(brushMaskResolution - 1, (y * brushMaskResolution) / maskHeight)
-                let groundValue = Int(groundBrushMask[by * brushMaskResolution + bx])
-
-                // ground mask: white=ground, black=sky
-                bytes[y * maskWidth + x] = UInt8(groundValue)
-            }
-        }
-
-        guard let provider = CGDataProvider(data: Data(bytes) as CFData),
+        guard let provider = CGDataProvider(data: Data(groundBrushMask) as CFData),
             let cgMask = CGImage(
-                width: maskWidth,
-                height: maskHeight,
+                width: brushMaskResolution,
+                height: brushMaskResolution,
                 bitsPerComponent: 8,
                 bitsPerPixel: 8,
-                bytesPerRow: maskWidth,
+                bytesPerRow: brushMaskResolution,
                 space: CGColorSpaceCreateDeviceGray(),
                 bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
                 provider: provider,
@@ -857,7 +841,9 @@ nonisolated struct ImageStackProcessor {
 
         let mask = CIImage(cgImage: cgMask)
             .transformed(
-                by: CGAffineTransform(scaleX: extent.width / CGFloat(maskWidth), y: extent.height / CGFloat(maskHeight))
+                by: CGAffineTransform(
+                    scaleX: extent.width / CGFloat(brushMaskResolution),
+                    y: extent.height / CGFloat(brushMaskResolution))
             )
             .transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY))
             .cropped(to: extent)

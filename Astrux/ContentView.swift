@@ -69,8 +69,8 @@ struct ContentView: View {
 
     nonisolated private static let groundPointCount = 9
     // Internal mask resolution only. Preview size is determined by the image view layout.
-    nonisolated private static let brushMaskResolution = 128
-    nonisolated private static let brushOverlayRefreshInterval: TimeInterval = 0.16
+    nonisolated private static let brushMaskResolution = 384
+    nonisolated private static let brushOverlayRefreshInterval: TimeInterval = 0.05
     nonisolated private static let brushHistoryLimit = 24
     nonisolated private static let stepBlockMaxHeight: CGFloat = 320
 
@@ -153,6 +153,7 @@ struct ContentView: View {
     @State private var brushRedoHistory: [[UInt8]] = []
     @State private var brushStrokeStarted = false
     @State private var strokeStartMask: [UInt8]?
+    @State private var previousBrushLocation: CGPoint?
     @State private var isDetectingGround = false
     @State private var groundDetectionMessage: String?
 
@@ -1615,45 +1616,23 @@ struct ContentView: View {
     private func applyBrush(at location: CGPoint, in size: CGSize) {
         guard size.width > 0, size.height > 0 else { return }
         let adjustedLocation = locationInPreviewContent(from: location, canvasSize: size)
-        guard let imageRect = previewImageRect(in: size), imageRect.contains(adjustedLocation) else { return }
+        guard let imageRect = previewImageRect(in: size), imageRect.contains(adjustedLocation) else {
+            previousBrushLocation = nil
+            return
+        }
         beginBrushStrokeIfNeeded()
         showGroundBrushSizePreview(at: location, canvasSize: size)
 
-        let resolution = Self.brushMaskResolution
         let normalizedX = min(max((adjustedLocation.x - imageRect.minX) / imageRect.width, 0), 1)
         let normalizedY = min(max((adjustedLocation.y - imageRect.minY) / imageRect.height, 0), 1)
-        let px = normalizedX * CGFloat(resolution - 1)
-        let py = normalizedY * CGFloat(resolution - 1)
-
-        let radius = max(1.0, CGFloat(resolution) * CGFloat(brushSize))
-        let radius2 = radius * radius
-        let minX = max(0, Int(floor(px - radius)))
-        let maxX = min(resolution - 1, Int(ceil(px + radius)))
-        let minY = max(0, Int(floor(py - radius)))
-        let maxY = min(resolution - 1, Int(ceil(py + radius)))
-
-        for y in minY...maxY {
-            for x in minX...maxX {
-                let dx = CGFloat(x) - px
-                let dy = CGFloat(y) - py
-                let distance2 = dx * dx + dy * dy
-                if distance2 > radius2 { continue }
-
-                let normalized = max(0, 1 - (distance2 / radius2))
-                let intensity = pow(normalized, 1.1) * brushStrength
-                let index = y * resolution + x
-                let current = Double(groundBrushMask[index]) / 255.0
-
-                switch brushMode {
-                case .paintGround:
-                    let updated = min(1.0, current + intensity)
-                    groundBrushMask[index] = UInt8(updated * 255)
-                case .erase:
-                    let updated = max(0.0, current - intensity)
-                    groundBrushMask[index] = UInt8(updated * 255)
-                }
-            }
-        }
+        let point = CGPoint(x: normalizedX, y: normalizedY)
+        var mask = groundBrushMask
+        GroundBrushMask.paint(
+            &mask, resolution: Self.brushMaskResolution, from: previousBrushLocation ?? point, to: point,
+            aspectRatio: imageRect.height / imageRect.width, radius: CGFloat(brushSize),
+            strength: brushStrength, erase: brushMode == .erase)
+        groundBrushMask = mask
+        previousBrushLocation = point
 
         replaceStack(with: nil)
 
@@ -1677,6 +1656,7 @@ struct ContentView: View {
         let previousMask = strokeStartMask
         brushStrokeStarted = false
         strokeStartMask = nil
+        previousBrushLocation = nil
 
         if let previousMask, previousMask != groundBrushMask {
             brushUndoHistory.append(previousMask)
@@ -1738,6 +1718,7 @@ struct ContentView: View {
         brushRedoHistory.removeAll(keepingCapacity: true)
         brushStrokeStarted = false
         strokeStartMask = nil
+        previousBrushLocation = nil
     }
 
     private func refreshBrushOverlayImage() {
@@ -1779,8 +1760,7 @@ struct ContentView: View {
                     if let brushOverlay = groundBrushOverlayImage {
                         Image(stackImage: brushOverlay)
                             .resizable()
-                            .interpolation(.none)
-                            .antialiased(false)
+                            .interpolation(.high)
                             .frame(width: imageRect.width, height: imageRect.height)
                             .position(x: imageRect.midX, y: imageRect.midY)
                             .allowsHitTesting(false)
@@ -2349,7 +2329,9 @@ struct ContentView: View {
         isHydratingProjectState = true
         defer { isHydratingProjectState = false }
 
-        let state = project.editorState.restoredInOriginalOrientation(brushMaskResolution: Self.brushMaskResolution)
+        var state = project.editorState
+        state.groundBrushMask = GroundBrushMask.upscaleLegacy(state.groundBrushMask, to: Self.brushMaskResolution)
+        state = state.restoredInOriginalOrientation(brushMaskResolution: Self.brushMaskResolution)
 
         if state.hasSavedSession {
             selectedAssetIdentifiers = state.selectedAssetIdentifiers
