@@ -23,13 +23,22 @@ struct ForegroundProtectionStepView: View {
         VStack(alignment: .leading, spacing: 12) {
             Toggle("overview表示", isOn: $showOverview)
 
-            Picker("検出モデル", selection: $detectionModel) {
-                ForEach(GroundDetectionModel.allCases) { model in
-                    Text(model.rawValue).tag(model)
+            VStack(alignment: .leading, spacing: 4) {
+                #if os(macOS)
+                Text("検出モデル")
+                    .accessibilityHidden(true)
+                #endif
+                Picker("検出モデル", selection: $detectionModel) {
+                    ForEach(GroundDetectionModel.allCases) { model in
+                        Text(model.rawValue).tag(model)
+                    }
                 }
+                .pickerStyle(.segmented)
+                #if os(macOS)
+                .labelsHidden()
+                #endif
+                .disabled(isDetectingGround)
             }
-            .pickerStyle(.segmented)
-            .disabled(isDetectingGround)
 
             if detectionModel == .sam3 {
                 Picker("SAM 3の入力解像度", selection: $sam3InputResolution) {
