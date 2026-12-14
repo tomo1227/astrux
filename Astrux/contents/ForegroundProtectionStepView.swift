@@ -25,9 +25,7 @@ struct ForegroundProtectionStepView: View {
                 .buttonStyle(.bordered)
                 .disabled(!canDetectGround || isDetectingGround)
 
-            if isDetectingGround {
-                ProgressView("地上を検出中…")
-            } else if let detectionMessage {
+            if !isDetectingGround, let detectionMessage {
                 Text(detectionMessage)
                     .font(.footnote)
                     .foregroundStyle(.secondary)

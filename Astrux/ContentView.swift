@@ -1029,7 +1029,7 @@ struct ContentView: View {
 
     @ViewBuilder
     private var previewProcessingOverlay: some View {
-        if isProcessing || isDetectingStars {
+        if isProcessing || isDetectingStars || isDetectingGround {
             VStack(spacing: 8) {
                 if let progress = stackProgress ?? correctionProgress {
                     ProgressView(value: progress) {
@@ -1069,6 +1069,7 @@ struct ContentView: View {
         if isSharpening { return "画像処理中..." }
         if isImportingImages { return "画像を読み込み中..." }
         if isProcessing, isHydratingProjectState { return "画像を復元中..." }
+        if isDetectingGround { return "地上を検出中…" }
         return isProcessing ? "スタック処理中..." : "星を検出中..."
     }
 
