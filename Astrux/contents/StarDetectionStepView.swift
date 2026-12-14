@@ -1,8 +1,8 @@
 import SwiftUI
 
 struct StarDetectionStepView: View {
-    @Binding var starDetectionMaxDimension: Double
-    let defaultStarDetectionMaxDimension: Double
+    @Binding var starDetectionPercentage: Double
+    let defaultStarDetectionPercentage: Double
     @Binding var starTapSelectionMode: StarTapSelectionMode
     @Binding var starTapSelectionRadius: Double
     let lastDetectedStarMaxDimension: Double?
@@ -32,10 +32,10 @@ struct StarDetectionStepView: View {
             Text("自動検出")
                 .font(.subheadline.weight(.semibold))
 
-            Text("検出解像度: \(Int(starDetectionMaxDimension.rounded()))")
+            Text("検出解像度: \(Int(starDetectionPercentage.rounded()))%")
             ResettableSlider(
-                value: $starDetectionMaxDimension, range: 512...4096, step: 64,
-                defaultValue: defaultStarDetectionMaxDimension
+                value: $starDetectionPercentage, range: 1...100, step: 1,
+                defaultValue: defaultStarDetectionPercentage
             )
 
             HStack(spacing: 12) {

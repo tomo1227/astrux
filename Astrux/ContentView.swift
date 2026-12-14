@@ -135,6 +135,7 @@ struct ContentView: View {
     @State private var manualTopic: ManualTopic?
     @State private var isDetectingStars = false
     @State private var starDetectionMaxDimension = 1536.0
+    @State private var starDetectionPercentage: Double?
     @State private var starTapSelectionMode: StarTapSelectionMode = .deselect
     @State private var starTapSelectionRadius = 12.0
     @State private var lastDetectedStarMaxDimension: Double?
@@ -275,6 +276,23 @@ struct ContentView: View {
 
     private var defaultStarDetectionMaxDimension: Double {
         min(max(appSettings.defaultStarDetectionMaxDimension, 512), 4096)
+    }
+
+    private var baseImagePixelSize: CGSize? {
+        guard let baseImage, let image = ImageStackProcessor.normalizedCIImage(from: baseImage) else { return nil }
+        let extent = image.extent.integral
+        guard !extent.isEmpty, !extent.isInfinite else { return nil }
+        return extent.size
+    }
+
+    private func starDetectionPercentage(for dimension: Double) -> Double {
+        guard let size = baseImagePixelSize else { return 100 }
+        return StarDetectProcessor.percentage(
+            forMaxDimension: dimension, imageLongSide: Int(max(size.width, size.height)))
+    }
+
+    private var currentStarDetectionPercentage: Double {
+        min(max(starDetectionPercentage ?? starDetectionPercentage(for: starDetectionMaxDimension), 1), 100).rounded()
     }
 
     private var defaultCustomStackPreset: UserStackPreset? {
@@ -573,6 +591,7 @@ struct ContentView: View {
             .onChange(of: brushStrength) { _, _ in persistProjectState() }
             .onChange(of: showStarOverview) { _, _ in persistProjectState() }
             .onChange(of: starDetectionMaxDimension) { _, _ in persistProjectState() }
+            .onChange(of: starDetectionPercentage) { _, _ in persistProjectState() }
             .onChange(of: starTapSelectionMode) { _, _ in persistProjectState() }
             .onChange(of: starTapSelectionRadius) { _, _ in
                 persistProjectState()
@@ -1514,20 +1533,39 @@ struct ContentView: View {
         }
 
         if !force, !detectedStars.isEmpty { return }
+        guard let pixelSize = baseImagePixelSize else {
+            sharpeningErrorMessage = StarDetectProcessor.ResolutionFailure.invalidImage.localizedDescription
+            showingSharpeningError = true
+            return
+        }
+        let maxDimension = StarDetectProcessor.maxDimension(
+            forPercentage: currentStarDetectionPercentage, imageLongSide: Int(max(pixelSize.width, pixelSize.height)))
+        do {
+            try StarDetectProcessor.validateResolution(imageSize: pixelSize, maxDimension: maxDimension)
+        } catch {
+            sharpeningErrorMessage = error.localizedDescription
+            showingSharpeningError = true
+            return
+        }
+        isDetectingStars = true
+        defer { isDetectingStars = false }
+        let points: [StarPoint]
+        do {
+            points = try await Task.detached(priority: .userInitiated) {
+                try ImageStackProcessor.detectStarsDoG(from: image, maxDimension: maxDimension)
+            }.value
+        } catch {
+            sharpeningErrorMessage = "星検出に失敗しました: \(error.localizedDescription)"
+            showingSharpeningError = true
+            return
+        }
         if force, !detectedStars.isEmpty {
             pushStarSelectionUndoSnapshotIfNeeded()
         }
-
-        isDetectingStars = true
-        defer { isDetectingStars = false }
-        let maxDimension = Int(starDetectionMaxDimension.rounded())
-        let points = await Task.detached(priority: .userInitiated) {
-            ImageStackProcessor.detectStarsDoG(from: image, maxDimension: maxDimension)
-        }.value
         lastDetectedStarMaxDimension = Double(maxDimension)
 
-        let width = max(image.size.width, 1)
-        let height = max(image.size.height, 1)
+        let width = pixelSize.width
+        let height = pixelSize.height
         detectedStars = points.map { point in
             DetectedStarState(
                 x: min(max(Double(point.x) / Double(width), 0), 1),
@@ -1863,8 +1901,10 @@ struct ContentView: View {
             }
         case 1:
             StarDetectionStepView(
-                starDetectionMaxDimension: $starDetectionMaxDimension,
-                defaultStarDetectionMaxDimension: defaultStarDetectionMaxDimension,
+                starDetectionPercentage: Binding(
+                    get: { currentStarDetectionPercentage },
+                    set: { starDetectionPercentage = $0 }),
+                defaultStarDetectionPercentage: starDetectionPercentage(for: defaultStarDetectionMaxDimension),
                 starTapSelectionMode: $starTapSelectionMode,
                 starTapSelectionRadius: $starTapSelectionRadius,
                 lastDetectedStarMaxDimension: lastDetectedStarMaxDimension,
@@ -2279,6 +2319,7 @@ struct ContentView: View {
             starTapSelectionRadius = state.restoredStarTapSelectionRadius
             clearStarSelectionHistory()
             let restoredSensitivity = state.starDetectionSensitivity
+            starDetectionPercentage = state.starDetectionPercentage
             if restoredSensitivity < 128 {
                 // 旧バージョン(0.20...0.95)保存値は新UIの既定へフォールバック。
                 starDetectionMaxDimension = defaultStarDetectionMaxDimension
@@ -2366,6 +2407,7 @@ struct ContentView: View {
             showOverview = true
             showStarOverview = true
             starDetectionMaxDimension = defaultStarDetectionMaxDimension
+            starDetectionPercentage = nil
             starTapSelectionMode = .deselect
             starTapSelectionRadius = 12
             detectedStars = []
@@ -2440,7 +2482,14 @@ struct ContentView: View {
             state.sourceImageNames = importedImageNames
         }
         state.detectedStars = detectedStars
-        state.starDetectionSensitivity = starDetectionMaxDimension
+        if starDetectionPercentage != nil, let size = baseImagePixelSize {
+            state.starDetectionSensitivity = Double(
+                StarDetectProcessor.maxDimension(
+                    forPercentage: currentStarDetectionPercentage, imageLongSide: Int(max(size.width, size.height))))
+        } else {
+            state.starDetectionSensitivity = starDetectionMaxDimension
+        }
+        state.starDetectionPercentage = starDetectionPercentage
         state.lastDetectedStarMaxDimension = lastDetectedStarMaxDimension
         state.starTapSelectionMode = starTapSelectionMode
         state.starTapSelectionRadius = starTapSelectionRadius
