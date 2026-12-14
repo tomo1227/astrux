@@ -77,7 +77,7 @@ struct StarProtectionTests {
         }
     }
 
-    @Test(arguments: [(2, 2), (3, 4), (4, 8), (5, 7), (6, 3), (8, 5), (9, 6)])
+    @Test(arguments: [(2, 2), (3, 4), (4, 9), (5, 7), (6, 3), (8, 5), (9, 6), (10, 8)])
     func preservesSavedStepIdentifiers(_ steps: (stored: Int, editor: Int)) {
         #expect(ContentView.editorStep(forStoredStep: steps.stored) == steps.editor)
         #expect(ContentView.storedStep(forEditorStep: steps.editor) == steps.stored)
@@ -92,7 +92,8 @@ struct StarProtectionTests {
         #expect(ManualTopic(rawValue: 5) == .correction)
         #expect(ManualTopic(rawValue: 6) == .denoising)
         #expect(ManualTopic(rawValue: 7) == .sharpening)
-        #expect(ManualTopic(rawValue: 8) == .export)
+        #expect(ManualTopic(rawValue: 8) == .stretch)
+        #expect(ManualTopic(rawValue: 9) == .export)
     }
 
     @Test func combinesQualityCriteriaAndAlwaysKeepsTwoFrames() {

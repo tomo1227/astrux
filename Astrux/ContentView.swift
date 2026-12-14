@@ -102,6 +102,14 @@ struct ContentView: View {
     @State private var sharpeningMethods: [SharpeningMethod] = []
     @State private var starProtection = StarProtection()
     @State private var savedSharpening: ProjectEditorState.SavedSharpening?
+    @State private var stretchedImage: StackImage?
+    @State private var stretchedImageFileName: String?
+    @State private var savedStretch: ProjectEditorState.SavedStretch?
+    @State private var stretchParameters = StretchTransform.Parameters()
+    @State private var isStretching = false
+    @State private var isDisplayStretchEnabled = true
+    @State private var displayStretchParameters = StretchTransform.Parameters()
+    @State private var displayStretchPreviewImage: StackImage?
     @State private var sharpeningHandoff: SharpeningHandoff?
     @State private var isSharpening = false
     @State private var showingSharpeningError = false
@@ -165,6 +173,7 @@ struct ContentView: View {
     @State private var showBeforeAfter = true
     @State private var comparisonMode: PreviewComparisonMode = .color
     @State private var isShowingLuminanceHistogram = false
+    @State private var isShowingDisplayStretchControls = false
     @State private var subtractionCache = ImageComparisonCache<CGImage>()
     @State private var histogramCache = ImageComparisonCache<LuminanceHistogram.Distribution>()
     @State private var beforeAfterSplit = 0.5
@@ -217,13 +226,16 @@ struct ContentView: View {
     private var previewImageForDisplay: StackImage? {
         Self.previewImage(
             forStep: currentStep, base: baseImage, stacked: stackedImage,
-            corrected: correctedImage, denoised: denoisedImage, sharpened: sharpenedImage)
+            corrected: correctedImage, denoised: denoisedImage, sharpened: sharpenedImage,
+            stretched: stretchedImage)
     }
 
     static func previewImage(
         forStep step: Int, base: StackImage?, stacked: StackImage?,
-        corrected: StackImage?, denoised: StackImage?, sharpened: StackImage?
+        corrected: StackImage?, denoised: StackImage?, sharpened: StackImage?,
+        stretched: StackImage? = nil
     ) -> StackImage? {
+        if step >= 8, let stretched { return stretched }
         if step >= 7, let sharpened { return sharpened }
         if step >= 6, let denoised { return denoised }
         if step >= 5, let corrected { return corrected }
@@ -232,7 +244,7 @@ struct ContentView: View {
     }
 
     private var exportImage: StackImage? {
-        sharpenedImage ?? denoisedImage ?? correctedImage ?? stackedImage
+        stretchedImage ?? sharpenedImage ?? denoisedImage ?? correctedImage ?? stackedImage
     }
 
     private var isPortraitPreview: Bool {
@@ -270,7 +282,7 @@ struct ContentView: View {
     private var maxAllowedStep: Int {
         if sourceImages.isEmpty { return 0 }
         if sourceImages.count == 1 { return 2 }
-        return 8
+        return 9
     }
 
     private var selectedDetectedStarCount: Int {
@@ -324,7 +336,8 @@ struct ContentView: View {
         if currentStep == 5 { return correctedImage == nil ? nil : stackedImage }
         if currentStep == 6 { return denoisedImage == nil ? nil : correctedImage ?? stackedImage }
         if currentStep == 7 { return sharpenedImage == nil ? nil : denoisedImage ?? correctedImage ?? stackedImage }
-        guard currentStep == 4 || currentStep == 8, stackedImage != nil else { return nil }
+        if currentStep == 8 { return stretchedImage == nil ? nil : denoisedImage ?? correctedImage ?? stackedImage }
+        guard currentStep == 4 || currentStep == 9, stackedImage != nil else { return nil }
         return baseImage
     }
 
@@ -425,7 +438,8 @@ struct ContentView: View {
         case 5: return "補正・復元"
         case 6: return "ノイズ除去"
         case 7: return "鮮鋭化"
-        case 8: return "画像の保存"
+        case 8: return "ストレッチ"
+        case 9: return "画像の保存"
         default: return ""
         }
     }
@@ -454,6 +468,20 @@ struct ContentView: View {
             } else {
                 ContentUnavailableView("比較できる画像がありません", systemImage: "chart.bar.xaxis")
             }
+        }
+        .sheet(isPresented: $isShowingDisplayStretchControls) {
+            DisplayStretchView(
+                isEnabled: $isDisplayStretchEnabled,
+                parameters: $displayStretchParameters,
+                isSourceStretchable: !skipDisplayStretch,
+                isProcessing: false,
+                onAuto: {
+                    Task {
+                        await autoDisplayStretch()
+                    }
+                }
+            )
+            .presentationDetents([.medium, .large])
         }
         .alert("画像処理に失敗しました", isPresented: $showingSharpeningError) {
             Button("OK", role: .cancel) {}
@@ -562,6 +590,9 @@ struct ContentView: View {
             .onChange(of: denoisingMethods) {
                 persistProjectState()
             }
+            .onChange(of: stretchParameters) {
+                persistProjectState()
+            }
             .onChange(of: starProtection) { persistProjectState() }
             .onChange(of: baseImageIndex) { _, _ in
                 persistProjectState()
@@ -609,6 +640,14 @@ struct ContentView: View {
             .onChange(of: exposureCompensation) { _, _ in persistProjectState() }
             .onChange(of: verticalAdjustment) { _, _ in persistProjectState() }
             .onChange(of: showBeforeAfter) { _, _ in persistProjectState() }
+            .onChange(of: isDisplayStretchEnabled) { _, _ in
+                if !isDisplayStretchEnabled {
+                    displayStretchPreviewImage = nil
+                }
+            }
+            .task(id: displayStretchSourceKey) {
+                await refreshDisplayStretchPreview()
+            }
             .task(id: beforeAfterSplit) {
                 await persistComparisonSplitAfterPause()
             }
@@ -644,6 +683,20 @@ struct ContentView: View {
                             }
                         }
                     }
+                }
+
+                ToolbarItem(placement: editorActionPlacement) {
+                    Button {
+                        isShowingDisplayStretchControls = true
+                    } label: {
+                        Label(
+                            "表示ストレッチ",
+                            systemImage: isDisplayStretchEnabled
+                                ? "circle.and.line.horizontal" : "circle.dashed"
+                        )
+                    }
+                    .labelStyle(.iconOnly)
+                    .help("表示ストレッチ（プレビュー専用・元画像は変更されません）")
                 }
 
                 ToolbarItem(placement: editorActionPlacement) {
@@ -844,7 +897,7 @@ struct ContentView: View {
 
     @ViewBuilder
     private var previewArea: some View {
-        if let image = previewImageForDisplay {
+        if let image = displayStretchPreviewImage ?? previewImageForDisplay {
             previewWithInteraction(image)
         } else {
             RoundedRectangle(cornerRadius: 12)
@@ -1069,6 +1122,7 @@ struct ContentView: View {
     private var processingOverlayTitle: LocalizedStringKey {
         if isExporting { return "画像を書き出し中..." }
         if isSharpening { return "画像処理中..." }
+        if isStretching { return "画像処理中..." }
         if isImportingImages { return "画像を読み込み中..." }
         if isProcessing, isHydratingProjectState { return "画像を復元中..." }
         if isDetectingGround { return "地上を検出中…" }
@@ -2032,6 +2086,9 @@ struct ContentView: View {
                 onReset: {
                     sharpenedImage = nil
                     savedSharpening = nil
+                    stretchedImage = nil
+                    stretchedImageFileName = nil
+                    savedStretch = nil
                     statusMessage = "鮮鋭化前に戻しました。"
                     persistProjectState()
                 },
@@ -2047,6 +2104,21 @@ struct ContentView: View {
                 onError: reportSharpeningError
             )
         case 8:
+            StretchStepView(
+                parameters: $stretchParameters, showBeforeAfter: $showBeforeAfter,
+                hasStack: stackedImage != nil, applied: stretchedImage == nil ? nil : savedStretch?.parameters,
+                isProcessing: isProcessing,
+                onApply: { Task { await runStretching() } },
+                onAuto: { Task { await runAutoStretch() } },
+                onReset: {
+                    stretchedImage = nil
+                    stretchedImageFileName = nil
+                    savedStretch = nil
+                    statusMessage = "ストレッチ前に戻しました。"
+                    persistProjectState()
+                }
+            )
+        case 9:
             if sharpeningHandoff != nil {
                 Label("鮮鋭化ステップで処理後のTIFFを読み込むか、処理を中止してください。", systemImage: "info.circle")
             } else {
@@ -2073,7 +2145,8 @@ struct ContentView: View {
         case 5: return 360
         case 6: return 360
         case 7: return 360
-        case 8: return 220
+        case 8: return 360
+        case 9: return 220
         default: return 260
         }
     }
@@ -2344,6 +2417,8 @@ struct ContentView: View {
             correctedImageFileName = state.correctedImageFileName
             savedDenoising = state.savedDenoising
             savedSharpening = state.savedSharpening
+            stretchParameters = state.stretchParameters
+            savedStretch = state.savedStretch
             detectedStars = state.detectedStars
             lastDetectedStarMaxDimension = state.lastDetectedStarMaxDimension
             starTapSelectionMode = state.starTapSelectionMode
@@ -2501,6 +2576,63 @@ struct ContentView: View {
         persistProjectState()
     }
 
+    /// Identity of the image shown as the Display Stretch source, plus conditions that
+    /// skip the display-only transform. Re-evaluating this key restarts preview rendering.
+    private var displayStretchSourceKey: String {
+        let source: String
+        if let stretchedImage {
+            source = "stretched:\(stretchedImageFileName ?? "-")"
+        } else if let sharpenedImage {
+            source = "sharpened:\(savedSharpening == nil ? "-" : "applied")"
+        } else if let denoisedImage {
+            source = "denoised:\(savedDenoising == nil ? "-" : "applied")"
+        } else if let correctedImage {
+            source = "corrected:\(savedCorrection == nil ? "-" : "applied")"
+        } else if let stackedImage {
+            source = "stacked:\(stackedImageFileName ?? "-")"
+        } else {
+            source = "base:\(baseImageIndex)"
+        }
+        let skip =
+            displayStretchPreviewImage == nil && !isDisplayStretchEnabled
+            ? "disabled"
+            : skipDisplayStretch ? "skip" : "on"
+        let p = displayStretchParameters
+        let stretchState =
+            "m=\(p.method.rawValue)|mid=\(p.midtones)|bp=\(p.blackPoint)|wp=\(p.whitePoint)|sf=\(p.stretchFactor)|g=\(p.gamma)|t=\(p.claheTileCount)|cl=\(p.claheClipLimit)|cs=\(p.claheStrength)|atm=\(p.autoTargetMedian)"
+        return
+            "\(source)|count=\(sourceImages.count)|step=\(currentStep)|rotate=\(hasAppliedSingleRotation)|stretch=\(stretchedImage != nil)|mode=\(comparisonMode)|enabled=\(isDisplayStretchEnabled)|\(skip)|\(stretchState)"
+    }
+
+    private var skipDisplayStretch: Bool {
+        stretchedImage != nil || currentStep == 1 || currentStep == 2
+            || comparisonMode == .subtraction
+    }
+
+    /// Preview-only stretch: renders a tone-transformed copy of the current preview
+    /// source with StretchProcessor.renderPreview. Never persists anything and never
+    /// modifies the linear source image.
+    @MainActor
+    private func refreshDisplayStretchPreview() async {
+        guard isDisplayStretchEnabled, !skipDisplayStretch, let source = previewImageForDisplay
+        else {
+            displayStretchPreviewImage = nil
+            return
+        }
+        do {
+            try await Task.sleep(for: .milliseconds(180))
+        } catch is CancellationError {
+            return
+        } catch {
+            return
+        }
+        guard !Task.isCancelled else { return }
+        let parameters = displayStretchParameters
+        let preview = try? await StretchProcessor.renderPreview(parameters, to: source)
+        guard !Task.isCancelled else { return }
+        displayStretchPreviewImage = preview
+    }
+
     @MainActor
     private func persistProjectState(clampCurrentStep: Bool = true, importedImageNames: [String]? = nil) {
         guard !isHydratingProjectState else { return }
@@ -2564,6 +2696,8 @@ struct ContentView: View {
         state.savedDenoising = savedDenoising
         state.sharpeningMethods = sharpeningMethods
         state.savedSharpening = savedSharpening
+        state.stretchParameters = stretchParameters
+        state.savedStretch = savedStretch
         state.starProtection = starProtection
         state.groundDetectionModel = groundDetectionModel
         state.sam3InputResolution = sam3InputResolution
@@ -2785,6 +2919,24 @@ struct ContentView: View {
             return
         }
         sharpenedImage = restoredSharpening
+        await restoreStretchedImageIfNeeded(in: directory)
+    }
+
+    @MainActor
+    private func restoreStretchedImageIfNeeded(in directory: URL) async {
+        guard let savedStretch else { return }
+        let restored = await ProjectImageCache.loadStretchedImage(savedStretch, in: directory)
+        guard !Task.isCancelled else { return }
+        guard let restored else {
+            self.savedStretch = nil
+            stretchedImageFileName = nil
+            persistProjectState()
+            sharpeningErrorMessage = "保存済みのストレッチ結果を復元できませんでした。"
+            statusMessage = sharpeningErrorMessage
+            showingSharpeningError = true
+            return
+        }
+        stretchedImage = restored
     }
 
     private func projectCacheDirectoryURL() -> URL {
@@ -3031,12 +3183,13 @@ struct ContentView: View {
         switch step {
         case 2: 2
         case 3: 4
-        case 4: 8
+        case 4: 9
         case 5: 7
         case 6: 3
         case 7: 2
         case 8: 5
         case 9: 6
+        case 10: 8
         default: min(max(0, step), 1)
         }
     }
@@ -3049,7 +3202,8 @@ struct ContentView: View {
         case 5: 8
         case 6: 9
         case 7: 5
-        case 8: 4
+        case 8: 10
+        case 9: 4
         default: min(max(0, step), 1)
         }
     }
@@ -3063,11 +3217,15 @@ struct ContentView: View {
         sharpenedImage = nil
         correctedImage = nil
         denoisedImage = nil
+        stretchedImage = nil
+        stretchedImageFileName = nil
+        savedStretch = nil
         correctedImageFileName = nil
         savedCorrection = nil
         savedDenoising = nil
         savedSharpening = nil
         sharpeningHandoff = nil
+        displayStretchPreviewImage = nil
     }
 
     private func persistStackedImage(_ image: StackImage) async {
@@ -3212,6 +3370,64 @@ struct ContentView: View {
             }
         } catch {
             reportSharpeningError(error)
+        }
+    }
+
+    private func runStretching() async {
+        guard !isProcessing, let stackedImage else { return }
+        let parameters = stretchParameters
+        let input = sharpenedImage ?? denoisedImage ?? correctedImage ?? stackedImage
+        isProcessing = true
+        isStretching = true
+        statusMessage = "ストレッチ処理中..."
+        defer {
+            isStretching = false
+            isProcessing = false
+        }
+        do {
+            let result = try await StretchProcessor.apply(parameters, to: input)
+            try Task.checkCancellation()
+            try await ProjectImageCache.saveImage(
+                result, named: ProjectImageCache.stretchedImageFileName, in: projectCacheDirectoryURL())
+            stretchedImage = result
+            stretchedImageFileName = ProjectImageCache.stretchedImageFileName
+            savedStretch = .init(parameters: parameters, rotateClockwiseOnRestore: stackedImageRotation.map { !$0 })
+            persistProjectState()
+            statusMessage = "ストレッチが完了しました。"
+        } catch {
+            reportSharpeningError(error)
+        }
+    }
+
+    private func runAutoStretch() async {
+        guard !isProcessing else { return }
+        guard let input = sharpenedImage ?? denoisedImage ?? correctedImage ?? stackedImage else { return }
+        isProcessing = true
+        isStretching = true
+        statusMessage = "ストレッチを推定中..."
+        defer {
+            isStretching = false
+            isProcessing = false
+        }
+        do {
+            stretchParameters = try await StretchProcessor.estimatedParameters(
+                for: input, targetMedian: stretchParameters.autoTargetMedian)
+            persistProjectState()
+            statusMessage = "自動ストレッチを推定しました。"
+        } catch {
+            reportSharpeningError(error)
+        }
+    }
+
+    /// Auto-estimates display stretch parameters from the current preview source and
+    /// applies them immediately. Display-only: never touches the linear source data.
+    private func autoDisplayStretch() async {
+        guard !skipDisplayStretch, let source = previewImageForDisplay else { return }
+        do {
+            displayStretchParameters = try await StretchProcessor.estimatedParameters(
+                for: source, targetMedian: displayStretchParameters.autoTargetMedian)
+        } catch {
+            displayStretchParameters.method = .manualMTF
         }
     }
 
@@ -3415,6 +3631,7 @@ struct ContentView: View {
         if didRotateAnyImage {
             hasAppliedSingleRotation.toggle()
             resetPreviewZoom()
+            displayStretchPreviewImage = nil
             statusMessage =
                 shouldRotateBack
                 ? "画像の角度を元に戻しました。"

@@ -412,6 +412,11 @@ struct ProjectEditorState: Codable {
         let rotateClockwiseOnRestore: Bool?
     }
 
+    nonisolated struct SavedStretch: Codable, Equatable {
+        let parameters: StretchTransform.Parameters
+        let rotateClockwiseOnRestore: Bool?
+    }
+
     var hasSavedSession: Bool = false
     var selectedAssetIdentifiers: [String] = []
     var cachedImageFileNames: [String] = []
@@ -466,6 +471,8 @@ struct ProjectEditorState: Codable {
     var verticalAdjustment: Double = 0.00
     var showBeforeAfter: Bool = true
     var beforeAfterSplit: Double = 0.5
+    var stretchParameters: StretchTransform.Parameters = StretchTransform.Parameters()
+    var savedStretch: SavedStretch? = nil
 
     func restoredInOriginalOrientation(brushMaskResolution: Int) -> Self {
         guard hasAppliedSingleRotation == true else { return self }
