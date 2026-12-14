@@ -228,7 +228,7 @@ struct ContentView: View {
         if step >= 7, let sharpened { return sharpened }
         if step >= 6, let denoised { return denoised }
         if step >= 5, let corrected { return corrected }
-        if step == 1 || step == 2 { return base }
+        if (0...3).contains(step) { return base }
         return stacked ?? base
     }
 
