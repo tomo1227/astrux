@@ -5,6 +5,7 @@ struct ForegroundProtectionStepView: View {
     @Binding var brushMode: GroundBrushMode
     @Binding var brushSize: Double
     @Binding var brushStrength: Double
+    @Binding var detectionModel: GroundDetectionModel
     let canDetectGround: Bool
     let isDetectingGround: Bool
     let detectionMessage: String?
@@ -21,9 +22,23 @@ struct ForegroundProtectionStepView: View {
         VStack(alignment: .leading, spacing: 12) {
             Toggle("overview表示", isOn: $showOverview)
 
+            Picker("検出モデル", selection: $detectionModel) {
+                ForEach(GroundDetectionModel.allCases) { model in
+                    Text(model.rawValue).tag(model)
+                }
+            }
+            .pickerStyle(.segmented)
+            .disabled(isDetectingGround)
+
+            if let reason = detectionModel.unavailabilityReason {
+                Text(reason)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
             Button("地上を自動検出", systemImage: "wand.and.stars", action: onDetectGround)
                 .buttonStyle(.bordered)
-                .disabled(!canDetectGround || isDetectingGround)
+                .disabled(!canDetectGround || isDetectingGround || detectionModel.unavailabilityReason != nil)
 
             if !isDetectingGround, let detectionMessage {
                 Text(detectionMessage)

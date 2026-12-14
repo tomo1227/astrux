@@ -5,6 +5,16 @@ import Testing
 
 struct ProjectEditorStateTests {
     @MainActor
+    @Test(arguments: [nil, .skyWater, .sam3] as [GroundDetectionModel?])
+    func preservesGroundDetectionModelAndReadsLegacyState(model: GroundDetectionModel?) throws {
+        var state = ProjectEditorState()
+        state.groundDetectionModel = model
+        let data = try JSONEncoder().encode(state)
+        let restored = try JSONDecoder().decode(ProjectEditorState.self, from: data)
+        #expect(restored.groundDetectionModel == model)
+    }
+
+    @MainActor
     @Test func preservesDetectionPercentageAndReadsLegacyState() throws {
         var state = ProjectEditorState()
         state.starDetectionSensitivity = 1536

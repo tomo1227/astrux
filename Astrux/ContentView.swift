@@ -155,6 +155,7 @@ struct ContentView: View {
     @State private var strokeStartMask: [UInt8]?
     @State private var previousBrushLocation: CGPoint?
     @State private var isDetectingGround = false
+    @State private var groundDetectionModel = GroundDetectionModel.defaultModel
     @State private var groundDetectionMessage: String?
 
     @State private var manualGroundPoints = Array(repeating: 0.62, count: groundPointCount)
@@ -584,6 +585,10 @@ struct ContentView: View {
 
     private func withPersistenceObservers<Content: View>(_ view: Content) -> some View {
         view
+            .onChange(of: groundDetectionModel) { _, _ in
+                groundDetectionMessage = nil
+                persistProjectState()
+            }
             .onChange(of: brushMode) { _, _ in persistProjectState() }
             .onChange(of: brushSize) { _, _ in
                 persistProjectState()
@@ -1591,20 +1596,24 @@ struct ContentView: View {
 
         finishBrushStroke()
         let originalMask = groundBrushMask
+        let detectionModel = groundDetectionModel
         isDetectingGround = true
         groundDetectionMessage = nil
         defer { isDetectingGround = false }
 
         do {
-            let result = try await GroundMaskDetector.detect(in: input, resolution: Self.brushMaskResolution)
+            let result = try await GroundMaskDetector.detect(
+                in: input, resolution: Self.brushMaskResolution, model: detectionModel)
             guard let current = baseImage, currentStep == 2 else { return }
             #if os(macOS)
             let sameReference = current.cgImage === reference.cgImage && current.orientation == reference.orientation
             #else
             let sameReference = current === reference
             #endif
-            guard sameReference, originalMask == groundBrushMask, !brushStrokeStarted else {
-                groundDetectionMessage = String(localized: "基準画像かマスクが変更されたため、検出結果を適用しませんでした。")
+            guard sameReference, originalMask == groundBrushMask, !brushStrokeStarted,
+                detectionModel == groundDetectionModel
+            else {
+                groundDetectionMessage = String(localized: "基準画像、マスク、または検出モデルが変更されたため、検出結果を適用しませんでした。")
                 return
             }
             applyBrushMask(result.mask, recordHistory: true)
@@ -1914,6 +1923,7 @@ struct ContentView: View {
                 brushMode: $brushMode,
                 brushSize: $brushSize,
                 brushStrength: $brushStrength,
+                detectionModel: $groundDetectionModel,
                 canDetectGround: baseImage != nil && !isProcessing,
                 isDetectingGround: isDetectingGround,
                 detectionMessage: groundDetectionMessage,
@@ -2395,6 +2405,7 @@ struct ContentView: View {
                 from: savedSharpeningMethods + savedCorrectionMethods + savedDenoisingMethods,
                 matching: \.isSharpening)
             starProtection = state.starProtection ?? StarProtection()
+            groundDetectionModel = state.groundDetectionModel ?? GroundDetectionModel.defaultModel
             brushMode = state.brushMode
             brushSize = state.brushSize
             brushStrength = state.brushStrength
@@ -2415,6 +2426,7 @@ struct ContentView: View {
         } else {
             stackMode = project.settings.defaultStackMode
             starProtection = StarProtection()
+            groundDetectionModel = GroundDetectionModel.defaultModel
             groundStackMode = project.settings.defaultGroundStackMode ?? .median
             blendPolicy = project.settings.defaultBlendPolicy ?? .alphaBlend
             percentileValue = 0.85
@@ -2559,6 +2571,7 @@ struct ContentView: View {
         state.sharpeningMethods = sharpeningMethods
         state.savedSharpening = savedSharpening
         state.starProtection = starProtection
+        state.groundDetectionModel = groundDetectionModel
         state.brushMode = brushMode
         state.brushSize = brushSize
         state.brushStrength = brushStrength

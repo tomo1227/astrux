@@ -93,14 +93,53 @@ struct GroundMaskDetectorTests {
         #expect(input[3 * pixels - 1] > 2)
     }
 
+    @Test func sam3InputUsesItsOwnResolutionAndNormalization() throws {
+        let top = CIImage(color: CIColor(red: 1, green: 0, blue: 0))
+            .cropped(to: CGRect(x: 10, y: 21, width: 2, height: 1))
+        let bottom = CIImage(color: CIColor(red: 0, green: 0, blue: 1))
+            .cropped(to: CGRect(x: 10, y: 20, width: 2, height: 1))
+        let input = try SAM3GroundMaskDetector.makeInput(from: top.composited(over: bottom))
+        let pixels = 336 * 336
+        try #require(input.count == pixels * 3)
+        #expect(input[0] == 1)
+        #expect(input[pixels] == -1)
+        #expect(input[2 * pixels] == -1)
+        #expect(input[pixels - 1] == -1)
+        #expect(input[3 * pixels - 1] == 1)
+    }
+
+    @Test func sam3InvertsSkyProbabilitiesAndInterpolatesBoundaries() throws {
+        let mask = try SAM3GroundMaskDetector.groundMask(width: 2, height: 2, resolution: 4) { _, y in
+            y == 0 ? 100 : -100
+        }
+        #expect(
+            mask == [
+                0, 0, 0, 0,
+                64, 64, 64, 64,
+                191, 191, 191, 191,
+                255, 255, 255, 255,
+            ])
+    }
+
+    @Test func sam3RejectsNonFiniteLogitsAndInvalidDimensions() {
+        #expect(throws: GroundMaskDetector.Failure.self) {
+            try SAM3GroundMaskDetector.groundMask(width: 1, height: 1, resolution: 1) { _, _ in .nan }
+        }
+        #expect(throws: GroundMaskDetector.Failure.self) {
+            try SAM3GroundMaskDetector.groundMask(width: 0, height: 1, resolution: 1) { _, _ in 0 }
+        }
+    }
+
     #if os(macOS)
-    @Test(.enabled(if: Bundle.main.url(forResource: "SkyWaterSeg", withExtension: "mlmodelc") != nil))
-    func bundledModelSeparatesSkyAndGroundInNightPhoto() async throws {
+    @Test(arguments: GroundDetectionModel.allCases.filter { $0.unavailabilityReason == nil })
+    func bundledModelSeparatesSkyAndGroundInNightPhoto(model: GroundDetectionModel) async throws {
         let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let image = try #require(CIImage(contentsOf: root.appending(path: "testdata/stack/img1.jpg")))
-        let result = try await GroundMaskDetector.detect(in: image, resolution: 128)
+        let result = try await GroundMaskDetector.detect(in: image, resolution: 128, model: model)
         #if arch(arm64)
-        if #available(macOS 27, *),
+        if model == .sam3 {
+            #expect(result.engine == .sam3)
+        } else if #available(macOS 27, *),
             Bundle.main.url(forResource: "SkyWaterModels", withExtension: "bundle") != nil
         {
             #expect(result.engine == .coreAI)
@@ -109,8 +148,8 @@ struct GroundMaskDetectorTests {
         }
         #endif
         try #require(result.mask.count == 128 * 128)
-        #expect(result.mask[16 * 128 + 64] == 0)
-        #expect(result.mask[116 * 128 + 64] == 255)
+        #expect(result.mask[16 * 128 + 64] < 32)
+        #expect(result.mask[116 * 128 + 64] > 223)
         #expect(result.mask.contains { $0 > 0 && $0 < 255 })
     }
     #endif

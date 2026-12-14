@@ -98,6 +98,22 @@ Xcodeで [Astrux.xcodeproj](./Astrux.xcodeproj) を開き、実行先に `My Mac
 
 ### 地上検出モデルの組み込み
 
+「地上を保護する」ステップの「検出モデル」で、SkyWater-SegとSAM 3を切り替えられます。選択はプロジェクトごとに保存されます。未選択のプロジェクトではSkyWater-Segが初期選択され、保存済みの選択はそのまま復元されます。モデル未同梱や非対応OSの場合は理由を表示し、自動検出ボタンを無効にします。明示的に選択したモデルを別モデルへ自動で変更することはありません。
+
+#### SAM 3（Apple Silicon / OS 27以降）
+
+[SAM 3](https://huggingface.co/facebook/sam3) の利用条件に同意してアクセス承認を受けたアカウントで、`hf auth login` を実行してください。トークンをソースコードやコマンド引数に記載する必要はありません。Xcode 27以降と `uv` を用意し、次のコマンドでモデルを生成します。
+
+```sh
+uv run --python 3.12 tools/export_sam3_model.py
+```
+
+Apple公式の [Core AI Models](https://github.com/apple/coreai-models/tree/505a54a4f578ad91c98be20f0570266178692d77/models/sam3) の変換処理を利用し、336×336入力・圧縮済みの軽量版（約612MB）を `Astrux/SAM3GroundModels.bundle` に生成します。初回は数GBのダウンロードとモデルの変換が必要です。生成が完了してからアプリをビルドしてください。再生成する場合は既存のバンドルを先にプロジェクト外へ移動します。初回の地上検出時にも、端末向けのモデル最適化に時間がかかります。
+
+Apple SiliconのmacOS 27以降、iOS・iPadOS 27以降では、SAM 3で `"sky"` を検出し、その確率を反転して地上マスクにします。写真もプロンプトも端末外へ送信しません。SAM 3の推論に失敗した場合はエラーを表示し、別モデルへ黙って切り替えることはありません。モデルの配布時にはSAM 3のライセンス条件を確認してください。
+
+#### SkyWater-Seg（OS 26.5向けの互換モデル）
+
 学習済みモデルはリポジトリに含めていません。Xcode 27以降を用意し、`uv` で以下を実行してからビルドします。
 
 ```sh
@@ -108,3 +124,5 @@ uv run --no-project --python 3.12 \
 ```
 
 このコマンドは [SkyWater-Seg](https://huggingface.co/Realcat/skywater_seg) の固定版を取得し、`SkyWaterSeg.mlpackage` と `SkyWaterModels.bundle` 内の `SkyWaterSeg.aimodel` を生成します。Core AI対応環境ではCore AIを優先し、使えない場合はCore MLに切り替わります。Core ML形式だけを生成するには末尾に `--core-ml-only` を追加してください。どちらの場合も推論は端末内で行い、写真は送信しません。モデルなしでも手描きマスクとスタックは使えます。
+
+SkyWater-SegはOS 26.5でも使用でき、OS 27以降でも手動で選択できます。SAM 3と併用して同梱しても構いません。
