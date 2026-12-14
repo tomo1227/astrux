@@ -1,8 +1,13 @@
+import CoreImage
 import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
 nonisolated enum ImportedImageSource {
+    #if !os(macOS)
+    private static let rawContext = CIContext(options: [.cacheIntermediates: false])
+    #endif
+
     static func make(data: Data, fileName: String? = nil) -> CGImageSource? {
         let fileExtension = fileName.map { URL(fileURLWithPath: $0).pathExtension } ?? ""
         let type = UTType(filenameExtension: fileExtension)
@@ -14,10 +19,60 @@ nonisolated enum ImportedImageSource {
             }
         return CGImageSourceCreateWithData(data as CFData, options)
     }
+
+    static func isRaw(fileName: String) -> Bool {
+        let fileExtension = URL(fileURLWithPath: fileName).pathExtension
+        return UTType(filenameExtension: fileExtension)?.conforms(to: .rawImage) == true
+    }
+
+    static func decode(data: Data, fileName: String? = nil) -> StackImage? {
+        #if os(macOS)
+        return StackImage(data: data, fileName: fileName)
+        #else
+        let fileExtension = fileName.map { URL(fileURLWithPath: $0).pathExtension } ?? ""
+        if let type = UTType(filenameExtension: fileExtension), type.conforms(to: .rawImage) {
+            return decodeRaw(data: data, type: type)
+        }
+        return UIImage(data: data)
+        #endif
+    }
+
+    #if !os(macOS)
+    private static func decodeRaw(data: Data, type: UTType) -> StackImage? {
+        guard let filter = CIRAWFilter(imageData: data, identifierHint: type.identifier),
+            let image = filter.outputImage,
+            !image.extent.isEmpty, !image.extent.isInfinite,
+            let rendered = rawContext.createCGImage(
+                image, from: image.extent.integral, format: .RGBA16, colorSpace: image.colorSpace)
+        else { return nil }
+        return UIImage(cgImage: rendered)
+    }
+
+    static func decodePickedImage(
+        data: Data, fileName: String, supportedContentTypes: [UTType]
+    ) -> (image: StackImage, fileName: String)? {
+        if let image = decode(data: data, fileName: fileName) {
+            return (image, fileName)
+        }
+        let systemTypes = (CGImageSourceCopyTypeIdentifiers() as NSArray).compactMap { identifier -> UTType? in
+            guard let identifier = identifier as? String else { return nil }
+            return UTType(identifier)
+        }
+        for type in supportedContentTypes + systemTypes where type.conforms(to: .rawImage) {
+            guard let fileExtension = type.preferredFilenameExtension,
+                UTType(filenameExtension: fileExtension) == type
+            else { continue }
+            if let image = autoreleasepool(invoking: { decodeRaw(data: data, type: type) }) {
+                let rawFileName = "\((fileName as NSString).deletingPathExtension).\(fileExtension)"
+                return (image, rawFileName)
+            }
+        }
+        return nil
+    }
+    #endif
 }
 
 #if os(macOS)
-import CoreImage
 
 nonisolated struct StackImage: Sendable {
     let cgImage: CGImage

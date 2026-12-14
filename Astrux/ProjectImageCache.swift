@@ -42,11 +42,7 @@ nonisolated enum ProjectImageCache {
             do {
                 let data = try Data(contentsOf: url)
                 let displayName = hasMatchingNames ? displayNames[index] : "元ファイル名不明_\(index + 1)"
-                #if os(macOS)
-                let image = StackImage(data: data, fileName: displayName)
-                #else
-                let image = StackImage(data: data)
-                #endif
+                let image = ImportedImageSource.decode(data: data, fileName: displayName)
                 guard let image else {
                     logger.error("Could not decode cached image \(name)")
                     continue
