@@ -108,7 +108,6 @@ struct ContentView: View {
     @State private var sharpeningErrorMessage = ""
     @State private var stackErrorTitle = "スタックに失敗しました"
     @State private var stackErrorMessage: String?
-    @State private var showingAlignmentPreview = false
 
     @State private var isProcessing = false
     @State private var isImportingImages = false
@@ -455,13 +454,6 @@ struct ContentView: View {
             } else {
                 ContentUnavailableView("比較できる画像がありません", systemImage: "chart.bar.xaxis")
             }
-        }
-        .sheet(isPresented: $showingAlignmentPreview) {
-            let order = stackImageOrder
-            AlignmentPreviewView(
-                images: order.map { sourceImages[$0] }, frameNumbers: order.map { $0 + 1 },
-                groundBrushMask: groundBrushMask, brushMaskResolution: Self.brushMaskResolution
-            )
         }
         .alert("画像処理に失敗しました", isPresented: $showingSharpeningError) {
             Button("OK", role: .cancel) {}
@@ -1958,52 +1950,44 @@ struct ContentView: View {
             )
             .disabled(isProcessing)
         case 4:
-            VStack(alignment: .leading, spacing: 12) {
-                Button("位置合わせを確認", systemImage: "scope") {
-                    showingAlignmentPreview = true
+            StackSettingsStepView(
+                beginnerPreset: $beginnerPreset,
+                selectedCustomPresetID: $selectedCustomPresetID,
+                skyStackMode: $stackMode,
+                groundStackMode: $groundStackMode,
+                skySampling: starProtection.sampling,
+                blendPolicy: $blendPolicy,
+                percentileValue: $percentileValue,
+                sigmaClipSigma: $sigmaClipSigma,
+                weightedStarBoost: $weightedStarBoost,
+                featherRadius: $featherRadius,
+                exposureCompensation: $exposureCompensation,
+                defaultRecommendation: defaultCustomStackPreset?.recommendation
+                    ?? appSettings.defaultBeginnerPreset.recommendation,
+                sourceImageCount: sourceImages.count,
+                estimatedNoisePercent: estimatedNoisePercent,
+                isProcessing: isProcessing,
+                customPresets: appSettings.customStackPresets,
+                canSaveCurrentAsCustomPreset: canSaveCurrentAsCustomPreset,
+                onApplyPreset: { preset in
+                    applyBeginnerPreset(preset)
+                },
+                onApplyCustomPreset: { presetID in
+                    applyCustomPreset(id: presetID)
+                },
+                onSaveCurrentAsCustomPreset: { name in
+                    saveCurrentAsCustomPreset(named: name)
+                },
+                onStartStack: {
+                    Task { await stackSelectedImages() }
                 }
-                .buttonStyle(.bordered)
-                .disabled(isProcessing || sourceImages.count < 2)
+            )
 
-                StackSettingsStepView(
-                    beginnerPreset: $beginnerPreset,
-                    selectedCustomPresetID: $selectedCustomPresetID,
-                    skyStackMode: $stackMode,
-                    groundStackMode: $groundStackMode,
-                    skySampling: starProtection.sampling,
-                    blendPolicy: $blendPolicy,
-                    percentileValue: $percentileValue,
-                    sigmaClipSigma: $sigmaClipSigma,
-                    weightedStarBoost: $weightedStarBoost,
-                    featherRadius: $featherRadius,
-                    exposureCompensation: $exposureCompensation,
-                    defaultRecommendation: defaultCustomStackPreset?.recommendation
-                        ?? appSettings.defaultBeginnerPreset.recommendation,
-                    sourceImageCount: sourceImages.count,
-                    estimatedNoisePercent: estimatedNoisePercent,
-                    isProcessing: isProcessing,
-                    customPresets: appSettings.customStackPresets,
-                    canSaveCurrentAsCustomPreset: canSaveCurrentAsCustomPreset,
-                    onApplyPreset: { preset in
-                        applyBeginnerPreset(preset)
-                    },
-                    onApplyCustomPreset: { presetID in
-                        applyCustomPreset(id: presetID)
-                    },
-                    onSaveCurrentAsCustomPreset: { name in
-                        saveCurrentAsCustomPreset(named: name)
-                    },
-                    onStartStack: {
-                        Task { await stackSelectedImages() }
-                    }
-                )
-
-                if stackedImage != nil, baseImage != nil {
-                    Toggle("Before / After プレビュー", isOn: $showBeforeAfter)
-                }
-
-                Color.clear.frame(height: 18)
+            if stackedImage != nil, baseImage != nil {
+                Toggle("Before / After プレビュー", isOn: $showBeforeAfter)
             }
+
+            Color.clear.frame(height: 18)
         case 5:
             CorrectionStepView(
                 methods: $correctionMethods, showBeforeAfter: $showBeforeAfter, hasStack: stackedImage != nil,
