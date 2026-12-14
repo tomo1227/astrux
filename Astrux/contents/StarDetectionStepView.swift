@@ -1,8 +1,8 @@
 import SwiftUI
 
 struct StarDetectionStepView: View {
-    @Binding var starDetectionMaxDimension: Double
-    let defaultStarDetectionMaxDimension: Double
+    @Binding var starDetectionPercentage: Double
+    let defaultStarDetectionPercentage: Double
     @Binding var starTapSelectionMode: StarTapSelectionMode
     @Binding var starTapSelectionRadius: Double
     let lastDetectedStarMaxDimension: Double?
@@ -32,9 +32,11 @@ struct StarDetectionStepView: View {
             Text("自動検出")
                 .font(.subheadline.weight(.semibold))
 
-            Text("検出解像度: \(Int(starDetectionMaxDimension.rounded()))")
-            Slider(value: $starDetectionMaxDimension, in: 512...4096, step: 64)
-                .resetSliderOnDoubleClick($starDetectionMaxDimension, to: defaultStarDetectionMaxDimension)
+            Text("検出解像度: \(Int(starDetectionPercentage.rounded()))%")
+            ResettableSlider(
+                value: $starDetectionPercentage, range: 1...100, step: 1,
+                defaultValue: defaultStarDetectionPercentage
+            )
 
             HStack(spacing: 12) {
                 Button(action: onRedetect) {
@@ -64,10 +66,15 @@ struct StarDetectionStepView: View {
                 }
             }
             .pickerStyle(.segmented)
+            #if os(macOS)
+            .labelsHidden()
+            #endif
 
             Text("適用半径: \(Int(starTapSelectionRadius.rounded()))")
-            Slider(value: $starTapSelectionRadius, in: 4...48, step: 1)
-                .resetSliderOnDoubleClick($starTapSelectionRadius, to: ProjectEditorState().starTapSelectionRadius)
+            ResettableSlider(
+                value: $starTapSelectionRadius, range: ProjectEditorState.starTapSelectionRadiusRange, step: 1,
+                defaultValue: ProjectEditorState().starTapSelectionRadius
+            )
 
             HStack(spacing: 10) {
                 Button {

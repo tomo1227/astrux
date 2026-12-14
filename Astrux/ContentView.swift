@@ -8,6 +8,7 @@
 import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
+import os
 
 #if os(macOS)
 import AppKit
@@ -135,6 +136,7 @@ struct ContentView: View {
     @State private var manualTopic: ManualTopic?
     @State private var isDetectingStars = false
     @State private var starDetectionMaxDimension = 1536.0
+    @State private var starDetectionPercentage: Double?
     @State private var starTapSelectionMode: StarTapSelectionMode = .deselect
     @State private var starTapSelectionRadius = 12.0
     @State private var lastDetectedStarMaxDimension: Double?
@@ -275,6 +277,23 @@ struct ContentView: View {
 
     private var defaultStarDetectionMaxDimension: Double {
         min(max(appSettings.defaultStarDetectionMaxDimension, 512), 4096)
+    }
+
+    private var baseImagePixelSize: CGSize? {
+        guard let baseImage, let image = ImageStackProcessor.normalizedCIImage(from: baseImage) else { return nil }
+        let extent = image.extent.integral
+        guard !extent.isEmpty, !extent.isInfinite else { return nil }
+        return extent.size
+    }
+
+    private func starDetectionPercentage(for dimension: Double) -> Double {
+        guard let size = baseImagePixelSize else { return 100 }
+        return StarDetectProcessor.percentage(
+            forMaxDimension: dimension, imageLongSide: Int(max(size.width, size.height)))
+    }
+
+    private var currentStarDetectionPercentage: Double {
+        min(max(starDetectionPercentage ?? starDetectionPercentage(for: starDetectionMaxDimension), 1), 100).rounded()
     }
 
     private var defaultCustomStackPreset: UserStackPreset? {
@@ -573,6 +592,7 @@ struct ContentView: View {
             .onChange(of: brushStrength) { _, _ in persistProjectState() }
             .onChange(of: showStarOverview) { _, _ in persistProjectState() }
             .onChange(of: starDetectionMaxDimension) { _, _ in persistProjectState() }
+            .onChange(of: starDetectionPercentage) { _, _ in persistProjectState() }
             .onChange(of: starTapSelectionMode) { _, _ in persistProjectState() }
             .onChange(of: starTapSelectionRadius) { _, _ in
                 persistProjectState()
@@ -1048,7 +1068,7 @@ struct ContentView: View {
         if isSharpening { return "画像処理中..." }
         if isImportingImages { return "画像を読み込み中..." }
         if isProcessing, isHydratingProjectState { return "画像を復元中..." }
-        return isProcessing ? "スタック処理中..." : "DoGで星を検出中..."
+        return isProcessing ? "スタック処理中..." : "星を検出中..."
     }
 
     private func singleFingerDragHandler() -> ((CGPoint, CGSize) -> Void)? {
@@ -1514,20 +1534,39 @@ struct ContentView: View {
         }
 
         if !force, !detectedStars.isEmpty { return }
+        guard let pixelSize = baseImagePixelSize else {
+            sharpeningErrorMessage = StarDetectProcessor.ResolutionFailure.invalidImage.localizedDescription
+            showingSharpeningError = true
+            return
+        }
+        let maxDimension = StarDetectProcessor.maxDimension(
+            forPercentage: currentStarDetectionPercentage, imageLongSide: Int(max(pixelSize.width, pixelSize.height)))
+        do {
+            try StarDetectProcessor.validateResolution(imageSize: pixelSize, maxDimension: maxDimension)
+        } catch {
+            sharpeningErrorMessage = error.localizedDescription
+            showingSharpeningError = true
+            return
+        }
+        isDetectingStars = true
+        defer { isDetectingStars = false }
+        let points: [StarPoint]
+        do {
+            points = try await Task.detached(priority: .userInitiated) {
+                try ImageStackProcessor.detectStarsDoG(from: image, maxDimension: maxDimension)
+            }.value
+        } catch {
+            sharpeningErrorMessage = "星検出に失敗しました: \(error.localizedDescription)"
+            showingSharpeningError = true
+            return
+        }
         if force, !detectedStars.isEmpty {
             pushStarSelectionUndoSnapshotIfNeeded()
         }
-
-        isDetectingStars = true
-        defer { isDetectingStars = false }
-        let maxDimension = Int(starDetectionMaxDimension.rounded())
-        let points = await Task.detached(priority: .userInitiated) {
-            ImageStackProcessor.detectStarsDoG(from: image, maxDimension: maxDimension)
-        }.value
         lastDetectedStarMaxDimension = Double(maxDimension)
 
-        let width = max(image.size.width, 1)
-        let height = max(image.size.height, 1)
+        let width = pixelSize.width
+        let height = pixelSize.height
         detectedStars = points.map { point in
             DetectedStarState(
                 x: min(max(Double(point.x) / Double(width), 0), 1),
@@ -1851,7 +1890,7 @@ struct ContentView: View {
                     selection: $selectedItems,
                     maxSelectionCount: appSettings.maxImportSelectionCount,
                     matching: .images,
-                    preferredItemEncoding: .automatic
+                    preferredItemEncoding: .current
                 ) {
                     Label("写真を選択", systemImage: "photo.on.rectangle.angled")
                         .prominentButtonForeground()
@@ -1863,8 +1902,10 @@ struct ContentView: View {
             }
         case 1:
             StarDetectionStepView(
-                starDetectionMaxDimension: $starDetectionMaxDimension,
-                defaultStarDetectionMaxDimension: defaultStarDetectionMaxDimension,
+                starDetectionPercentage: Binding(
+                    get: { currentStarDetectionPercentage },
+                    set: { starDetectionPercentage = $0 }),
+                defaultStarDetectionPercentage: starDetectionPercentage(for: defaultStarDetectionMaxDimension),
                 starTapSelectionMode: $starTapSelectionMode,
                 starTapSelectionRadius: $starTapSelectionRadius,
                 lastDetectedStarMaxDimension: lastDetectedStarMaxDimension,
@@ -2134,7 +2175,7 @@ struct ContentView: View {
     }
     #endif
 
-    @concurrent private static func readImageFile(at url: URL) async throws
+    @concurrent private static func readImageFile(at url: URL, fileName: String? = nil) async throws
         -> sending (StackImage, Data, [CFString: Any])
     {
         #if os(macOS)
@@ -2144,18 +2185,14 @@ struct ContentView: View {
         }
         #endif
         let data = try Data(contentsOf: url)
-        let (image, properties) = try decodeImportedImage(data, fileName: url.lastPathComponent)
+        let (image, properties) = try decodeImportedImage(data, fileName: fileName ?? url.lastPathComponent)
         return (image, data, properties)
     }
 
     private nonisolated static func decodeImportedImage(
         _ data: Data, fileName: String? = nil
     ) throws -> (StackImage, [CFString: Any]) {
-        #if os(macOS)
-        let image = StackImage(data: data, fileName: fileName)
-        #else
-        let image = StackImage(data: data)
-        #endif
+        let image = ImportedImageSource.decode(data: data, fileName: fileName)
         guard let image else {
             throw CocoaError(.fileReadCorruptFile)
         }
@@ -2163,10 +2200,37 @@ struct ContentView: View {
     }
 
     #if !os(macOS)
-    @concurrent private static func readSelectedImageData(_ data: Data) async throws
+    @concurrent private static func readSelectedImageData(_ data: Data, fileName: String) async throws
         -> sending (StackImage, [CFString: Any])
     {
-        try decodeImportedImage(data)
+        try decodeImportedImage(data, fileName: fileName)
+    }
+
+    private nonisolated static func decodePickedImage(
+        _ data: Data, fileName: String, supportedContentTypes: [UTType]
+    ) throws -> (StackImage, [CFString: Any], String) {
+        guard
+            let decoded = ImportedImageSource.decodePickedImage(
+                data: data, fileName: fileName, supportedContentTypes: supportedContentTypes)
+        else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return (decoded.image, imageProperties(from: data, fileName: decoded.fileName) ?? [:], decoded.fileName)
+    }
+
+    @concurrent private static func readPickedImageData(
+        _ data: Data, fileName: String, supportedContentTypes: [UTType]
+    ) async throws -> sending (StackImage, [CFString: Any], String) {
+        try decodePickedImage(data, fileName: fileName, supportedContentTypes: supportedContentTypes)
+    }
+
+    @concurrent private static func readPickedImageFile(
+        at url: URL, fileName: String, supportedContentTypes: [UTType]
+    ) async throws -> sending (StackImage, Data, [CFString: Any], String) {
+        let data = try Data(contentsOf: url)
+        let (image, properties, resolvedName) = try decodePickedImage(
+            data, fileName: fileName, supportedContentTypes: supportedContentTypes)
+        return (image, data, properties, resolvedName)
     }
 
     private func loadSelectedImages(_ items: [PhotosPickerItem]) async {
@@ -2183,39 +2247,61 @@ struct ContentView: View {
         var loadedNames: [String] = []
         var loadedProperties: [[CFString: Any]] = []
         var loadedIdentifiers: [String] = []
+        var failureDetail: String?
+        let logger = Logger(subsystem: "Astrux", category: "PhotoImport")
 
         for (index, item) in items.enumerated() {
-            if let pickedFile = try? await item.loadTransferable(type: PickedImageFile.self),
-                let (image, data, properties) = try? await Self.readImageFile(at: pickedFile.url)
-            {
-                loaded.append(image)
-                loadedData.append(data)
-                loadedNames.append(pickedFile.url.lastPathComponent)
-                loadedProperties.append(properties)
-            } else if let data = try? await item.loadTransferable(type: Data.self),
-                let (image, properties) = try? await Self.readSelectedImageData(data)
-            {
-                loaded.append(image)
-                loadedData.append(data)
-                loadedNames.append(resolveDisplayName(for: item, fallbackIndex: index))
-                loadedProperties.append(properties)
-            } else {
+            let displayName = resolveDisplayName(for: item, fallbackIndex: index)
+            let contentTypes = item.supportedContentTypes
+            var result: (StackImage, Data, [CFString: Any], String)?
+            var itemError: String?
+            do {
+                if let pickedFile = try await item.loadTransferable(type: PickedImageFile.self) {
+                    let pickedName =
+                        UTType(filenameExtension: pickedFile.url.pathExtension)?.conforms(to: .image) == true
+                        ? pickedFile.url.lastPathComponent : displayName
+                    result = try await Self.readPickedImageFile(
+                        at: pickedFile.url, fileName: pickedName, supportedContentTypes: contentTypes)
+                }
+            } catch {
+                itemError = error.localizedDescription
+                logger.error("Could not import photo file: \(error.localizedDescription)")
+            }
+            if result == nil {
+                do {
+                    if let data = try await item.loadTransferable(type: Data.self) {
+                        let (image, properties, name) = try await Self.readPickedImageData(
+                            data, fileName: displayName, supportedContentTypes: contentTypes)
+                        result = (image, data, properties, name)
+                    }
+                } catch {
+                    itemError = error.localizedDescription
+                    logger.error("Could not import photo data: \(error.localizedDescription)")
+                }
+            }
+            guard let (image, data, properties, name) = result else {
+                failureDetail = itemError ?? "写真データを取得できませんでした。"
                 continue
             }
+            loaded.append(image)
+            loadedData.append(data)
+            loadedNames.append(name)
+            loadedProperties.append(properties)
             if let identifier = item.itemIdentifier {
                 loadedIdentifiers.append(identifier)
             }
         }
 
         guard !loaded.isEmpty else {
-            showFileError("選択した写真を読み込めませんでした。")
+            showFileError("選択した写真を読み込めませんでした: \(failureDetail ?? "原因を特定できませんでした。")")
             return
         }
         await applyImportedImages(
             loaded, data: loadedData, names: loadedNames, properties: loadedProperties,
             assetIdentifiers: loadedIdentifiers)
         if loaded.count != items.count, !showingFileError {
-            showFileError("選択した写真のうち\(items.count - loaded.count)枚を読み込めませんでした。")
+            showFileError(
+                "選択した写真のうち\(items.count - loaded.count)枚を読み込めませんでした: \(failureDetail ?? "原因を特定できませんでした。")")
         }
     }
     #endif
@@ -2276,9 +2362,10 @@ struct ContentView: View {
             detectedStars = state.detectedStars
             lastDetectedStarMaxDimension = state.lastDetectedStarMaxDimension
             starTapSelectionMode = state.starTapSelectionMode
-            starTapSelectionRadius = min(max(state.starTapSelectionRadius, 4), 48)
+            starTapSelectionRadius = state.restoredStarTapSelectionRadius
             clearStarSelectionHistory()
             let restoredSensitivity = state.starDetectionSensitivity
+            starDetectionPercentage = state.starDetectionPercentage
             if restoredSensitivity < 128 {
                 // 旧バージョン(0.20...0.95)保存値は新UIの既定へフォールバック。
                 starDetectionMaxDimension = defaultStarDetectionMaxDimension
@@ -2366,6 +2453,7 @@ struct ContentView: View {
             showOverview = true
             showStarOverview = true
             starDetectionMaxDimension = defaultStarDetectionMaxDimension
+            starDetectionPercentage = nil
             starTapSelectionMode = .deselect
             starTapSelectionRadius = 12
             detectedStars = []
@@ -2379,6 +2467,20 @@ struct ContentView: View {
         refreshBrushOverlayImage()
 
         #if !os(macOS)
+        if !cachedImageFileNames.isEmpty,
+            state.sourceImageNames.count == cachedImageFileNames.count,
+            state.sourceImageNames.contains(where: ImportedImageSource.isRaw)
+        {
+            let cached = await ProjectImageCache.loadImages(
+                named: cachedImageFileNames, displayNames: state.sourceImageNames, in: projectCacheDirectoryURL())
+            guard !Task.isCancelled else { return }
+            if cached.count == cachedImageFileNames.count {
+                applyCachedImages(cached)
+                isHydratingProjectState = false
+                await restoreStackedImageIfNeeded()
+                return
+            }
+        }
         if !selectedAssetIdentifiers.isEmpty {
             await loadImagesFromSavedAssets(selectedAssetIdentifiers)
             if !sourceImages.isEmpty {
@@ -2440,7 +2542,14 @@ struct ContentView: View {
             state.sourceImageNames = importedImageNames
         }
         state.detectedStars = detectedStars
-        state.starDetectionSensitivity = starDetectionMaxDimension
+        if starDetectionPercentage != nil, let size = baseImagePixelSize {
+            state.starDetectionSensitivity = Double(
+                StarDetectProcessor.maxDimension(
+                    forPercentage: currentStarDetectionPercentage, imageLongSide: Int(max(size.width, size.height))))
+        } else {
+            state.starDetectionSensitivity = starDetectionMaxDimension
+        }
+        state.starDetectionPercentage = starDetectionPercentage
         state.lastDetectedStarMaxDimension = lastDetectedStarMaxDimension
         state.starTapSelectionMode = starTapSelectionMode
         state.starTapSelectionRadius = starTapSelectionRadius
@@ -2604,7 +2713,10 @@ struct ContentView: View {
             statusMessage = "キャッシュから画像を復元できませんでした。"
             return
         }
+        applyCachedImages(loaded)
+    }
 
+    private func applyCachedImages(_ loaded: [ProjectImageCache.CachedImage]) {
         sourceImages = loaded.map(\.image)
         sourceImageNames = loaded.map(\.name)
         sourceImageProperties = loaded.map(\.properties)
@@ -2712,7 +2824,12 @@ struct ContentView: View {
     private func loadImagePayload(from asset: PHAsset) async -> (
         image: UIImage, name: String, exif: PhotoExifSummary, properties: [CFString: Any]
     )? {
-        await withCheckedContinuation { continuation in
+        let resources = PHAssetResource.assetResources(for: asset)
+        let name =
+            resources.first(where: { $0.type == .photo || $0.type == .fullSizePhoto })?.originalFilename
+            ?? resources.first?.originalFilename
+            ?? "復元画像"
+        let data: Data? = await withCheckedContinuation { continuation in
             let options = PHImageRequestOptions()
             options.version = .current
             options.deliveryMode = .highQualityFormat
@@ -2720,23 +2837,17 @@ struct ContentView: View {
             options.isNetworkAccessAllowed = true
 
             PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) { data, _, _, _ in
-                guard let data,
-                    let image = UIImage(data: data)
-                else {
-                    continuation.resume(returning: nil)
-                    return
-                }
-
-                let resources = PHAssetResource.assetResources(for: asset)
-                let name =
-                    resources.first(where: { $0.type == .photo || $0.type == .fullSizePhoto })?.originalFilename
-                    ?? resources.first?.originalFilename
-                    ?? "復元画像"
-
-                let properties = Self.imageProperties(from: data) ?? [:]
-                let exif = exifSummary(from: properties)
-                continuation.resume(returning: (image: image, name: name, exif: exif, properties: properties))
+                continuation.resume(returning: data)
             }
+        }
+        guard let data else { return nil }
+        do {
+            let (image, properties) = try await Self.readSelectedImageData(data, fileName: name)
+            return (image: image, name: name, exif: exifSummary(from: properties), properties: properties)
+        } catch {
+            Logger(subsystem: "Astrux", category: "PhotoImport").error(
+                "Could not decode restored photo: \(error.localizedDescription)")
+            return nil
         }
     }
 

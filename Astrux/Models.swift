@@ -401,6 +401,12 @@ struct AppSettings: Codable {
 }
 
 struct ProjectEditorState: Codable {
+    #if os(macOS)
+    static let starTapSelectionRadiusRange: ClosedRange<Double> = 4...96
+    #else
+    static let starTapSelectionRadiusRange: ClosedRange<Double> = 4...48
+    #endif
+
     nonisolated struct SavedSharpening: Codable, Equatable {
         let methods: [SharpeningMethod]
         let rotateClockwiseOnRestore: Bool?
@@ -415,11 +421,18 @@ struct ProjectEditorState: Codable {
     var detectedStars: [DetectedStarState] = []
     // 現在は --max-dimension 相当の値を保存する。
     var starDetectionSensitivity: Double = 1536
+    var starDetectionPercentage: Double?
     // 最後に星検出を実行したときの解像度。
     var lastDetectedStarMaxDimension: Double?
     // Step1(星検出) のタップ適用モードと半径。
     var starTapSelectionMode: StarTapSelectionMode = .deselect
     var starTapSelectionRadius: Double = 12
+    var restoredStarTapSelectionRadius: Double {
+        min(
+            max(starTapSelectionRadius, Self.starTapSelectionRadiusRange.lowerBound),
+            Self.starTapSelectionRadiusRange.upperBound
+        )
+    }
     var showStarOverview: Bool = true
     var stackMode: StackMode = .mean
     var groundStackMode: StackMode? = .median

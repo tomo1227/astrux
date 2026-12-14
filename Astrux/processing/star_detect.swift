@@ -3,16 +3,62 @@ import CoreGraphics
 import Foundation
 
 nonisolated struct StarDetectProcessor {
-    static func detectStarsDoG(from cgImage: CGImage, maxDimension: Int) -> [StarPoint] {
+    static func percentage(forMaxDimension dimension: Double, imageLongSide: Int) -> Double {
+        min(max((dimension / Double(imageLongSide) * 100).rounded(), 1), 100)
+    }
+
+    static func maxDimension(forPercentage percentage: Double, imageLongSide: Int) -> Int {
+        max(1, Int((Double(imageLongSide) * min(max(percentage, 1), 100) / 100).rounded()))
+    }
+
+    enum ResolutionFailure: LocalizedError {
+        case invalidImage
+        case imageTooLarge
+        case insufficientMemory
+        case processingFailed
+
+        var errorDescription: String? {
+            switch self {
+            case .invalidImage:
+                "星検出に使用する画像を読み込めませんでした。"
+            case .imageTooLarge:
+                "検出画像が大きすぎます。検出解像度を下げてください。"
+            case .insufficientMemory:
+                "星検出に必要なメモリが不足しています。検出解像度を下げてください。"
+            case .processingFailed:
+                "星検出用の画像を処理できませんでした。検出解像度を下げて再度お試しください。"
+            }
+        }
+    }
+
+    static func validateResolution(
+        imageSize: CGSize, maxDimension: Int,
+        availableMemory: UInt64? = ImageProcessingMemory.availableBytes ?? ProcessInfo.processInfo.physicalMemory / 2
+    ) throws {
+        guard imageSize.width.isFinite, imageSize.height.isFinite, imageSize.width > 0, imageSize.height > 0,
+            maxDimension > 0
+        else { throw ResolutionFailure.invalidImage }
+        let scale = min(1, CGFloat(maxDimension) / max(imageSize.width, imageSize.height))
+        let width = max(1, (imageSize.width * scale).rounded())
+        let height = max(1, (imageSize.height * scale).rounded())
+        let pixels = width * height
+        guard pixels <= 160_000_000 else { throw ResolutionFailure.imageTooLarge }
+        // Include detection buffers, the full-size rendered input, and working-memory headroom.
+        let requiredBytes = Double(pixels) * 64 + Double(imageSize.width * imageSize.height) * 4 + 256 * 1024 * 1024
+        if let availableMemory, Double(availableMemory) < requiredBytes {
+            throw ResolutionFailure.insufficientMemory
+        }
+    }
+
+    static func detectStarsDoG(from cgImage: CGImage, maxDimension: Int) throws -> [StarPoint] {
         // Rust CLIの --max-dimension 相当で検出解像度を制御する。
-        let clampedMaxDimension = max(512, min(maxDimension, 4096))
         guard
             let (grayImage, downScale) = makeGrayImage(
                 from: cgImage,
-                detectMaxSide: CGFloat(clampedMaxDimension)
+                maxDimension: maxDimension
             )
         else {
-            return []
+            throw ResolutionFailure.processingFailed
         }
 
         var detectorConfig = NativeDoGStarDetector.Configuration()
@@ -32,9 +78,7 @@ nonisolated struct StarDetectProcessor {
         detectorConfig.bottomExclusionRatio = 0
 
         let detector = NativeDoGStarDetector(config: detectorConfig)
-        guard let detected = try? detector.detectStars(in: grayImage), !detected.isEmpty else {
-            return []
-        }
+        let detected = try detector.detectStars(in: grayImage)
 
         return detected.map { star in
             StarPoint(
@@ -45,13 +89,13 @@ nonisolated struct StarDetectProcessor {
         }
     }
 
-    private static func makeGrayImage(from cgImage: CGImage, detectMaxSide: CGFloat) -> (GrayImage, CGFloat)? {
+    static func makeGrayImage(from cgImage: CGImage, maxDimension: Int) -> (GrayImage, CGFloat)? {
         let width = cgImage.width
         let height = cgImage.height
         guard width > 0, height > 0 else { return nil }
 
         let maxSide = CGFloat(max(width, height))
-        let downScale: CGFloat = maxSide > detectMaxSide ? (detectMaxSide / maxSide) : 1
+        let downScale = min(1, CGFloat(max(1, maxDimension)) / maxSide)
         let dw = max(1, Int((CGFloat(width) * downScale).rounded()))
         let dh = max(1, Int((CGFloat(height) * downScale).rounded()))
 

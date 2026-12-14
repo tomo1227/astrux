@@ -719,7 +719,7 @@ struct StackRegistrationTests {
         )
         let context = CIContext(options: [.cacheIntermediates: false])
         let reference = CIImage(cgImage: images[0].cgImage)
-        let seeds = StarDetectProcessor.detectStarsDoG(from: images[0].cgImage, maxDimension: 2048)
+        let seeds = try StarDetectProcessor.detectStarsDoG(from: images[0].cgImage, maxDimension: 2048)
             .map { CGPoint(x: CGFloat($0.x), y: reference.extent.height - CGFloat($0.y)) }
             .filter { $0.y > reference.extent.height * 0.3 }
         let anchors = seeds.prefix(80).compactMap { seed in
@@ -827,7 +827,7 @@ struct StackRegistrationTests {
             let thumbnail = try #require(CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary))
             return StackImage(cgImage: thumbnail)
         }
-        let detected = ImageStackProcessor.detectStarsDoG(from: images[0], maxDimension: 1024)
+        let detected = try ImageStackProcessor.detectStarsDoG(from: images[0], maxDimension: 1024)
         let positions = detected.sorted { $0.brightness > $1.brightness }.prefix(100).map {
             CGPoint(x: CGFloat($0.x) / images[0].size.width, y: CGFloat($0.y) / images[0].size.height)
         }

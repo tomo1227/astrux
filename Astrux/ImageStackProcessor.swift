@@ -16,16 +16,20 @@ import UIKit
 nonisolated struct ImageStackProcessor {
     private static let sharedCIContext = CIContext()
 
-    static func detectStarsDoG(from image: StackImage, maxDimension: Int) -> [StarPoint] {
-        guard let ciImage = normalizedCIImage(from: image) else { return [] }
+    static func detectStarsDoG(from image: StackImage, maxDimension: Int) throws -> [StarPoint] {
+        guard let ciImage = normalizedCIImage(from: image) else {
+            throw StarDetectProcessor.ResolutionFailure.invalidImage
+        }
 
         let context = sharedCIContext
         let extent = ciImage.extent.integral
-        guard extent.width > 0, extent.height > 0 else { return [] }
+        guard extent.width > 0, extent.height > 0 else { throw StarDetectProcessor.ResolutionFailure.invalidImage }
 
-        guard let cgImage = context.createCGImage(ciImage, from: extent) else { return [] }
+        guard let cgImage = context.createCGImage(ciImage, from: extent) else {
+            throw StarDetectProcessor.ResolutionFailure.processingFailed
+        }
 
-        return StarDetectProcessor.detectStarsDoG(from: cgImage, maxDimension: maxDimension)
+        return try StarDetectProcessor.detectStarsDoG(from: cgImage, maxDimension: maxDimension)
     }
 
     private static func dogPercentileThreshold(_ values: [Float], maxValue: Float, percentile: Float) -> Float {
@@ -752,7 +756,7 @@ nonisolated struct ImageStackProcessor {
         } else {
             guard let cg = context.createCGImage(reference, from: extent) else { return nil }
             let referenceImage = StackImage(cgImage: cg)
-            let stars = detectStarsDoG(from: referenceImage, maxDimension: 1536)
+            guard let stars = try? detectStarsDoG(from: referenceImage, maxDimension: 1536) else { return nil }
             guard !stars.isEmpty else { return nil }
 
             let scaleX = Double(maskWidth) / Double(max(referenceImage.size.width, 1))

@@ -2,11 +2,12 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import Testing
+import UniformTypeIdentifiers
 
 @testable import Astrux
 
 struct ProjectImageCacheTests {
-    #if os(macOS)
+    #if os(macOS) || targetEnvironment(simulator)
     private static let rawFixture =
         URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .appending(path: "testdata/raw/img1.ARW")
@@ -16,7 +17,17 @@ struct ProjectImageCacheTests {
     )
     func importsAndRestoresRawImage() async throws {
         let data = try Data(contentsOf: Self.rawFixture, options: .mappedIfSafe)
-        let image = try #require(StackImage(data: data, fileName: Self.rawFixture.lastPathComponent))
+        #if os(macOS)
+        let image = try #require(ImportedImageSource.decode(data: data, fileName: Self.rawFixture.lastPathComponent))
+        let displayName = Self.rawFixture.lastPathComponent
+        #else
+        let picked = try #require(
+            ImportedImageSource.decodePickedImage(
+                data: data, fileName: "DSC03161.jpeg", supportedContentTypes: [.jpeg]))
+        let image = picked.image
+        let displayName = picked.fileName
+        #expect(displayName.lowercased() == "dsc03161.arw")
+        #endif
         #expect(image.size == CGSize(width: 7008, height: 4672))
         let source = try #require(ImportedImageSource.make(data: data, fileName: Self.rawFixture.lastPathComponent))
         let properties = try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
@@ -32,7 +43,7 @@ struct ProjectImageCacheTests {
         }
         let names = try await ProjectImageCache.replaceImportedImages([data], in: directory)
         let restored = await ProjectImageCache.loadImages(
-            named: names, displayNames: [Self.rawFixture.lastPathComponent], in: directory)
+            named: names, displayNames: [displayName], in: directory)
         let cached = try #require(restored.first)
         #expect(restored.count == 1)
         #expect(cached.image.size == image.size)
@@ -41,8 +52,30 @@ struct ProjectImageCacheTests {
             CGContext(
                 data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0,
                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
-        context.draw(cached.image.cgImage, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        #if os(macOS)
+        let cgImage = cached.image.cgImage
+        #else
+        let cgImage = try #require(cached.image.cgImage)
+        #endif
+        #expect(cgImage.bitsPerComponent == 16)
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: 1, height: 1))
         #expect(context.makeImage() != nil)
+        #expect(!(try ImageStackProcessor.detectStarsDoG(from: cached.image, maxDimension: 1024)).isEmpty)
+    }
+    #endif
+
+    @Test func rejectsInvalidRawData() {
+        #expect(ImportedImageSource.decode(data: Data([0, 1, 2, 3]), fileName: "invalid.ARW") == nil)
+    }
+
+    #if !os(macOS)
+    @Test func keepsOrdinaryImageWhenPickerAlsoOffersRaw() throws {
+        let data = try #require(Data(base64Encoded: "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"))
+        let rawType = try #require(UTType(filenameExtension: "ARW"))
+        let picked = try #require(
+            ImportedImageSource.decodePickedImage(data: data, fileName: "unknown", supportedContentTypes: [rawType]))
+        #expect(picked.fileName == "unknown")
+        #expect(picked.image.size == CGSize(width: 1, height: 1))
     }
     #endif
 
