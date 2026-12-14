@@ -34,6 +34,7 @@ struct ForegroundProtectionStepView: View {
                     }
                 }
                 .pickerStyle(.segmented)
+                .tint(.blue)
                 #if os(macOS)
                 .labelsHidden()
                 #endif
@@ -80,6 +81,7 @@ struct ForegroundProtectionStepView: View {
                 }
             }
             .pickerStyle(.segmented)
+            .tint(.blue)
             #if os(macOS)
             .labelsHidden()
             #endif
