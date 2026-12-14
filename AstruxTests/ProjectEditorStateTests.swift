@@ -15,6 +15,16 @@ struct ProjectEditorStateTests {
     }
 
     @MainActor
+    @Test(arguments: [nil, .small, .medium, .full] as [SAM3InputResolution?])
+    func preservesSAM3InputResolutionAndReadsLegacyState(size: SAM3InputResolution?) throws {
+        var state = ProjectEditorState()
+        state.sam3InputResolution = size
+        let data = try JSONEncoder().encode(state)
+        let restored = try JSONDecoder().decode(ProjectEditorState.self, from: data)
+        #expect(restored.sam3InputResolution == size)
+    }
+
+    @MainActor
     @Test func preservesDetectionPercentageAndReadsLegacyState() throws {
         var state = ProjectEditorState()
         state.starDetectionSensitivity = 1536

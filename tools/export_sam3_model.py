@@ -15,6 +15,7 @@
 # coreai-models = { git = "https://github.com/apple/coreai-models.git", rev = "505a54a4f578ad91c98be20f0570266178692d77", subdirectory = "python" }
 # ///
 
+import argparse
 import json
 import logging
 import shutil
@@ -34,15 +35,19 @@ def write_sky_prompt(bundle: Path):
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Export a SAM 3 ground detection model.")
+    parser.add_argument("--size", type=int, choices=(336, 672, 1008), default=1008)
+    args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
-    destination = Path(__file__).resolve().parents[1] / "Astrux" / "SAM3GroundModels.bundle"
+    name = "SAM3GroundModels" if args.size == 336 else f"SAM3GroundModels{args.size}"
+    destination = Path(__file__).resolve().parents[1] / "Astrux" / f"{name}.bundle"
     if destination.exists():
         raise FileExistsError(f"Move {destination} out of the project before exporting again.")
 
     with tempfile.TemporaryDirectory(prefix="astrux-sam3-") as staging:
         bundle = Path(
             export_segmentation(
-                SegmentationExportConfig(output_dir=staging, output_name=destination.name)
+                SegmentationExportConfig(output_dir=staging, output_name=destination.name, image_size=args.size)
             )
         )
         write_sky_prompt(bundle)

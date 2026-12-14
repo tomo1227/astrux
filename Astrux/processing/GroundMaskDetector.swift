@@ -38,19 +38,25 @@ nonisolated enum GroundMaskDetector {
 
     @concurrent
     static func detect(
-        in image: CIImage, resolution: Int, model: GroundDetectionModel
+        in image: CIImage, resolution: Int, model: GroundDetectionModel,
+        sam3InputResolution: SAM3InputResolution = .defaultResolution
     ) async throws -> (mask: [UInt8], engine: Engine) {
         try Task.checkCancellation()
         if let reason = model.unavailabilityReason {
             throw Failure.unavailableModel(reason)
         }
         if model == .sam3 {
+            if let reason = sam3InputResolution.unavailabilityReason {
+                throw Failure.unavailableModel(reason)
+            }
             #if canImport(CoreAI) && arch(arm64)
             if #available(iOS 27, macOS 27, *),
-                let bundle = Bundle.main.url(forResource: "SAM3GroundModels", withExtension: "bundle")
+                let bundle = sam3InputResolution.bundleURL
             {
                 return (
-                    try await SAM3GroundMaskDetector.detect(in: image, resolution: resolution, bundle: bundle), .sam3
+                    try await SAM3GroundMaskDetector.detect(
+                        in: image, resolution: resolution, inputSize: sam3InputResolution.rawValue, bundle: bundle),
+                    .sam3
                 )
             }
             #endif

@@ -26,7 +26,7 @@ nonisolated enum GroundDetectionModel: String, CaseIterable, Identifiable, Codab
         case .sam3:
             #if canImport(CoreAI) && arch(arm64)
             if #available(iOS 27, macOS 27, *) {
-                return Bundle.main.url(forResource: "SAM3GroundModels", withExtension: "bundle") != nil
+                return SAM3InputResolution.allCases.contains { $0.bundleURL != nil }
                     ? nil : String(localized: "SAM 3のモデルがアプリに含まれていません。")
             }
             #endif

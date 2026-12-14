@@ -156,6 +156,7 @@ struct ContentView: View {
     @State private var previousBrushLocation: CGPoint?
     @State private var isDetectingGround = false
     @State private var groundDetectionModel = GroundDetectionModel.defaultModel
+    @State private var sam3InputResolution = SAM3InputResolution.defaultResolution
     @State private var groundDetectionMessage: String?
 
     @State private var manualGroundPoints = Array(repeating: 0.62, count: groundPointCount)
@@ -586,6 +587,10 @@ struct ContentView: View {
     private func withPersistenceObservers<Content: View>(_ view: Content) -> some View {
         view
             .onChange(of: groundDetectionModel) { _, _ in
+                groundDetectionMessage = nil
+                persistProjectState()
+            }
+            .onChange(of: sam3InputResolution) { _, _ in
                 groundDetectionMessage = nil
                 persistProjectState()
             }
@@ -1597,13 +1602,15 @@ struct ContentView: View {
         finishBrushStroke()
         let originalMask = groundBrushMask
         let detectionModel = groundDetectionModel
+        let inputResolution = sam3InputResolution
         isDetectingGround = true
         groundDetectionMessage = nil
         defer { isDetectingGround = false }
 
         do {
             let result = try await GroundMaskDetector.detect(
-                in: input, resolution: Self.brushMaskResolution, model: detectionModel)
+                in: input, resolution: Self.brushMaskResolution, model: detectionModel,
+                sam3InputResolution: inputResolution)
             guard let current = baseImage, currentStep == 2 else { return }
             #if os(macOS)
             let sameReference = current.cgImage === reference.cgImage && current.orientation == reference.orientation
@@ -1611,9 +1618,9 @@ struct ContentView: View {
             let sameReference = current === reference
             #endif
             guard sameReference, originalMask == groundBrushMask, !brushStrokeStarted,
-                detectionModel == groundDetectionModel
+                detectionModel == groundDetectionModel, inputResolution == sam3InputResolution
             else {
-                groundDetectionMessage = String(localized: "基準画像、マスク、または検出モデルが変更されたため、検出結果を適用しませんでした。")
+                groundDetectionMessage = String(localized: "基準画像、マスク、検出モデル、または入力解像度が変更されたため、検出結果を適用しませんでした。")
                 return
             }
             applyBrushMask(result.mask, recordHistory: true)
@@ -1924,6 +1931,7 @@ struct ContentView: View {
                 brushSize: $brushSize,
                 brushStrength: $brushStrength,
                 detectionModel: $groundDetectionModel,
+                sam3InputResolution: $sam3InputResolution,
                 canDetectGround: baseImage != nil && !isProcessing,
                 isDetectingGround: isDetectingGround,
                 detectionMessage: groundDetectionMessage,
@@ -2406,6 +2414,7 @@ struct ContentView: View {
                 matching: \.isSharpening)
             starProtection = state.starProtection ?? StarProtection()
             groundDetectionModel = state.groundDetectionModel ?? GroundDetectionModel.defaultModel
+            sam3InputResolution = state.sam3InputResolution ?? .defaultResolution
             brushMode = state.brushMode
             brushSize = state.brushSize
             brushStrength = state.brushStrength
@@ -2427,6 +2436,7 @@ struct ContentView: View {
             stackMode = project.settings.defaultStackMode
             starProtection = StarProtection()
             groundDetectionModel = GroundDetectionModel.defaultModel
+            sam3InputResolution = .defaultResolution
             groundStackMode = project.settings.defaultGroundStackMode ?? .median
             blendPolicy = project.settings.defaultBlendPolicy ?? .alphaBlend
             percentileValue = 0.85
@@ -2572,6 +2582,7 @@ struct ContentView: View {
         state.savedSharpening = savedSharpening
         state.starProtection = starProtection
         state.groundDetectionModel = groundDetectionModel
+        state.sam3InputResolution = sam3InputResolution
         state.brushMode = brushMode
         state.brushSize = brushSize
         state.brushStrength = brushStrength
