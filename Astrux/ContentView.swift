@@ -730,7 +730,9 @@ struct ContentView: View {
 
                 if (0...3).contains(currentStep), baseImage != nil {
                     ToolbarItem(placement: editorActionPlacement) {
-                        Toggle("表示用AutoStretch", isOn: $displayAutoStretch)
+                        Toggle("表示用AutoStretch", systemImage: "wand.and.stars", isOn: $displayAutoStretch)
+                            .toggleStyle(.button)
+                            .labelStyle(.iconOnly)
                             .help("プレビュー表示だけを明るくします。元画像・スタック結果は変更しません。")
                     }
                 }
