@@ -99,6 +99,9 @@ struct ContentView: View {
     @State private var stretchMethod: StretchMethod = .mtf
     @State private var stretchParameters = StretchParameters()
     @State private var hasAppliedStretch = false
+    @State private var pixelMathMode = false
+    @State private var pixelMathSettings = PixelMathSettings()
+    @State private var appliedPixelMath: AppliedPixelMath?
     @State private var displayAutoStretch = true
     @State private var displayStretchPreview: StackImage?
     @State private var stretchPreviewTask: Task<Void, Never>?
@@ -648,6 +651,10 @@ struct ContentView: View {
                 invalidateStretchOutputs()
                 persistProjectState()
                 scheduleStretchPreview()
+            }
+            .onChange(of: pixelMathSettings) { _, _ in
+                guard !isHydratingProjectState else { return }
+                persistProjectState()
             }
             .onChange(of: showOverview) { _, enabled in
                 persistProjectState()
@@ -2097,11 +2104,16 @@ struct ContentView: View {
             Color.clear.frame(height: 18)
         case 5:
             if stackedImage != nil {
-                Toggle("Stretch前後を比較", isOn: $showBeforeAfter)
+                Toggle(pixelMathMode ? "Pixel Math前後を比較" : "Stretch前後を比較", isOn: $showBeforeAfter)
             }
             StretchingStepView(
                 method: $stretchMethod,
                 parameters: $stretchParameters,
+                pixelMathMode: Binding(
+                    get: { pixelMathMode },
+                    set: { setPixelMathMode($0) }),
+                pixelMathSettings: $pixelMathSettings,
+                sourceNames: sourceImageNames,
                 canStretch: linearStackImage != nil,
                 isProcessing: isProcessing,
                 isApplied: hasAppliedStretch,
@@ -2424,6 +2436,7 @@ struct ContentView: View {
         }
         selectedAssetIdentifiers = assetIdentifiers
         replaceStack(with: nil)
+        pixelMathSettings.imageIndices = []
         resetPreviewZoom()
         starProtection.excludedFrames = []
         sourceImages = images
@@ -2466,6 +2479,9 @@ struct ContentView: View {
             stretchMethod = state.stretchMethod ?? .mtf
             stretchParameters = state.stretchParameters ?? StretchParameters()
             hasAppliedStretch = state.hasAppliedStretch ?? false
+            pixelMathMode = state.pixelMathMode ?? false
+            pixelMathSettings = state.pixelMathSettings ?? PixelMathSettings()
+            appliedPixelMath = state.appliedPixelMath
             displayAutoStretch = state.displayAutoStretch ?? true
             savedCorrection = state.savedCorrection
             correctedImageFileName = state.correctedImageFileName
@@ -2660,6 +2676,9 @@ struct ContentView: View {
         state.stretchMethod = stretchMethod
         state.stretchParameters = stretchParameters
         state.hasAppliedStretch = hasAppliedStretch
+        state.pixelMathMode = pixelMathMode
+        state.pixelMathSettings = pixelMathSettings
+        state.appliedPixelMath = appliedPixelMath
         state.displayAutoStretch = displayAutoStretch
         state.hasAppliedSingleRotation = hasAppliedSingleRotation
         if let importedImageNames {
@@ -2886,14 +2905,37 @@ struct ContentView: View {
             linearImagePersisted = linearStackImage != nil
             persistedLinearOrientation = linearStackImage?.orientation ?? .up
             if linearStackImage == nil {
+                if pixelMathMode && hasAppliedStretch {
+                    hasAppliedStretch = false
+                    appliedPixelMath = nil
+                    invalidateStretchOutputs()
+                    persistProjectState()
+                    reportSharpeningError(PixelMathProcessor.Failure.changedSources)
+                    return
+                }
                 hasAppliedStretch = false
                 statusMessage = "保存済みのLinear画像を復元できませんでした。Stretchを再適用できません。"
             }
+        }
+        if pixelMathMode, hasAppliedStretch, linearStackImage == nil {
+            hasAppliedStretch = false
+            appliedPixelMath = nil
+            invalidateStretchOutputs()
+            persistProjectState()
+            reportSharpeningError(PixelMathProcessor.Failure.changedSources)
+            return
         }
         if hasAppliedStretch || currentStep == 5 {
             await refreshStretchPreview()
             if hasAppliedStretch {
                 stretchedImage = stretchPreviewImage
+                if pixelMathMode && stretchedImage == nil {
+                    hasAppliedStretch = false
+                    appliedPixelMath = nil
+                    invalidateStretchOutputs()
+                    persistProjectState()
+                    return
+                }
             }
         }
         if let savedCorrection {
@@ -3222,6 +3264,7 @@ struct ContentView: View {
         stretchPreviewImage = nil
         stretchedImage = nil
         hasAppliedStretch = false
+        appliedPixelMath = nil
         stretchPreviewTask?.cancel()
         stackedImageRotation = nil
         if image == nil {
@@ -3238,8 +3281,8 @@ struct ContentView: View {
     }
 
     private func scheduleStretchPreview() {
-        guard linearStackImage != nil else { return }
         stretchPreviewTask?.cancel()
+        guard linearStackImage != nil, !pixelMathMode else { return }
         stretchPreviewTask = Task {
             do {
                 try await Task.sleep(for: .milliseconds(180))
@@ -3249,17 +3292,48 @@ struct ContentView: View {
                 reportSharpeningError(error)
                 return
             }
+
             await refreshStretchPreview()
         }
+    }
+
+    private func setPixelMathMode(_ enabled: Bool) {
+        guard pixelMathMode != enabled else { return }
+        pixelMathMode = enabled
+        stretchPreviewTask?.cancel()
+        hasAppliedStretch = false
+        appliedPixelMath = nil
+        stretchedImage = nil
+        stretchPreviewImage = nil
+        invalidateStretchOutputs()
+        persistProjectState()
+        scheduleStretchPreview()
     }
 
     private func refreshStretchPreview() async {
         guard let linearStackImage, currentStep == 5 || hasAppliedStretch else { return }
         let method = stretchMethod
         let parameters = stretchParameters
+        let isPixelMath = pixelMathMode
+        let applied = appliedPixelMath
         do {
-            let result = try await ImageStretchProcessor.apply(method, to: linearStackImage, parameters: parameters)
-            guard !Task.isCancelled, self.stretchMethod == method, self.stretchParameters == parameters else { return }
+            let result: StackImage
+            if isPixelMath {
+                guard hasAppliedStretch else { return }
+                guard let applied,
+                    applied.settings.imageIndices.isEmpty
+                        || (applied.sourceNames == sourceImageNames && sourceImageNames.count == sourceImages.count)
+                else {
+                    throw PixelMathProcessor.Failure.changedSources
+                }
+                result = try await PixelMathProcessor.applyForDisplay(
+                    applied.settings, target: linearStackImage, sources: sourceImages)
+            } else {
+                result = try await ImageStretchProcessor.apply(method, to: linearStackImage, parameters: parameters)
+            }
+            guard !Task.isCancelled, self.pixelMathMode == isPixelMath, self.stretchMethod == method,
+                self.stretchParameters == parameters, self.appliedPixelMath == applied
+            else { return }
             stretchPreviewImage = result
             if hasAppliedStretch {
                 stretchedImage = result
@@ -3274,12 +3348,27 @@ struct ContentView: View {
     private func applyStretch() async {
         guard !isProcessing, let linearStackImage else { return }
         isProcessing = true
-        statusMessage = "Stretch処理中..."
+        statusMessage = pixelMathMode ? "Pixel Math処理中..." : "Stretch処理中..."
         defer { isProcessing = false }
         do {
-            let result = try await ImageStretchProcessor.apply(
-                stretchMethod, to: linearStackImage, parameters: stretchParameters)
+            let result: StackImage
+            let applied: AppliedPixelMath?
+            if pixelMathMode {
+                let settings = pixelMathSettings
+                guard settings.imageIndices.isEmpty || sourceImageNames.count == sourceImages.count else {
+                    throw PixelMathProcessor.Failure.changedSources
+                }
+                result = try await PixelMathProcessor.applyForDisplay(
+                    settings, target: linearStackImage, sources: sourceImages)
+                applied = AppliedPixelMath(
+                    settings: settings, sourceNames: settings.imageIndices.isEmpty ? [] : sourceImageNames)
+            } else {
+                result = try await ImageStretchProcessor.apply(
+                    stretchMethod, to: linearStackImage, parameters: stretchParameters)
+                applied = nil
+            }
             try Task.checkCancellation()
+            appliedPixelMath = applied
             stretchPreviewImage = result
             stretchedImage = result
             hasAppliedStretch = true
@@ -3292,16 +3381,24 @@ struct ContentView: View {
             savedSharpening = nil
             sharpeningHandoff = nil
             persistProjectState()
-            statusMessage = "Stretchを適用しました。Linear画像は保持されています。"
+            statusMessage =
+                pixelMathMode
+                ? "Pixel Mathを適用しました。Linear画像は保持されています。"
+                : "Stretchを適用しました。Linear画像は保持されています。"
         } catch {
             reportSharpeningError(error)
         }
     }
 
     private func resetStretch() {
-        stretchMethod = .mtf
-        stretchParameters = StretchParameters()
+        if pixelMathMode {
+            pixelMathSettings = PixelMathSettings()
+        } else {
+            stretchMethod = .mtf
+            stretchParameters = StretchParameters()
+        }
         hasAppliedStretch = false
+        appliedPixelMath = nil
         stretchedImage = nil
         stretchPreviewImage = nil
         invalidateStretchOutputs()
