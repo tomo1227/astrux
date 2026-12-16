@@ -142,6 +142,118 @@ struct StarProtectionTests {
 
 @MainActor
 struct StackPixelCombinerTests {
+    @Test(arguments: [
+        StackMode.mean, .weightedMean, .sum, .min, .max, .median, .percentile, .sigmaClipMean,
+        .kappaSigmaClipping, .minHorizonNoise, .maxHorizonAccuracy, .percentileClipMean,
+        .madClipMean, .medianSigmaClipMean, .winsorizedSigmaClipMean, .linearFitClipMean, .generalizedESDMean,
+    ])
+    func stripBudgetDoesNotChangePixels(mode: StackMode) throws {
+        let width = 7
+        let height = 5
+        let frames = (0..<21).map { frame in
+            grayImage(
+                (0..<(width * height)).map { pixel in
+                    Float((frame * 13 + pixel * 7) % 97) / 100
+                }, width: width, height: height)
+        }
+        let weights = frames.indices.map { Float($0 + 1) / Float(frames.count) }
+        let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        let context = CIContext()
+        let bytesPerPixel: Int
+        if StackMemoryPlanner.usesStreaming(mode) {
+            bytesPerPixel = 2 * 4 * MemoryLayout<Float>.stride
+        } else {
+            let bytesPerFrame =
+                4 * MemoryLayout<Float>.stride + MemoryLayout<SIMD3<Float>>.stride
+                + 2 * MemoryLayout<Float>.stride
+            bytesPerPixel = frames.count * bytesPerFrame + 4 * MemoryLayout<Float>.stride
+        }
+        let oneRow = width * bytesPerPixel
+        let smallPlan = try #require(
+            StackMemoryPlanner.plan(
+                width: width, height: height, frameCount: frames.count, mode: mode,
+                budget: oneRow, workerLimit: 3))
+        let largePlan = try #require(
+            StackMemoryPlanner.plan(
+                width: width, height: height, frameCount: frames.count, mode: mode,
+                budget: oneRow * 4, workerLimit: 2))
+        #expect(smallPlan.bytesPerRowPerWorker == oneRow)
+        #expect(largePlan.bytesPerRowPerWorker == oneRow)
+        #expect(smallPlan.tileHeight * smallPlan.workerCount * oneRow <= oneRow)
+        #expect(largePlan.tileHeight * largePlan.workerCount * oneRow <= oneRow * 4)
+        #expect(smallPlan.workerCount == 1)
+        #expect(smallPlan.tileHeight == 1)
+        #expect(largePlan.workerCount == 2)
+        #expect(largePlan.tileHeight == 2)
+        func combine(_ budget: Int) throws -> CIImage {
+            try #require(
+                StackPixelCombiner.combine(
+                    frames, weights: weights, mode: mode, percentile: 0.75, sigma: 2,
+                    extent: bounds, context: context, memoryBudget: budget,
+                    workerLimit: budget == oneRow ? 1 : 2))
+        }
+        let small = try combine(oneRow)
+        let large = try combine(oneRow * 4)
+        for y in 0..<height {
+            for x in 0..<width {
+                let point = CGPoint(x: x, y: y)
+                let first = rgba(small, at: point, context: context)
+                let second = rgba(large, at: point, context: context)
+                #expect(zip(first, second).allSatisfy { abs($0 - $1) < 0.00001 })
+            }
+        }
+        #expect(
+            StackPixelCombiner.combine(
+                frames, weights: weights, mode: mode, percentile: 0.75, sigma: 2,
+                extent: bounds, context: context, memoryBudget: oneRow - 1) == nil)
+    }
+
+    @Test func streamingWorkingSetDoesNotGrowWithFrameCount() {
+        let budget = 32 * 1024
+        let smallStack = StackMemoryPlanner.plan(
+            width: 128, height: 100, frameCount: 2, mode: .mean, budget: budget, workerLimit: 1)
+        let largeStack = StackMemoryPlanner.plan(
+            width: 128, height: 100, frameCount: 1000, mode: .mean, budget: budget, workerLimit: 1)
+        #expect(smallStack?.tileHeight == largeStack?.tileHeight)
+        #expect(
+            StackMemoryPlanner.plan(
+                width: 128, height: 100, frameCount: 1000, mode: .median, budget: budget) == nil)
+        #expect(
+            StackMemoryPlanner.plan(
+                width: .max, height: 1, frameCount: 2, mode: .mean, budget: .max) == nil)
+    }
+
+    @Test func cancelledCombineReturnsWithoutAnImage() async {
+        let frame = grayImage([0.3], width: 1, height: 1)
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return StackPixelCombiner.combine(
+                [frame], weights: [1], mode: .mean, percentile: 0.5, sigma: 2,
+                extent: frame.extent, context: CIContext()) == nil
+        }
+        #expect(await task.value)
+    }
+
+    @Test func cancellationStopsScheduledWorkersAndWaitsForThem() async throws {
+        let plan = try #require(
+            StackMemoryPlanner.plan(
+                width: 1, height: 100, frameCount: 2, mode: .mean, budget: 1024, workerLimit: 2))
+        let task = Task.detached {
+            let cancellation = withUnsafeCurrentTask {
+                StackProcessingScheduler.CancellationState(task: $0)
+            }
+            return StackProcessingScheduler.run(plan: plan, cancellation: cancellation) { _, _ in
+                while !cancellation.isCancelled {
+                    Thread.sleep(forTimeInterval: 0.001)
+                }
+                return false
+            }
+        }
+        try? await Task.sleep(for: .milliseconds(10))
+        task.cancel()
+        #expect(await task.value == false)
+    }
+
     nonisolated private static let sirilCases: [(StackMode, [Float], Float)] = [
         (.sum, [0.12, 0.18, 0.24], 0.54),
         (.min, [0.2, 0, 0.1], 0),
@@ -180,7 +292,10 @@ struct StackPixelCombinerTests {
     @Test func rendersStripsInOrderWithoutGapsAtFullWidth() throws {
         let context = CIContext()
         let extent = CGRect(x: 8, y: 10, width: 2048, height: 520)
-        let split = extent.maxY - CGFloat(StackPixelCombiner.stripHeight(width: 2048, frameCount: 2))
+        let memoryBudget = 2048 * 4 * 200
+        let stripRows = try #require(
+            StackMemoryPlanner.outputStripHeight(width: 2048, height: 520, budget: memoryBudget))
+        let split = extent.maxY - CGFloat(stripRows)
         let lower = CGRect(x: extent.minX, y: extent.minY, width: extent.width, height: split - extent.minY)
         let upper = CGRect(x: extent.minX, y: split, width: extent.width, height: extent.maxY - split)
         let image = CIImage(color: .white).cropped(to: upper)
@@ -189,7 +304,7 @@ struct StackPixelCombinerTests {
         let update: (Double) -> Void = { updates.append($0) }
         let output = try #require(
             StackPixelCombiner.renderImage(
-                extent: extent, frameCount: 2, context: context, progress: update
+                extent: extent, context: context, memoryBudget: memoryBudget, progress: update
             ) { bounds in
                 StackPixelCombiner.combine(
                     [image, image], weights: [1, 1], mode: .mean, percentile: 0.5,

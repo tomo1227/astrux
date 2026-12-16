@@ -142,7 +142,7 @@ nonisolated struct ImageStackProcessor {
         if scale > 1 { try StackResampler.validateDrizzleOutput(targetExtent) }
         progress(.combining(fraction: 0, skyFrameCount: aligned.images.count))
         let rendered = StackPixelCombiner.renderImage(
-            extent: targetExtent, frameCount: ground?.images.count ?? sky.images.count,
+            extent: targetExtent,
             context: context, progress: {
                 progress(.combining(fraction: $0, skyFrameCount: aligned.images.count))
             }
