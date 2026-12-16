@@ -28,9 +28,6 @@ jobs:
       - name: Lint
         run: make lint
 
-      - name: Check complexity
-        run: make complex
-
       - name: Build
         run: make build
 

@@ -111,7 +111,7 @@ struct ContentView: View {
 
     @State private var isProcessing = false
     @State private var isImportingImages = false
-    @State private var stackProgress: Double?
+    @State private var stackProgress: ImageStackProcessor.Progress?
     @State private var correctionProgress: Double?
     @State private var isExporting = false
     @State private var statusMessage = ""
@@ -1033,18 +1033,33 @@ struct ContentView: View {
     private var previewProcessingOverlay: some View {
         if isProcessing || isDetectingStars || isDetectingGround {
             VStack(spacing: 8) {
-                if let progress = stackProgress ?? correctionProgress {
+                if let stackProgress {
+                    switch stackProgress {
+                    case .aligning(let fraction):
+                        ProgressView(value: fraction) {
+                            Text("位置合わせ中…")
+                        } currentValueLabel: {
+                            Text(fraction, format: .percent.precision(.fractionLength(0)))
+                        }
+                        .frame(width: 150)
+                    case .combining(let fraction, let skyFrameCount):
+                        ProgressView(value: fraction) {
+                            Text("合成中…")
+                        } currentValueLabel: {
+                            Text(fraction, format: .percent.precision(.fractionLength(0)))
+                        }
+                        .frame(width: 150)
+                        Text("合成対象の空の写真: \(skyFrameCount)枚")
+                            .foregroundStyle(.secondary)
+                    case .saving:
+                        ProgressView("スタック結果を保存中…")
+                    }
+                } else if let progress = correctionProgress {
                     ProgressView(value: progress) {
-                        if correctionProgress != nil {
-                            if progress >= 0.95 {
-                                Text("補正結果を保存中…")
-                            } else {
-                                Text("補正・復元中…")
-                            }
-                        } else if progress >= 0.95 {
-                            Text("スタック結果を保存中…")
+                        if progress >= 0.95 {
+                            Text("補正結果を保存中…")
                         } else {
-                            Text("位置合わせ・スタック処理中…")
+                            Text("補正・復元中…")
                         }
                     } currentValueLabel: {
                         Text(progress, format: .percent.precision(.fractionLength(0)))
@@ -1059,6 +1074,7 @@ struct ContentView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .font(.caption)
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .glassEffect(.regular, in: .rect(cornerRadius: 12))
@@ -2942,7 +2958,7 @@ struct ContentView: View {
             isProcessing = false
         }
         statusMessage = "解析→星位置合わせ→スタック処理中..."
-        stackProgress = 0
+        stackProgress = .aligning(fraction: 0)
 
         let order = stackImageOrder
         let images = order.map { sourceImages[$0] }
@@ -2967,7 +2983,7 @@ struct ContentView: View {
         let selectedExposure = exposureCompensation
         let selectedStars = detectedStars.filter(\.isSelected)
 
-        let (updates, continuation) = AsyncStream<Double>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let (updates, continuation) = AsyncStream<ImageStackProcessor.Progress>.makeStream()
         let task = Task.detached(priority: .userInitiated) {
             defer { continuation.finish() }
             return try ImageStackProcessor.buildStackedImage(
@@ -2985,7 +3001,7 @@ struct ContentView: View {
                 groundBrushMask: brushMask,
                 brushMaskResolution: Self.brushMaskResolution,
                 starProtection: selectedProtection,
-                progress: { continuation.yield($0 * 0.95) }
+                progress: { continuation.yield($0) }
             )
         }
         let result = await withTaskCancellationHandler {
@@ -3005,8 +3021,8 @@ struct ContentView: View {
         case .success(.some(let result)):
             replaceStack(with: result.image)
             statusMessage = "スタック完了: 空 \(result.alignedFrameCount)/\(images.count)枚 (ベース: \(baseImageIndex + 1)枚目)"
+            stackProgress = .saving
             await persistStackedImage(result.image)
-            stackProgress = 1
         case .success(.none):
             reportStackError("合成に失敗しました。共通の星が写っていて、選別条件を満たす写真が2枚以上あることを確認してください。")
         case .failure(let error):

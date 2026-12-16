@@ -16,6 +16,12 @@ import UIKit
 nonisolated struct ImageStackProcessor {
     private static let sharedCIContext = CIContext()
 
+    enum Progress: Sendable {
+        case aligning(fraction: Double)
+        case combining(fraction: Double, skyFrameCount: Int)
+        case saving
+    }
+
     static func detectStarsDoG(from image: StackImage, maxDimension: Int) throws -> [StarPoint] {
         guard let ciImage = normalizedCIImage(from: image) else {
             throw StarDetectProcessor.ResolutionFailure.invalidImage
@@ -77,9 +83,9 @@ nonisolated struct ImageStackProcessor {
         groundBrushMask: [UInt8],
         brushMaskResolution: Int,
         starProtection savedProtection: StarProtection = StarProtection(),
-        progress: @Sendable (Double) -> Void = { _ in }
+        progress: @Sendable (Progress) -> Void = { _ in }
     ) throws -> (image: StackImage, alignedFrameCount: Int)? {
-        progress(0)
+        progress(.aligning(fraction: 0))
         var starProtection = savedProtection
         if let horizon = skyMode.horizonOverride { starProtection.horizon = horizon }
         guard !groundMode.isSkyOnly, let first = images.first,
@@ -88,7 +94,6 @@ nonisolated struct ImageStackProcessor {
                 brushMaskResolution: brushMaskResolution
             )
         else { return nil }
-        progress(0.03)
         let (preparedImages, sourceExtent, sourceGroundMask) = prepared
         let sampling = skyMode.skySampling(using: starProtection.sampling)
         let scale = sampling.scale
@@ -104,9 +109,9 @@ nonisolated struct ImageStackProcessor {
             let aligned = protectedSky(
                 preparedImages, skyMask: sourceSkyMask, context: context, extent: sourceExtent,
                 sampling: sampling, options: starProtection,
-                progress: { progress(0.03 + 0.42 * $0) })
+                progress: { progress(.aligning(fraction: $0)) })
         else { return nil }
-        progress(0.48)
+        progress(.aligning(fraction: 1))
 
         guard
             let sky = StackBackgroundNormalizer.normalize(
@@ -129,8 +134,6 @@ nonisolated struct ImageStackProcessor {
         } else {
             ground = nil
         }
-        progress(0.55)
-
         let (softenedSkyMask, finalBlend) = horizonBlend(
             skyMask: skyMask, horizon: starProtection.horizon, policy: blendPolicy,
             featherRadius: featherRadius, scale: scale, extent: targetExtent)
@@ -138,42 +141,47 @@ nonisolated struct ImageStackProcessor {
         let skyWeights =
             skyMode == .mean || skyMode == .drizzleIntegration
             ? aligned.weights : zip(sky.weights, aligned.weights).map { $0 * $1 }
-        let renderProgress: (Double) -> Void = { progress(0.55 + 0.45 * $0) }
         if scale > 1 { try StackResampler.validateDrizzleOutput(targetExtent) }
+        progress(.combining(fraction: 0, skyFrameCount: aligned.images.count))
         let rendered = StackPixelCombiner.renderImage(
-            extent: targetExtent, frameCount: ground?.images.count ?? sky.images.count,
-            context: context, progress: renderProgress
-        ) { bounds in
-            func combineSky() -> CIImage? {
+            extent: targetExtent,
+            context: context,
+            progress: {
+                progress(.combining(fraction: $0, skyFrameCount: aligned.images.count))
+            },
+            stripImage: { bounds in
+                func combineSky() -> CIImage? {
+                    guard
+                        let combined = StackPixelCombiner.combine(
+                            sky.images, weights: skyWeights, mode: effectiveSkyMode, percentile: percentile,
+                            sigma: sigmaClipSigma, extent: bounds, context: context,
+                            fractionalCoverage: fractionalCoverage)
+                    else { return nil }
+                    return aligned.fallback.map { combined.composited(over: $0.cropped(to: bounds)) } ?? combined
+                }
+                guard let ground, let skyMask, let softenedSkyMask else { return combineSky() }
+                let soft = StackPixelCombiner.maskExtrema(softenedSkyMask, bounds: bounds, context: context)
+                let hard =
+                    finalBlend == .luminanceGuidedBlend
+                    ? StackPixelCombiner.maskExtrema(skyMask, bounds: bounds, context: context) : soft
+                if soft?.min == 1, hard?.min == 1 { return combineSky() }
                 guard
-                    let combined = StackPixelCombiner.combine(
-                        sky.images, weights: skyWeights, mode: effectiveSkyMode, percentile: percentile,
-                        sigma: sigmaClipSigma, extent: bounds, context: context, fractionalCoverage: fractionalCoverage)
+                    let groundImage = StackPixelCombiner.combine(
+                        ground.images, weights: ground.weights, mode: groundMode, percentile: percentile,
+                        sigma: sigmaClipSigma, extent: bounds, context: context
+                    )
                 else { return nil }
-                return aligned.fallback.map { combined.composited(over: $0.cropped(to: bounds)) } ?? combined
-            }
-            guard let ground, let skyMask, let softenedSkyMask else { return combineSky() }
-            let soft = StackPixelCombiner.maskExtrema(softenedSkyMask, bounds: bounds, context: context)
-            let hard =
-                finalBlend == .luminanceGuidedBlend
-                ? StackPixelCombiner.maskExtrema(skyMask, bounds: bounds, context: context) : soft
-            if soft?.min == 1, hard?.min == 1 { return combineSky() }
-            guard
-                let groundImage = StackPixelCombiner.combine(
-                    ground.images, weights: ground.weights, mode: groundMode, percentile: percentile,
-                    sigma: sigmaClipSigma, extent: bounds, context: context
+                if soft?.max == 0, hard?.max == 0 {
+                    return finalBlend == .exposureMerge
+                        ? adjustGroundExposure(groundImage, compensation: exposureCompensation) : groundImage
+                }
+                guard let stackedSky = combineSky() else { return nil }
+                return blendSkyAndGround(
+                    sky: stackedSky, ground: groundImage, skyMask: skyMask, softenedSkyMask: softenedSkyMask,
+                    policy: finalBlend, exposureCompensation: exposureCompensation, extent: bounds
                 )
-            else { return nil }
-            if soft?.max == 0, hard?.max == 0 {
-                return finalBlend == .exposureMerge
-                    ? adjustGroundExposure(groundImage, compensation: exposureCompensation) : groundImage
             }
-            guard let stackedSky = combineSky() else { return nil }
-            return blendSkyAndGround(
-                sky: stackedSky, ground: groundImage, skyMask: skyMask, softenedSkyMask: softenedSkyMask,
-                policy: finalBlend, exposureCompensation: exposureCompensation, extent: bounds
-            )
-        }
+        )
         guard let cgImage = rendered else { return nil }
 
         #if os(macOS)

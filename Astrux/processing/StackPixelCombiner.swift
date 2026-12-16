@@ -7,10 +7,6 @@ import Foundation
 nonisolated enum StackPixelCombiner {
     static let colorSpace = CGColorSpace(name: CGColorSpace.extendedLinearSRGB)
     static let luma = SIMD3<Float>(0.2126, 0.7152, 0.0722)
-    static func stripHeight(width: Int, frameCount: Int) -> Int {
-        max(1, (16 * 1024 * 1024) / (width * 4 * MemoryLayout<Float>.stride * frameCount))
-    }
-
     static func maskExtrema(_ mask: CIImage, bounds: CGRect, context: CIContext) -> (min: Float, max: Float)? {
         let filter = CIFilter.areaMinMaxRed()
         filter.inputImage = mask
@@ -25,18 +21,22 @@ nonisolated enum StackPixelCombiner {
     }
 
     static func renderImage(
-        extent: CGRect, frameCount: Int, context: CIContext, progress: (Double) -> Void,
+        extent: CGRect, context: CIContext, memoryBudget: Int = StackMemoryPlanner.defaultBudget,
+        progress: (Double) -> Void,
         stripImage: (CGRect) -> CIImage?
     ) -> CGImage? {
         guard let outputSpace = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
         let width = Int(extent.width)
         let height = Int(extent.height)
         let rowBytes = width * 4
-        let stripRows = stripHeight(width: width, frameCount: frameCount)
+        guard
+            let memoryLimitedStripRows = StackMemoryPlanner.outputStripHeight(
+                width: width, height: height, budget: memoryBudget)
+        else { return nil }
+        let stripRows = min(memoryLimitedStripRows, max(1, height / 100))
         guard let output = calloc(height, rowBytes) else { return nil }
         var ownsOutput = true
         defer { if ownsOutput { free(output) } }
-        var lastProgress = -1
         for top in Swift.stride(from: 0, to: height, by: stripRows) {
             guard !Task.isCancelled else { return nil }
             let rows = min(stripRows, height - top)
@@ -51,11 +51,7 @@ nonisolated enum StackPixelCombiner {
                 return true
             }
             guard rendered else { return nil }
-            let percent = (top + rows) * 100 / height
-            if percent / 5 != lastProgress {
-                lastProgress = percent / 5
-                progress(Double(percent) / 100)
-            }
+            progress(Double(top + rows) / Double(height))
         }
         guard
             let provider = CGDataProvider(
@@ -73,10 +69,11 @@ nonisolated enum StackPixelCombiner {
 
     static func combine(
         _ images: [CIImage], weights: [Float], mode: StackMode, percentile: Double, sigma: Double,
-        extent: CGRect, context: CIContext, fractionalCoverage: Bool = false
+        extent: CGRect, context: CIContext, fractionalCoverage: Bool = false,
+        memoryBudget: Int? = nil, workerLimit: Int? = nil
     ) -> CIImage? {
         let usesFrameWeights = mode == .weightedMean || mode == .drizzleIntegration
-        guard !images.isEmpty, images.count == weights.count,
+        guard !Task.isCancelled, !images.isEmpty, images.count == weights.count,
             !extent.isEmpty, !extent.isInfinite, extent == extent.integral,
             percentile.isFinite, sigma.isFinite,
             !usesFrameWeights || weights.allSatisfy({ $0.isFinite && $0 > 0 }),
@@ -85,146 +82,193 @@ nonisolated enum StackPixelCombiner {
 
         let width = Int(extent.width)
         let height = Int(extent.height)
-        let stride = width * 4
-        // Keep only a strip of each input in float32; the full output uses float16.
-        let rowsPerStrip = min(height, stripHeight(width: width, frameCount: images.count))
-        let stripSize = rowsPerStrip * stride
-        var inputs = [Float](repeating: 0, count: stripSize * images.count)
-        var stripOutput = [Float](repeating: 0, count: stripSize)
-        var output = Data(count: height * stride * MemoryLayout<UInt16>.stride)
-        var samples = [SIMD3<Float>](repeating: .zero, count: images.count)
-        var channel = [Float](repeating: 0, count: images.count)
-        var scratch = [Float](repeating: 0, count: images.count)
+        let (stride, strideOverflow) = width.multipliedReportingOverflow(by: 4)
+        let (outputRowBytes, rowOverflow) = stride.multipliedReportingOverflow(by: MemoryLayout<UInt16>.stride)
+        let (outputByteCount, outputOverflow) = outputRowBytes.multipliedReportingOverflow(by: height)
+        guard !strideOverflow, !rowOverflow, !outputOverflow else { return nil }
+        let budget = memoryBudget ?? StackMemoryPlanner.defaultBudget(for: mode)
+        let streaming = StackMemoryPlanner.usesStreaming(mode)
+        guard
+            let plan = StackMemoryPlanner.plan(
+                width: width, height: height, frameCount: images.count, mode: mode,
+                budget: budget, workerLimit: workerLimit)
+        else { return nil }
+        let stripSize = plan.tileHeight * stride
+        let inputCount = streaming ? stripSize : stripSize * images.count
+        var output = Data(count: outputByteCount)
         let critical = mode == .generalizedESDMean ? StackRejection.esdCriticalValues(upTo: images.count) : []
         let p = Float(min(max(percentile, 0), 1))
         let k = Float(min(max(sigma, 0.1), 100))
-        let isMean = mode == .mean || usesFrameWeights
-        let isMax = mode == .max
-        let isMin = mode == .min
-        let isSum = mode == .sum
-        let effectiveWeights = usesFrameWeights ? weights : Array(repeating: 1, count: images.count)
         let minimumAlpha: Float = fractionalCoverage ? 0.0001 : 0.999
-
+        let cancellation = withUnsafeCurrentTask { StackProcessingScheduler.CancellationState(task: $0) }
         let succeeded = output.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) in
-            guard let result = bytes.baseAddress else { return false }
-            for top in Swift.stride(from: 0, to: height, by: rowsPerStrip) {
-                let rows = min(rowsPerStrip, height - top)
-                let bounds = CGRect(
-                    x: extent.minX, y: extent.maxY - CGFloat(top + rows), width: CGFloat(width), height: CGFloat(rows))
-                inputs.withUnsafeMutableBufferPointer { buffer in
-                    guard let start = buffer.baseAddress else { return }
-                    for index in images.indices {
-                        autoreleasepool {
-                            context.render(
-                                images[index], toBitmap: start + index * stripSize,
-                                rowBytes: stride * MemoryLayout<Float>.stride, bounds: bounds,
-                                format: .RGBAf, colorSpace: colorSpace
+            guard let baseAddress = bytes.baseAddress else { return false }
+            let writer = ConcurrentOutputWriter(baseAddress: baseAddress)
+            return StackProcessingScheduler.run(
+                plan: plan, cancellation: cancellation
+            ) { worker, workerCount in
+                var inputs = [Float](repeating: 0, count: inputCount)
+                var tileOutput = [Float](repeating: 0, count: stripSize)
+                var samples = [SIMD3<Float>](repeating: .zero, count: streaming ? 0 : images.count)
+                var channel = [Float](repeating: 0, count: streaming ? 0 : images.count)
+                var scratch = [Float](repeating: 0, count: streaming ? 0 : images.count)
+
+                for tileIndex in Swift.stride(from: worker, to: plan.tileCount, by: workerCount) {
+                    guard !cancellation.isCancelled else { return false }
+                    let top = tileIndex * plan.tileHeight
+                    let rows = min(plan.tileHeight, height - top)
+                    let bounds = CGRect(
+                        x: extent.minX, y: extent.maxY - CGFloat(top + rows),
+                        width: CGFloat(width), height: CGFloat(rows))
+                    if streaming {
+                        guard
+                            combineStreamingStrip(
+                                images, weights: weights, mode: mode, bounds: bounds, context: context,
+                                stride: stride, componentCount: rows * stride, minimumAlpha: minimumAlpha,
+                                fractionalCoverage: fractionalCoverage, cancellation: cancellation,
+                                input: &inputs, output: &tileOutput
                             )
-                        }
-                    }
-                }
-
-                if isMean {
-                    combineMeanStrip(
-                        inputs, frameStride: stripSize, componentCount: rows * stride, weights: effectiveWeights,
-                        minimumAlpha: minimumAlpha, fractionalCoverage: fractionalCoverage, output: &stripOutput
-                    )
-                } else {
-                    for offset in Swift.stride(from: 0, to: rows * stride, by: 4) {
-                        var sum = SIMD3<Float>.zero
-                        var extreme = SIMD3<Float>(repeating: isMin ? .infinity : -.infinity)
-                        var count = 0
-                        for index in images.indices {
-                            let i = index * stripSize + offset
-                            let alpha = inputs[i + 3]
-                            guard alpha >= minimumAlpha, let rgb = sampleRGB(inputs, at: i, alpha: alpha) else {
-                                continue
-                            }
-
-                            if isSum {
-                                sum += rgb
-                                count += 1
-                            } else if isMax {
-                                extreme = SIMD3(max(extreme.x, rgb.x), max(extreme.y, rgb.y), max(extreme.z, rgb.z))
-                            } else if isMin {
-                                extreme = SIMD3(min(extreme.x, rgb.x), min(extreme.y, rgb.y), min(extreme.z, rgb.z))
-                            } else {
-                                samples[count] = rgb
-                                count += 1
+                        else { return false }
+                    } else {
+                        inputs.withUnsafeMutableBufferPointer { buffer in
+                            guard let start = buffer.baseAddress else { return }
+                            for index in images.indices {
+                                guard !cancellation.isCancelled else { return }
+                                autoreleasepool {
+                                    context.render(
+                                        images[index], toBitmap: start + index * stripSize,
+                                        rowBytes: stride * MemoryLayout<Float>.stride, bounds: bounds,
+                                        format: .RGBAf, colorSpace: colorSpace
+                                    )
+                                }
                             }
                         }
-
-                        let rgb: SIMD3<Float>
-                        switch mode {
-                        case .max, .min:
-                            rgb = extreme.x.isFinite ? extreme : .zero
-                        case .sum:
-                            rgb = sum
-                        case .median, .percentile, .sigmaClipMean, .kappaSigmaClipping, .minHorizonNoise,
-                            .maxHorizonAccuracy,
-                            .percentileClipMean, .madClipMean, .medianSigmaClipMean, .winsorizedSigmaClipMean,
-                            .linearFitClipMean, .generalizedESDMean:
-                            rgb = combineSamples(
-                                samples, count: count, channel: &channel, scratch: &scratch,
-                                mode: mode, percentile: p, sigma: k, esdCritical: critical)
-                        case .mean, .weightedMean, .drizzleIntegration:
-                            preconditionFailure("Mean modes use the dedicated combiner")
+                        guard !cancellation.isCancelled else { return false }
+                        for row in 0..<rows {
+                            if row.isMultiple(of: 16), cancellation.isCancelled { return false }
+                            for column in Swift.stride(from: 0, to: stride, by: 4) {
+                                let offset = row * stride + column
+                                var count = 0
+                                for index in images.indices {
+                                    let i = index * stripSize + offset
+                                    let alpha = inputs[i + 3]
+                                    guard alpha >= minimumAlpha, let rgb = sampleRGB(inputs, at: i, alpha: alpha)
+                                    else { continue }
+                                    samples[count] = rgb
+                                    count += 1
+                                }
+                                let rgb = combineSamples(
+                                    samples, count: count, channel: &channel, scratch: &scratch,
+                                    mode: mode, percentile: p, sigma: k, esdCritical: critical)
+                                tileOutput[offset] = rgb.x
+                                tileOutput[offset + 1] = rgb.y
+                                tileOutput[offset + 2] = rgb.z
+                                tileOutput[offset + 3] = count > 0 ? 1 : 0
+                            }
                         }
-                        stripOutput[offset] = rgb.x
-                        stripOutput[offset + 1] = rgb.y
-                        stripOutput[offset + 2] = rgb.z
-                        stripOutput[offset + 3] = extreme.x.isFinite || count > 0 ? 1 : 0
                     }
+                    guard !cancellation.isCancelled else { return false }
+                    let status = tileOutput.withUnsafeMutableBytes { tile in
+                        var source = vImage_Buffer(
+                            data: tile.baseAddress, height: vImagePixelCount(rows), width: vImagePixelCount(stride),
+                            rowBytes: stride * MemoryLayout<Float>.stride)
+                        var destination = vImage_Buffer(
+                            data: writer.baseAddress.advanced(by: top * outputRowBytes),
+                            height: vImagePixelCount(rows), width: vImagePixelCount(stride),
+                            rowBytes: outputRowBytes)
+                        return vImageConvert_PlanarFtoPlanar16F(
+                            &source, &destination, vImage_Flags(kvImageDoNotTile))
+                    }
+                    guard status == kvImageNoError else { return false }
                 }
-                let status = stripOutput.withUnsafeMutableBytes { strip in
-                    var source = vImage_Buffer(
-                        data: strip.baseAddress, height: vImagePixelCount(rows), width: vImagePixelCount(stride),
-                        rowBytes: stride * MemoryLayout<Float>.stride)
-                    var destination = vImage_Buffer(
-                        data: result + top * stride * MemoryLayout<UInt16>.stride,
-                        height: vImagePixelCount(rows), width: vImagePixelCount(stride),
-                        rowBytes: stride * MemoryLayout<UInt16>.stride)
-                    return vImageConvert_PlanarFtoPlanar16F(&source, &destination, vImage_Flags(kvImageDoNotTile))
-                }
-                guard status == kvImageNoError else { return false }
+                return true
             }
-            return true
         }
         guard succeeded else { return nil }
 
         return CIImage(
-            bitmapData: output, bytesPerRow: stride * MemoryLayout<UInt16>.stride,
+            bitmapData: output, bytesPerRow: outputRowBytes,
             size: extent.size, format: .RGBAh, colorSpace: colorSpace
         ).transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY))
+    }
+
+    private static func combineStreamingStrip(
+        _ images: [CIImage], weights: [Float], mode: StackMode, bounds: CGRect, context: CIContext,
+        stride: Int, componentCount: Int, minimumAlpha: Float, fractionalCoverage: Bool,
+        cancellation: StackProcessingScheduler.CancellationState,
+        input: inout [Float], output: inout [Float]
+    ) -> Bool {
+        for offset in 0..<componentCount { output[offset] = 0 }
+        let isMean = mode == .mean || mode == .weightedMean || mode == .drizzleIntegration
+        for index in images.indices {
+            guard !cancellation.isCancelled else { return false }
+            autoreleasepool {
+                context.render(
+                    images[index], toBitmap: &input, rowBytes: stride * MemoryLayout<Float>.stride,
+                    bounds: bounds, format: .RGBAf, colorSpace: colorSpace)
+            }
+            for row in 0..<(componentCount / stride) {
+                if row.isMultiple(of: 16), cancellation.isCancelled { return false }
+                for column in Swift.stride(from: 0, to: stride, by: 4) {
+                    let offset = row * stride + column
+                    let alpha = input[offset + 3]
+                    guard alpha >= minimumAlpha, let rgb = sampleRGB(input, at: offset, alpha: alpha) else {
+                        continue
+                    }
+                    if isMean {
+                        let frameWeight =
+                            mode == .weightedMean || mode == .drizzleIntegration ? weights[index] : 1
+                        let weight = frameWeight * (fractionalCoverage ? alpha : 1)
+                        output[offset] += rgb.x * weight
+                        output[offset + 1] += rgb.y * weight
+                        output[offset + 2] += rgb.z * weight
+                        output[offset + 3] += weight
+                    } else if mode == .sum {
+                        output[offset] += rgb.x
+                        output[offset + 1] += rgb.y
+                        output[offset + 2] += rgb.z
+                        output[offset + 3] = 1
+                    } else {
+                        for component in 0..<3 {
+                            output[offset + component] =
+                                output[offset + 3] == 0
+                                ? rgb[component]
+                                : mode == .min
+                                    ? min(output[offset + component], rgb[component])
+                                    : max(output[offset + component], rgb[component])
+                        }
+                        output[offset + 3] = 1
+                    }
+                }
+            }
+        }
+        if isMean {
+            for offset in Swift.stride(from: 0, to: componentCount, by: 4) {
+                let totalWeight = output[offset + 3]
+                if totalWeight > 0 {
+                    output[offset] /= totalWeight
+                    output[offset + 1] /= totalWeight
+                    output[offset + 2] /= totalWeight
+                    output[offset + 3] = 1
+                }
+            }
+        }
+        return true
+    }
+
+    private final class ConcurrentOutputWriter: @unchecked Sendable {
+        // The scheduler assigns non-overlapping rows to workers and waits before the Data buffer is released.
+        let baseAddress: UnsafeMutableRawPointer
+
+        init(baseAddress: UnsafeMutableRawPointer) {
+            self.baseAddress = baseAddress
+        }
     }
 
     private static func sampleRGB(_ inputs: [Float], at index: Int, alpha: Float) -> SIMD3<Float>? {
         let premultiplied = SIMD3(inputs[index], inputs[index + 1], inputs[index + 2])
         let rgb = alpha == 1 ? premultiplied : premultiplied / alpha
         return rgb.x.isFinite && rgb.y.isFinite && rgb.z.isFinite ? rgb : nil
-    }
-
-    private static func combineMeanStrip(
-        _ inputs: [Float], frameStride: Int, componentCount: Int, weights: [Float],
-        minimumAlpha: Float, fractionalCoverage: Bool, output: inout [Float]
-    ) {
-        for offset in Swift.stride(from: 0, to: componentCount, by: 4) {
-            var sum = SIMD3<Float>.zero
-            var totalWeight: Float = 0
-            for index in weights.indices {
-                let i = index * frameStride + offset
-                let alpha = inputs[i + 3]
-                guard alpha >= minimumAlpha, let rgb = sampleRGB(inputs, at: i, alpha: alpha) else { continue }
-                let weight = weights[index] * (fractionalCoverage ? alpha : 1)
-                sum += rgb * weight
-                totalWeight += weight
-            }
-            let rgb = totalWeight > 0 ? sum / totalWeight : .zero
-            output[offset] = rgb.x
-            output[offset + 1] = rgb.y
-            output[offset + 2] = rgb.z
-            output[offset + 3] = totalWeight > 0 ? 1 : 0
-        }
     }
 
     private static func combineSamples(

@@ -28,12 +28,17 @@
 [StackPixelCombiner.swift](../Astrux/processing/StackPixelCombiner.swift) は、各座標の RGB をチャンネルごとに統合する。
 ワープで生じた透明な領域はサンプルとして数えず、実際に写った黒画素は数える。入力は帯状に読み、リニア RGB の浮動小数点で処理する。空・地上の統合とブレンドも帯ごとに完了させ、原寸の sRGB 出力バッファへ書き込む。マスクが完全に空または地上を選ぶ帯は、不要な側の統合を省く。
 
-平均・加重平均・Drizzle の統合では、帯ごとに平均専用のループを選ぶ。画素ごとに統合方式を判定せず、有効なサンプルの加重和と重みの合計だけを求める。
+Mean・Weighted Mean・Drizzle・Sum・Min・Max は、帯について1フレームずつ描画し、画素ごとの累積値だけを保持する。フレーム順を変えずに加算する。Median・Percentile と各種クリッピングは、帯内の全フレームの画素値を保持し、各座標の値をソートしてから計算する。
+[StackMemoryPlanner.swift](../Astrux/processing/StackMemoryPlanner.swift) はアルゴリズム別に1画素あたりの入力、出力、サンプル・スクラッチのサイズを見積もり、帯高とワーカー数を決める。Streamingは最大32 MiB、サンプル保持方式は最大64 MiBを作業予算とする。Streamingでは入力と出力のRGBA float32各1面（32 bytes/pixel）、サンプル方式では入力RGBA float32、`SIMD3<Float>`サンプル、チャンネル・スクラッチをフレーム分、出力RGBA float32を計上する。実機iOSでは、統合中の出力サイズを差し引いた利用可能メモリの8分の1以下にさらに制限する。最低1行分も確保できないときはスタックを失敗させる。最終出力画像、入力画像、Core Image内部バッファは別に必要なため、これはプロセス全体の上限ではない。
+[StackProcessingScheduler.swift](../Astrux/processing/StackProcessingScheduler.swift) はメモリ計画に収まるワーカー数とタイルを実行する。タイルごとの結果は別々の出力行に書き、各タイルでは元のフレーム順で同じ演算を行うので、ワーカー数を変えても画素の加算順は変わらない。処理の各タイル・フレームでキャンセルを確認し、ワーカー完了前に出力バッファを解放しない。
+実測ではMeanの帯処理に複数ワーカーを使っても改善を確認できなかったため、ストリーミング方式は1ワーカーにする。Median・Percentile・Sigma Clippingなど、サンプルを保持するタイル方式は、CPU数・作業予算・タイル数に応じて最大2ワーカーまで実行する。最終的な空・地上のブレンドは従来どおり外側の帯単位で順に行う。
 最終画像のデータプロバイダは、帯の描画先に使った RGBA8 バッファをコピーせずに保持する。
+
+画像入力は読み込み時にデコードされた `StackImage` の `CGImage`（iOSでは `UIImage`）を参照し、Core Imageの変換・ワープ・背景補正は遅延評価する。統合用に全フレームをRGBA float32の全面画像へ複製せず、必要なタイルだけを描画する。iOSのRAWは取り込み時に `CIRAWFilter` から画像全体をレンダリングするため、入力画像自体の保持量やCore Image内部のデコード・キャッシュ量はこの作業予算では制御できない。タイルのディスク退避は行わず、画像の読み込み・保存以外に明示的なディスクI/Oはない。
 
 画素の有効なサンプルを $C_j$ とすると、平均系の出力は $\sum_j w_j C_j/\sum_j w_j$ になる。通常のMeanは $w_j=1$、空のWeighted Meanでは背景重みと品質重み（設定時）の積を使う。「Mean」のまま品質重みを有効にした場合は品質重みだけを使う。Drizzleでは上記と別に[被覆率](./drizzle-algorithm.md)が重みに入る。
 
-順位を使う方式では、各チャンネルの値を昇順に並べる。[`quantile`](../Astrux/processing/StackPixelCombiner.swift#L283) の抜粋では、$p=0.5$ が中央値にあたる。入力が $[0.1,0.3,0.5,0.9]$ なら、位置 $1.5$ を挟む $0.3$ と $0.5$ の中間、$0.4$ を返す。
+順位を使う方式では、各チャンネルの値を昇順に並べる。[`quantile`](../Astrux/processing/StackPixelCombiner.swift#L326) の抜粋では、$p=0.5$ が中央値にあたる。入力が $[0.1,0.3,0.5,0.9]$ なら、位置 $1.5$ を挟む $0.3$ と $0.5$ の中間、$0.4$ を返す。
 
 ```swift
 let index = Float(sorted.count - 1) * percentile
@@ -90,6 +95,33 @@ xcodebuild -project Astrux.xcodeproj -scheme Astrux \
   -destination 'platform=macOS,arch=arm64' CODE_SIGN_IDENTITY=- \
   test -only-testing:AstruxTests/StackPixelCombinerTests
 ```
+
+### 合成画像による比較
+
+`benchmarks/StackingBenchmark.swift` は512×257 px、24フレームの合成入力を使い、統合と結果の描画を計時する。比較元と変更後をそれぞれ `-O -whole-module-optimization` でコンパイルし、各方式を別プロセスで3回実行した。比較元は `e183636`、計測環境は Apple M2 Max、macOS 27.2.1、Swift 6.4.2。処理時間は3回の中央値、ピークRSSは `/usr/bin/time -l` で計ったプロセス全体の値。
+
+| 方式・変更後の標準ワーカー数 | 統合・描画 前 → 後 | 最大RSS 前 → 後 |
+| --- | ---: | ---: |
+| Mean（1） | 0.096 → 0.058 秒 | 98.1 → 85.5 MiB |
+| Median（2） | 0.179 → 0.145 秒 | 98.1 → 107.8 MiB |
+| Sigma Clipping（2） | 0.212 → 0.165 秒 | 98.0 → 107.8 MiB |
+
+変更後のCPU時間中央値はMean（1ワーカー）0.054秒、Median（2ワーカー）0.207秒、Sigma（2ワーカー）0.243秒。処理の壁時計時間に対するCPU時間の比（1論理コアを100%とする）はMeanが約87%→92%、Medianが約94%→143%、Sigmaが約95%→147%だった。サンプル保持方式は実時間が短縮した一方、CPU並列度と最大RSSが増加した。作業予算は明示的に上限を設け、実機では利用可能メモリの8分の1以下に制限する。ブロック入出力回数は全実行で0だったが、合成入力のため実ファイル読み込み時のI/Oは評価できない。短時間の合成データによる比較であり、実写RAWを含む全工程の性能を示すものではない。
+
+帯予算を16・32・64 MiBにして計測したところ、Meanの実時間はすべて約0.055秒でほぼ変わらなかった。Medianは約0.273・0.184・0.146秒、Sigmaは約0.297・0.208・0.165秒で、サンプル保持方式では帯を大きくすると描画回数が減り高速化する一方、作業メモリが増える。この結果を受け、標準予算をStreaming 32 MiB、サンプル保持方式64 MiBとし、実機では利用可能メモリの8分の1を上限とする。
+
+変更後の再計測例（`/tmp/stack-benchmark` は生成する実行ファイル）:
+
+```sh
+swiftc -O -whole-module-optimization -D STACK_BUDGET \
+  benchmarks/StackingBenchmark.swift Astrux/processing/StackRejection.swift \
+  Astrux/processing/ImageProcessingMemory.swift Astrux/processing/StackMemoryPlanner.swift \
+  Astrux/processing/StackProcessingScheduler.swift Astrux/processing/StackPixelCombiner.swift \
+  -o /tmp/stack-benchmark
+/usr/bin/time -l /tmp/stack-benchmark median
+```
+
+`mean` を `median` または `sigma` に変更できる。帯予算とワーカー数は第2・第3引数で設定する。変更前を比較する場合は、そのリビジョンの `StackPixelCombiner.swift` を使い、`-D STACK_BUDGET` と追加引数を省く。
 
 実写5枚（7008 × 4672）を原寸で、前景の中央値スタックとフェザーブレンド込みで検証する場合は、Apple Silicon Mac で次を実行する。フィットに使っていない星をワープ後の画像から再測定し、各フレームの P90 が1 px以下であることと、合成後の星像の広がりを確認する:
 
