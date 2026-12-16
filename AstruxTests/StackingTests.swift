@@ -312,9 +312,9 @@ struct StackPixelCombinerTests {
                 )
             }
         )
-        let rendered = CIImage(cgImage: output)
-        #expect(output.width == 2048)
-        #expect(output.height == 520)
+        let rendered = CIImage(cgImage: output.image)
+        #expect(output.image.width == 2048)
+        #expect(output.image.height == 520)
         #expect(rgba(rendered, at: CGPoint(x: 0, y: split - extent.minY), context: context) == [1, 1, 1, 1])
         #expect(rgba(rendered, at: CGPoint(x: 0, y: split - extent.minY - 1), context: context) == [0, 0, 0, 1])
         #expect(updates.count >= 100)
@@ -1048,7 +1048,7 @@ struct StackRegistrationTests {
         skyMode: StackMode = .mean, groundMode: StackMode = .mean,
         protection: StarProtection = StarProtection(),
         progress: @Sendable (ImageStackProcessor.Progress) -> Void = { _ in }
-    ) throws -> (image: StackImage, alignedFrameCount: Int)? {
+    ) throws -> (image: StackImage, linearImage: LinearStackImage, alignedFrameCount: Int)? {
         try ImageStackProcessor.buildStackedImage(
             from: images, skyMode: skyMode, groundMode: groundMode, blendPolicy: policy, percentile: 0.75,
             sigmaClipSigma: 2.5, weightedStarBoost: 1, featherRadius: 0.02, exposureCompensation: 0,

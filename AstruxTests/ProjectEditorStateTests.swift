@@ -103,6 +103,28 @@ struct ProjectEditorStateTests {
     }
 
     @MainActor
+    @Test func acceptsProjectStateWithoutStretchSettings() throws {
+        let encoded = try JSONEncoder().encode(ProjectEditorState())
+        var object = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        object.removeValue(forKey: "linearImageFileName")
+        object.removeValue(forKey: "linearImageWidth")
+        object.removeValue(forKey: "linearImageHeight")
+        object.removeValue(forKey: "linearImageOrientation")
+        object.removeValue(forKey: "stretchMethod")
+        object.removeValue(forKey: "stretchParameters")
+        object.removeValue(forKey: "hasAppliedStretch")
+        object.removeValue(forKey: "displayAutoStretch")
+        let legacy = try JSONSerialization.data(withJSONObject: object)
+
+        let restored = try JSONDecoder().decode(ProjectEditorState.self, from: legacy)
+        #expect(restored.linearImageFileName == nil)
+        #expect(restored.stretchMethod == nil)
+        #expect(restored.stretchParameters == nil)
+        #expect(restored.hasAppliedStretch == nil)
+        #expect(restored.displayAutoStretch == nil)
+    }
+
+    @MainActor
     struct ProjectStoreTests {
         @Test func persistsProjectsAndSettingsUsingAstruxKeys() throws {
             let suite = UUID().uuidString
