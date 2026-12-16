@@ -30,13 +30,13 @@ nonisolated enum StackPixelCombiner {
         let height = Int(extent.height)
         let rowBytes = width * 4
         guard
-            let stripRows = StackMemoryPlanner.outputStripHeight(
+            let memoryLimitedStripRows = StackMemoryPlanner.outputStripHeight(
                 width: width, height: height, budget: memoryBudget)
         else { return nil }
+        let stripRows = min(memoryLimitedStripRows, max(1, height / 100))
         guard let output = calloc(height, rowBytes) else { return nil }
         var ownsOutput = true
         defer { if ownsOutput { free(output) } }
-        var lastProgress = -1
         for top in Swift.stride(from: 0, to: height, by: stripRows) {
             guard !Task.isCancelled else { return nil }
             let rows = min(stripRows, height - top)
@@ -51,11 +51,7 @@ nonisolated enum StackPixelCombiner {
                 return true
             }
             guard rendered else { return nil }
-            let percent = (top + rows) * 100 / height
-            if percent / 5 != lastProgress {
-                lastProgress = percent / 5
-                progress(Double(percent) / 100)
-            }
+            progress(Double(top + rows) / Double(height))
         }
         guard
             let provider = CGDataProvider(

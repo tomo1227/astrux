@@ -1035,8 +1035,13 @@ struct ContentView: View {
             VStack(spacing: 8) {
                 if let stackProgress {
                     switch stackProgress {
-                    case .aligning:
-                        ProgressView("位置合わせ・合成準備中…")
+                    case .aligning(let fraction):
+                        ProgressView(value: fraction) {
+                            Text("位置合わせ中…")
+                        } currentValueLabel: {
+                            Text(fraction, format: .percent.precision(.fractionLength(0)))
+                        }
+                        .frame(width: 150)
                     case .combining(let fraction, let skyFrameCount):
                         ProgressView(value: fraction) {
                             Text("合成中…")
@@ -2953,7 +2958,7 @@ struct ContentView: View {
             isProcessing = false
         }
         statusMessage = "解析→星位置合わせ→スタック処理中..."
-        stackProgress = .aligning
+        stackProgress = .aligning(fraction: 0)
 
         let order = stackImageOrder
         let images = order.map { sourceImages[$0] }
@@ -2978,8 +2983,7 @@ struct ContentView: View {
         let selectedExposure = exposureCompensation
         let selectedStars = detectedStars.filter(\.isSelected)
 
-        let (updates, continuation) = AsyncStream<ImageStackProcessor.Progress>.makeStream(
-            bufferingPolicy: .bufferingNewest(1))
+        let (updates, continuation) = AsyncStream<ImageStackProcessor.Progress>.makeStream()
         let task = Task.detached(priority: .userInitiated) {
             defer { continuation.finish() }
             return try ImageStackProcessor.buildStackedImage(

@@ -317,8 +317,9 @@ struct StackPixelCombinerTests {
         #expect(output.height == 520)
         #expect(rgba(rendered, at: CGPoint(x: 0, y: split - extent.minY), context: context) == [1, 1, 1, 1])
         #expect(rgba(rendered, at: CGPoint(x: 0, y: split - extent.minY - 1), context: context) == [0, 0, 0, 1])
-        #expect(updates.count > 1)
+        #expect(updates.count >= 100)
         #expect(updates == updates.sorted())
+        #expect(zip(updates, updates.dropFirst()).allSatisfy { $1 - $0 <= 0.01 })
         #expect(updates.last == 1)
     }
 
@@ -736,23 +737,34 @@ struct StackRegistrationTests {
         let images = try [sky, movedSky(sky), sky].map { frame in
             StackImage(cgImage: try #require(context.createCGImage(frame, from: sky.extent)))
         }
-        let mask = protectForeground
+        let mask =
+            protectForeground
             ? Array(repeating: UInt8(0), count: 56) + Array(repeating: UInt8(255), count: 8) : []
         var protection = StarProtection()
         protection.excludedFrames = [2]
         let (updates, continuation) = AsyncStream<ImageStackProcessor.Progress>.makeStream()
         let result = try #require(
-            try stack(images, groundMask: mask, protection: protection, progress: { continuation.yield($0) }))
+            try stack(
+                images, groundMask: mask, protection: protection, progress: { continuation.yield($0) }
+            )
+        )
         continuation.finish()
 
         var progress: [ImageStackProcessor.Progress] = []
         for await update in updates { progress.append(update) }
-        if case .aligning = progress.first {} else { Issue.record("Alignment should be reported first") }
-        let fractions = progress.dropFirst().compactMap { update -> Double? in
-            guard case .combining(let fraction, let count) = update else {
-                Issue.record("Unexpected progress stage")
-                return nil
-            }
+        if case .aligning(let fraction) = progress.first {
+            #expect(fraction == 0)
+        } else {
+            Issue.record("Alignment should be reported first")
+        }
+        let alignmentFractions = progress.compactMap { update -> Double? in
+            guard case .aligning(let fraction) = update else { return nil }
+            return fraction
+        }
+        #expect(alignmentFractions == alignmentFractions.sorted())
+        #expect(alignmentFractions.last == 1)
+        let fractions = progress.compactMap { update -> Double? in
+            guard case .combining(let fraction, let count) = update else { return nil }
             #expect(count == 2)
             return fraction
         }
@@ -990,7 +1002,11 @@ struct StackRegistrationTests {
         continuation.finish()
         var progress: [ImageStackProcessor.Progress] = []
         for await update in updates { progress.append(update) }
-        if case .aligning = progress.first {} else { Issue.record("Alignment should be reported first") }
+        if case .aligning(let fraction) = progress.first {
+            #expect(fraction == 0)
+        } else {
+            Issue.record("Alignment should be reported first")
+        }
         let combined = progress.compactMap { update -> Double? in
             guard case .combining(let fraction, let count) = update else { return nil }
             #expect(count == result.alignedFrameCount)
