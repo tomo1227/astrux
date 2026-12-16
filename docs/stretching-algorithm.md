@@ -15,7 +15,9 @@ memory before allocating full-resolution outputs.
 
 ## Transfer functions
 
-The transfer functions are applied to each linear RGB channel independently.
+MTF, Asinh, and Histogram transformations are applied to each linear RGB
+channel independently. The Blanshan modes use linked or per-channel background
+statistics as described below.
 
 ### Midtones Transfer Function
 
@@ -47,6 +49,25 @@ Local contrast uses Core Image's unsharp mask, with adjustable radius and
 intensity. It is an edge/detail enhancement, not local histogram equalization
 or CLAHE.
 
+### Blanshan linked and unlinked stretch
+
+These methods use a robust channel median and median absolute deviation (MAD)
+to estimate a black point:
+
+`black = clamp(median - clip * 1.4826 * MAD, 0, 1)`
+
+Pixels are normalized as `max(0, (pixel - black) / (1 - black))`. The estimated
+median offset from the black point sets the modified MTF parameter so the
+background is lifted toward the target value. The curve parameter changes the
+power used by the transfer curve, compressing highlights as it increases.
+Input medians and MADs are measured with bounded 4096-bin histograms to keep
+memory use independent of image size.
+
+The linked variant averages the three channel medians and MADs to calculate a
+shared black point; the unlinked variant calculates a black point per channel.
+Both preserve the original linear stack and expose target background, curve,
+and clip parameters.
+
 ## Display and permanent modes
 
 The AutoStretch switch for the source-photo steps downsamples only the display
@@ -54,3 +75,6 @@ preview (maximum dimension 2048) and never changes imported image data.
 Permanent Stretch is available with the completed stack. It previews from and
 exports to a new display image, while the original linear half-float stack stays
 cached and is used again when parameters change or the project is reopened.
+
+The linked/unlinked mode is based on the robust-background and curve-adjusted
+MTF approach described in [ストレッチ方法](https://tarkungh.net/ストレッチ方法/).

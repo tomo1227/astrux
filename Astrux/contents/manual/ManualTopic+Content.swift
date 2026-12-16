@@ -12,6 +12,7 @@ extension ManualTopic {
         case .mask: Self.maskSections
         case .starProtection: Self.starProtectionSections
         case .stack: Self.stackSections
+        case .stretch: Self.stretchSections
         case .correction: Self.correctionSections
         case .denoising: Self.denoisingSections
         case .sharpening: Self.sharpeningSections
@@ -19,6 +20,21 @@ extension ManualTopic {
         case .settings: Self.settingsSections
         }
     }
+
+    private static let stretchSections: [Section] = [
+        (
+            "Linear画像の階調変換",
+            [
+                ("使い方", "スタック後のLinear画像を見やすくします。調整中も元データは保持されます。"),
+                ("アルゴリズム", "MTF、Asinh、Histogram、Local Contrast、Blanshan Linked／Unlinkedから方式を選びます。"),
+                (
+                    "Blanshan Linked／Unlinked",
+                    "背景の中央値とMADから黒点を推定し、背景目標・カーブ・クリップを調整します。LinkedはRGB共通、Unlinkedはチャンネル別に背景基準を計算します。"
+                ),
+                ("比較／リセット", "スタック画像と比較できます。リセットするとLinear画像から調整し直せます。"),
+            ]
+        )
+    ]
 
     private static let correctionSections: [Section] = [
         (
@@ -284,14 +300,6 @@ extension ManualTopic {
                     "位置合わせ中と合成中の進捗、合成対象の空の写真の枚数を表示します。進捗は処理状況で、残り時間を示すものではありません。スタック後は結果を保存します。比較表示をオンにして境界を動かすと、ベース写真と合成結果の同じ場所を見比べられます。"
                 ),
                 ("表示用AutoStretch", "素材の確認時にだけプレビューを明るく表示します。オフにすると元の表示に戻り、取り込んだ写真やスタック結果は変更しません。"),
-                (
-                    "Permanent Stretch",
-                    "スタック後のLinear画像から表示・書き出し用の画像を生成します。MTFは中間調、Asinhは淡い信号、Histogramは輝度ヒストグラムの黒点・白点、Local Contrastは細部のコントラストを調整します。"
-                ),
-                (
-                    "Stretch前後を比較／Stretchをリセット",
-                    "比較をオンにするとLinearスタックとStretch結果を見比べられます。リセットするとStretchを外し、元のLinearスタックを使います。"
-                ),
             ]
         ),
     ]

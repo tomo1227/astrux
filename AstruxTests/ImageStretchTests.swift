@@ -9,7 +9,10 @@ import UIKit
 #endif
 
 struct ImageStretchTests {
-    @Test(arguments: StretchMethod.allCases.filter { $0 != .localContrast })
+    @Test(
+        arguments: StretchMethod.allCases.filter {
+            $0 != .localContrast && $0 != .blanshanLinked && $0 != .blanshanUnlinked
+        })
     func transferFunctionsLiftShadowsAndPreserveHighlights(_ method: StretchMethod) {
         var parameters = StretchParameters()
         if method == .histogram {
@@ -80,6 +83,42 @@ struct ImageStretchTests {
         #expect(strongResult > gentleResult)
     }
 
+    @Test func blanshanStretchLiftsBackgroundAndCompressesHighlights() {
+        var parameters = StretchParameters()
+        let background = ImageStretchProcessor.blanshanTransfer(
+            0.1, channelMedian: 0.1, channelDeviation: 0.04, parameters: parameters)
+        let normalHighlight = ImageStretchProcessor.blanshanTransfer(
+            0.9, channelMedian: 0.1, channelDeviation: 0.04, parameters: parameters)
+        parameters.blanshanCurve = 1.5
+        let compressedHighlight = ImageStretchProcessor.blanshanTransfer(
+            0.9, channelMedian: 0.1, channelDeviation: 0.04, parameters: parameters)
+
+        #expect(abs(background - 0.2) < 0.002)
+        #expect(compressedHighlight < normalHighlight)
+    }
+
+    @Test func linkedBlanshanUsesSharedChannelBackgroundStatistics() {
+        let linked = ImageStretchProcessor.blanshanTransfer(
+            0.2, channelMedian: 0.2, channelDeviation: 0.02,
+            referenceMedian: 0.1, referenceDeviation: 0.01,
+            parameters: StretchParameters())
+        let unlinked = ImageStretchProcessor.blanshanTransfer(
+            0.2, channelMedian: 0.2, channelDeviation: 0.02,
+            parameters: StretchParameters())
+        #expect(linked != unlinked)
+    }
+
+    @Test func decodesStretchParametersWithoutBlanshanSettings() throws {
+        let data = Data(
+            #"{"midtones":0.3,"asinhStrength":8,"blackPoint":0.002,"whitePoint":0.998,"localContrastAmount":0.5,"localContrastRadius":3}"#
+                .utf8)
+        let parameters = try JSONDecoder().decode(StretchParameters.self, from: data)
+
+        #expect(parameters.blanshanTargetBackground == 0.2)
+        #expect(parameters.blanshanCurve == 1)
+        #expect(parameters.blanshanClip == 2.8)
+    }
+
     @Test func changingParametersChangesRenderedPixels() async throws {
         let input = try makeLinearImage(values: [0.02, 0.08, 0.15, 0.3])
         var gentle = StretchParameters()
@@ -114,15 +153,22 @@ struct ImageStretchTests {
         let bounds = ImageStretchProcessor.histogramBounds(image, parameters: StretchParameters())
         #expect(bounds.black == 0)
         #expect(bounds.white == 0)
-        let result = try await ImageStretchProcessor.apply(
-            .asinh, to: image, parameters: StretchParameters())
-        #if os(macOS)
-        let cgImage = result.cgImage
-        #else
-        let cgImage = try #require(result.cgImage)
-        #endif
-        #expect(cgImage.width == 4)
-        #expect(cgImage.height == 1)
+        for method in [StretchMethod.asinh, .blanshanLinked, .blanshanUnlinked] {
+            let result = try await ImageStretchProcessor.apply(method, to: image, parameters: StretchParameters())
+            #if os(macOS)
+            let cgImage = result.cgImage
+            #else
+            let cgImage = try #require(result.cgImage)
+            #endif
+            #expect(cgImage.width == 4)
+            #expect(cgImage.height == 1)
+        }
+    }
+
+    @Test func blanshanPreservesFlatFrames() {
+        let output = ImageStretchProcessor.blanshanTransfer(
+            0.2, channelMedian: 0.2, channelDeviation: 0, parameters: StretchParameters())
+        #expect(output == 0.2)
     }
 
     private func makeLinearImage(width: Int? = nil, height: Int = 1, values: [Float]) throws -> LinearStackImage {

@@ -230,18 +230,21 @@ struct ContentView: View {
             return displayStretchPreview
         }
         if currentStep == 4 {
-            return stretchPreviewImage ?? stretchedImage ?? stackedImage ?? baseImage
+            return stackedImage ?? baseImage
         }
         if currentStep == 5 {
-            return correctedImage ?? stretchedImage ?? stackedImage
+            return stretchPreviewImage ?? stretchedImage ?? stackedImage ?? baseImage
         }
         if currentStep == 6 {
-            return denoisedImage ?? correctedImage ?? stretchedImage ?? stackedImage
+            return correctedImage ?? stretchedImage ?? stackedImage
         }
         if currentStep == 7 {
-            return sharpenedImage ?? denoisedImage ?? correctedImage ?? stretchedImage ?? stackedImage
+            return denoisedImage ?? correctedImage ?? stretchedImage ?? stackedImage
         }
         if currentStep == 8 {
+            return sharpenedImage ?? denoisedImage ?? correctedImage ?? stretchedImage ?? stackedImage
+        }
+        if currentStep == 9 {
             return exportImage
         }
         return Self.previewImage(
@@ -253,9 +256,9 @@ struct ContentView: View {
         forStep step: Int, base: StackImage?, stacked: StackImage?,
         corrected: StackImage?, denoised: StackImage?, sharpened: StackImage?
     ) -> StackImage? {
-        if step >= 7, let sharpened { return sharpened }
-        if step >= 6, let denoised { return denoised }
-        if step >= 5, let corrected { return corrected }
+        if step >= 8, let sharpened { return sharpened }
+        if step >= 7, let denoised { return denoised }
+        if step >= 6, let corrected { return corrected }
         if (0...3).contains(step) { return base }
         return stacked ?? base
     }
@@ -299,7 +302,7 @@ struct ContentView: View {
     private var maxAllowedStep: Int {
         if sourceImages.isEmpty { return 0 }
         if sourceImages.count == 1 { return 2 }
-        return 8
+        return 9
     }
 
     private var selectedDetectedStarCount: Int {
@@ -350,17 +353,17 @@ struct ContentView: View {
 
     private var beforeComparisonImage: StackImage? {
         guard showBeforeAfter else { return nil }
-        if currentStep == 5 { return correctedImage == nil ? nil : stretchedImage ?? stackedImage }
-        if currentStep == 6 {
-            return denoisedImage == nil ? nil : correctedImage ?? stretchedImage ?? stackedImage
-        }
-        if currentStep == 7 {
-            return sharpenedImage == nil ? nil : denoisedImage ?? correctedImage ?? stretchedImage ?? stackedImage
-        }
-        if currentStep == 4, stretchPreviewImage != nil || stretchedImage != nil {
+        if currentStep == 5, stretchPreviewImage != nil || stretchedImage != nil {
             return stackedImage
         }
-        guard currentStep == 4 || currentStep == 8, stackedImage != nil else { return nil }
+        if currentStep == 6 { return correctedImage == nil ? nil : stretchedImage ?? stackedImage }
+        if currentStep == 7 {
+            return denoisedImage == nil ? nil : correctedImage ?? stretchedImage ?? stackedImage
+        }
+        if currentStep == 8 {
+            return sharpenedImage == nil ? nil : denoisedImage ?? correctedImage ?? stretchedImage ?? stackedImage
+        }
+        guard currentStep == 4 || currentStep == 9, stackedImage != nil else { return nil }
         return baseImage
     }
 
@@ -457,11 +460,12 @@ struct ContentView: View {
         case 1: return "星検出"
         case 2: return "地上を保護する"
         case 3: return "星像保護"
-        case 4: return "スタック／Stretch"
-        case 5: return "補正・復元"
-        case 6: return "ノイズ除去"
-        case 7: return "鮮鋭化"
-        case 8: return "画像の保存"
+        case 4: return "スタック"
+        case 5: return "Stretch"
+        case 6: return "補正・復元"
+        case 7: return "ノイズ除去"
+        case 8: return "鮮鋭化"
+        case 9: return "画像の保存"
         default: return ""
         }
     }
@@ -2085,12 +2089,14 @@ struct ContentView: View {
             )
 
             if stackedImage != nil, baseImage != nil {
-                Toggle(
-                    hasAppliedStretch ? "Stretch前後を比較" : "Before / After プレビュー",
-                    isOn: $showBeforeAfter
-                )
+                Toggle("Before / After プレビュー", isOn: $showBeforeAfter)
             }
 
+            Color.clear.frame(height: 18)
+        case 5:
+            if stackedImage != nil {
+                Toggle("Stretch前後を比較", isOn: $showBeforeAfter)
+            }
             StretchingStepView(
                 method: $stretchMethod,
                 parameters: $stretchParameters,
@@ -2102,7 +2108,7 @@ struct ContentView: View {
             )
 
             Color.clear.frame(height: 18)
-        case 5:
+        case 6:
             CorrectionStepView(
                 methods: $correctionMethods, showBeforeAfter: $showBeforeAfter, hasStack: stackedImage != nil,
                 applied: correctedImage == nil ? [] : savedCorrection?.methods ?? [],
@@ -2120,7 +2126,7 @@ struct ContentView: View {
                     persistProjectState()
                 }
             )
-        case 6:
+        case 7:
             DenoisingStepView(
                 methods: $denoisingMethods, showBeforeAfter: $showBeforeAfter,
                 hasStack: stackedImage != nil, applied: denoisedImage == nil ? [] : savedDenoising?.methods ?? [],
@@ -2136,7 +2142,7 @@ struct ContentView: View {
                     persistProjectState()
                 }
             )
-        case 7:
+        case 8:
             SharpeningStepView(
                 methods: $sharpeningMethods, showBeforeAfter: $showBeforeAfter,
                 hasStack: stackedImage != nil, applied: sharpenedImage == nil ? [] : savedSharpening?.methods ?? [],
@@ -2160,7 +2166,7 @@ struct ContentView: View {
                 },
                 onError: reportSharpeningError
             )
-        case 8:
+        case 9:
             if sharpeningHandoff != nil {
                 Label("鮮鋭化ステップで処理後のTIFFを読み込むか、処理を中止してください。", systemImage: "info.circle")
             } else {
@@ -2184,10 +2190,11 @@ struct ContentView: View {
         case 2: return 390
         case 3: return 430
         case 4: return 430
-        case 5: return 360
+        case 5: return 430
         case 6: return 360
         case 7: return 360
-        case 8: return 220
+        case 8: return 360
+        case 9: return 220
         default: return 260
         }
     }
@@ -2881,7 +2888,7 @@ struct ContentView: View {
                 statusMessage = "保存済みのLinear画像を復元できませんでした。Stretchを再適用できません。"
             }
         }
-        if hasAppliedStretch || currentStep == 4 {
+        if hasAppliedStretch || currentStep == 5 {
             await refreshStretchPreview()
             if hasAppliedStretch {
                 stretchedImage = stretchPreviewImage
@@ -3180,12 +3187,13 @@ struct ContentView: View {
         switch step {
         case 2: 2
         case 3: 4
-        case 4: 8
-        case 5: 7
+        case 4: 9
+        case 5: 8
         case 6: 3
         case 7: 2
-        case 8: 5
-        case 9: 6
+        case 8: 6
+        case 9: 7
+        case 10: 5
         default: min(max(0, step), 1)
         }
     }
@@ -3195,10 +3203,11 @@ struct ContentView: View {
         case 2: 2
         case 3: 6
         case 4: 3
-        case 5: 8
-        case 6: 9
-        case 7: 5
-        case 8: 4
+        case 5: 10
+        case 6: 8
+        case 7: 9
+        case 8: 5
+        case 9: 4
         default: min(max(0, step), 1)
         }
     }
@@ -3243,7 +3252,7 @@ struct ContentView: View {
     }
 
     private func refreshStretchPreview() async {
-        guard let linearStackImage, currentStep == 4 || hasAppliedStretch else { return }
+        guard let linearStackImage, currentStep == 5 || hasAppliedStretch else { return }
         let method = stretchMethod
         let parameters = stretchParameters
         do {

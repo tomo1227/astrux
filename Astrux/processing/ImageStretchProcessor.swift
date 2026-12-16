@@ -10,6 +10,8 @@ nonisolated enum StretchMethod: String, CaseIterable, Codable, Identifiable {
     case asinh
     case histogram
     case localContrast
+    case blanshanLinked
+    case blanshanUnlinked
 
     var id: String { rawValue }
 
@@ -19,6 +21,8 @@ nonisolated enum StretchMethod: String, CaseIterable, Codable, Identifiable {
         case .asinh: "Asinh"
         case .histogram: "Histogram"
         case .localContrast: "Local Contrast"
+        case .blanshanLinked: "Blanshan Linked"
+        case .blanshanUnlinked: "Blanshan Unlinked"
         }
     }
 }
@@ -30,6 +34,37 @@ nonisolated struct StretchParameters: Codable, Equatable, Sendable {
     var whitePoint: Double = 0.999
     var localContrastAmount: Double = 0.6
     var localContrastRadius: Double = 4
+    var blanshanTargetBackground: Double = 0.2
+    var blanshanCurve: Double = 1
+    var blanshanClip: Double = 2.8
+}
+
+nonisolated extension StretchParameters {
+    private enum CodingKeys: String, CodingKey {
+        case midtones
+        case asinhStrength
+        case blackPoint
+        case whitePoint
+        case localContrastAmount
+        case localContrastRadius
+        case blanshanTargetBackground
+        case blanshanCurve
+        case blanshanClip
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        midtones = try container.decodeIfPresent(Double.self, forKey: .midtones) ?? 0.25
+        asinhStrength = try container.decodeIfPresent(Double.self, forKey: .asinhStrength) ?? 10
+        blackPoint = try container.decodeIfPresent(Double.self, forKey: .blackPoint) ?? 0.001
+        whitePoint = try container.decodeIfPresent(Double.self, forKey: .whitePoint) ?? 0.999
+        localContrastAmount = try container.decodeIfPresent(Double.self, forKey: .localContrastAmount) ?? 0.6
+        localContrastRadius = try container.decodeIfPresent(Double.self, forKey: .localContrastRadius) ?? 4
+        blanshanTargetBackground =
+            try container.decodeIfPresent(Double.self, forKey: .blanshanTargetBackground) ?? 0.2
+        blanshanCurve = try container.decodeIfPresent(Double.self, forKey: .blanshanCurve) ?? 1
+        blanshanClip = try container.decodeIfPresent(Double.self, forKey: .blanshanClip) ?? 2.8
+    }
 }
 
 nonisolated enum ImageStretchProcessor {
@@ -50,6 +85,11 @@ nonisolated enum ImageStretchProcessor {
     private static let bins = 4096
     private static let luma = SIMD3<Float>(0.2126, 0.7152, 0.0722)
 
+    private struct ChannelStatistics {
+        let median: Float
+        let medianAbsoluteDeviation: Float
+    }
+
     @concurrent static func apply(
         _ method: StretchMethod, to image: LinearStackImage, parameters: StretchParameters
     ) async throws -> StackImage {
@@ -65,6 +105,9 @@ nonisolated enum ImageStretchProcessor {
             available < requiredWithReserve
         {
             throw Failure.insufficientMemory
+        }
+        if method == .blanshanLinked || method == .blanshanUnlinked {
+            return try applyBlanshan(method, to: image, parameters: parameters)
         }
         if method == .localContrast {
             return try applyLocalContrast(image, parameters: parameters)
@@ -129,8 +172,143 @@ nonisolated enum ImageStretchProcessor {
             result = (input - black) / (white - black)
         case .localContrast:
             result = input
+        case .blanshanLinked, .blanshanUnlinked:
+            result = input
         }
         return min(max(result.isFinite ? result : 0, 0), 1)
+    }
+
+    static func blanshanTransfer(
+        _ value: Float,
+        channelMedian: Float,
+        channelDeviation: Float,
+        referenceMedian: Float? = nil,
+        referenceDeviation: Float? = nil,
+        parameters: StretchParameters
+    ) -> Float {
+        guard value.isFinite else { return 0 }
+        let input = min(max(value, 0), 1)
+        let clippingMedian = referenceMedian ?? channelMedian
+        let clippingDeviation = referenceDeviation ?? channelDeviation
+        let clip = Float(min(max(parameters.blanshanClip, 0), 10))
+        let blackPoint = min(max(clippingMedian - clip * 1.4826 * clippingDeviation, 0), 1)
+        let range = 1 - blackPoint
+        guard range > 0 else { return input }
+
+        let normalized = max(0, (input - blackPoint) / range)
+        let median = max(0, channelMedian - blackPoint)
+        guard median > Float.ulpOfOne else { return input }
+
+        let target = Float(min(max(parameters.blanshanTargetBackground, 0.01), 0.49))
+        let curve = Float(min(max(parameters.blanshanCurve, 1), 4))
+        let exponent = min(1, 1 / curve)
+        let midtonesDenominator = (2 * target - 1) * pow(median, exponent) - target
+        guard midtonesDenominator.isFinite, abs(midtonesDenominator) > Float.ulpOfOne else { return input }
+
+        let midtones = ((target - 1) * median) / midtonesDenominator
+        let denominator = (2 * midtones - 1) * pow(normalized, exponent) - midtones
+        guard denominator.isFinite, abs(denominator) > Float.ulpOfOne else { return input }
+
+        let result = ((midtones - 1) * normalized) / denominator
+        return min(max(result.isFinite ? result : 0, 0), 1)
+    }
+
+    private static func applyBlanshan(
+        _ method: StretchMethod, to image: LinearStackImage, parameters: StretchParameters
+    ) throws -> StackImage {
+        let statistics = try channelStatistics(image)
+        let linked = method == .blanshanLinked
+        let referenceMedian = linked ? statistics.map(\.median).reduce(0, +) / 3 : nil
+        let referenceDeviation =
+            linked
+            ? statistics.map(\.medianAbsoluteDeviation).reduce(0, +) / 3
+            : nil
+        var output = Data(count: image.pixels.count)
+        try image.pixels.withUnsafeBytes { source in
+            try output.withUnsafeMutableBytes { destination in
+                guard let sourceBase = source.baseAddress,
+                    let destinationBase = destination.baseAddress
+                else { throw Failure.render }
+                for pixel in 0..<(image.width * image.height) {
+                    if pixel.isMultiple(of: image.width * 16) { try Task.checkCancellation() }
+                    let offset = pixel * 8
+                    let alpha = min(max(readHalf(sourceBase, offset + 6), 0), 1)
+                    for channel in 0..<3 {
+                        let input = alpha > 0 ? readHalf(sourceBase, offset + channel * 2) / alpha : 0
+                        let channelStatistics = statistics[channel]
+                        let transformed = blanshanTransfer(
+                            input,
+                            channelMedian: channelStatistics.median,
+                            channelDeviation: channelStatistics.medianAbsoluteDeviation,
+                            referenceMedian: referenceMedian,
+                            referenceDeviation: referenceDeviation,
+                            parameters: parameters
+                        )
+                        writeHalf(transformed * alpha, destinationBase, offset + channel * 2)
+                    }
+                    writeHalf(alpha, destinationBase, offset + 6)
+                }
+            }
+        }
+        guard
+            let outputImage = LinearStackImage(
+                width: image.width, height: image.height, pixels: output, orientation: image.orientation)
+        else { throw Failure.render }
+        return try makeDisplayImage(outputImage.ciImage, extent: outputImage.ciImage.extent.integral)
+    }
+
+    private static func channelStatistics(_ image: LinearStackImage) throws -> [ChannelStatistics] {
+        let (histograms, sampleCount) = try channelHistograms(image)
+        guard sampleCount > 0 else {
+            return Array(repeating: ChannelStatistics(median: 0, medianAbsoluteDeviation: 0), count: 3)
+        }
+
+        let medians = histograms.map { median(in: $0, sampleCount: sampleCount) }
+        let (deviationHistograms, deviationCount) = try channelHistograms(image, centers: medians)
+        guard deviationCount == sampleCount else { throw Failure.invalidImage }
+        return (0..<3).map { channel in
+            ChannelStatistics(
+                median: medians[channel],
+                medianAbsoluteDeviation: median(in: deviationHistograms[channel], sampleCount: sampleCount))
+        }
+    }
+
+    private static func channelHistograms(
+        _ image: LinearStackImage, centers: [Float]? = nil
+    ) throws -> ([[Int]], Int) {
+        var histograms = Array(repeating: Array(repeating: 0, count: bins), count: 3)
+        var sampleCount = 0
+        try image.pixels.withUnsafeBytes { bytes in
+            guard let base = bytes.baseAddress else { throw Failure.invalidImage }
+            for pixel in 0..<(image.width * image.height) {
+                if pixel.isMultiple(of: image.width * 16) { try Task.checkCancellation() }
+                let offset = pixel * 8
+                guard (0..<4).allSatisfy({ isFiniteHalf(base, offset + $0 * 2) }),
+                    readHalf(base, offset + 6) > 0
+                else { continue }
+                for channel in 0..<3 {
+                    let value = min(max(readHalf(base, offset + channel * 2), 0), 1)
+                    let sample = centers.map { abs(value - $0[channel]) } ?? value
+                    let bin = min(bins - 1, Int(sample * Float(bins - 1)))
+                    histograms[channel][bin] += 1
+                }
+                sampleCount += 1
+            }
+        }
+        return (histograms, sampleCount)
+    }
+
+    private static func median(in histogram: [Int], sampleCount: Int) -> Float {
+        guard sampleCount > 0 else { return 0 }
+        let target = (sampleCount - 1) / 2
+        var cumulative = 0
+        for (index, count) in histogram.enumerated() {
+            cumulative += count
+            if cumulative > target {
+                return Float(index) / Float(bins - 1)
+            }
+        }
+        return 1
     }
 
     static func histogramBounds(
@@ -255,17 +433,17 @@ nonisolated enum ImageStretchProcessor {
 
     private static func readHalf(_ base: UnsafeRawPointer, _ offset: Int) -> Float {
         let bits = base.loadUnaligned(fromByteOffset: offset, as: UInt16.self)
-        let value = Float(Float16(bitPattern: bits))
+        let value = Float(Swift.Float16(bitPattern: bits))
         return value.isFinite ? value : 0
     }
 
     private static func isFiniteHalf(_ base: UnsafeRawPointer, _ offset: Int) -> Bool {
         let bits = base.loadUnaligned(fromByteOffset: offset, as: UInt16.self)
-        return Float16(bitPattern: bits).isFinite
+        return Swift.Float16(bitPattern: bits).isFinite
     }
 
     private static func writeHalf(_ value: Float, _ base: UnsafeMutableRawPointer, _ offset: Int) {
         let safeValue = value.isFinite ? min(max(value, 0), 1) : 0
-        base.storeBytes(of: Float16(safeValue).bitPattern, toByteOffset: offset, as: UInt16.self)
+        base.storeBytes(of: Swift.Float16(safeValue).bitPattern, toByteOffset: offset, as: UInt16.self)
     }
 }

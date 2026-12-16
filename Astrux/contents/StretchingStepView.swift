@@ -54,6 +54,24 @@ struct StretchingStepView: View {
                     parameterSlider(
                         "半径", value: $parameters.localContrastRadius, range: 0.5...32,
                         valueText: parameters.localContrastRadius.formatted(.number.precision(.fractionLength(1))))
+                case .blanshanLinked, .blanshanUnlinked:
+                    parameterSlider(
+                        "背景目標", value: $parameters.blanshanTargetBackground, range: 0.05...0.45,
+                        valueText: parameters.blanshanTargetBackground.formatted(
+                            .number.precision(.fractionLength(2))))
+                    parameterSlider(
+                        "カーブ", value: $parameters.blanshanCurve, range: 1...3,
+                        valueText: parameters.blanshanCurve.formatted(.number.precision(.fractionLength(2))))
+                    parameterSlider(
+                        "クリップ", value: $parameters.blanshanClip, range: 0...5,
+                        valueText: parameters.blanshanClip.formatted(.number.precision(.fractionLength(1))))
+                    Text(
+                        method == .blanshanLinked
+                            ? "RGB共通の背景基準で色バランスを保ちます。"
+                            : "RGB各チャンネルの背景基準を個別に計算します。"
+                    )
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
                 }
 
                 Button(action: onApply) {

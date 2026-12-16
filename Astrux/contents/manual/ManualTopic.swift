@@ -6,16 +6,17 @@ enum ManualTopic: Int, Hashable, Identifiable {
     case mask = 2
     case starProtection = 3
     case stack = 4
-    case correction = 5
-    case denoising = 6
-    case sharpening = 7
-    case export = 8
+    case stretch = 5
+    case correction = 6
+    case denoising = 7
+    case sharpening = 8
+    case export = 9
     case gettingStarted
     case settings
 
     static let editorSteps: [Self] = [
-        .source, .starDetection, .mask, .starProtection, .stack, .correction, .denoising, .sharpening,
-        .export,
+        .source, .starDetection, .mask, .starProtection, .stack, .stretch, .correction, .denoising,
+        .sharpening, .export,
     ]
 
     var id: Self { self }
@@ -28,6 +29,7 @@ enum ManualTopic: Int, Hashable, Identifiable {
         case .mask: "マスク"
         case .starProtection: "星像保護"
         case .stack: "スタック"
+        case .stretch: "Stretch"
         case .correction: "補正・復元"
         case .denoising: "ノイズ除去"
         case .sharpening: "鮮鋭化"
@@ -44,6 +46,7 @@ enum ManualTopic: Int, Hashable, Identifiable {
         case .mask: "paintbrush.pointed"
         case .starProtection: "sparkle.magnifyingglass"
         case .stack: "sparkles.rectangle.stack"
+        case .stretch: "slider.horizontal.3"
         case .correction: "slider.horizontal.3"
         case .denoising: "circle.dotted"
         case .sharpening: "wand.and.stars"
