@@ -614,6 +614,39 @@ struct StackRegistrationTests {
         #expect(abs(rgba(noiseImage, at: groundPoint, context: context)[0] - 0.8) < 0.02)
     }
 
+    @Test(arguments: [false, true])
+    func reportsCombiningProgressAndSelectedSkyFrameCount(protectForeground: Bool) async throws {
+        let sky = starField()
+        let context = CIContext()
+        let images = try [sky, movedSky(sky), sky].map { frame in
+            StackImage(cgImage: try #require(context.createCGImage(frame, from: sky.extent)))
+        }
+        let mask = protectForeground
+            ? Array(repeating: UInt8(0), count: 56) + Array(repeating: UInt8(255), count: 8) : []
+        var protection = StarProtection()
+        protection.excludedFrames = [2]
+        let (updates, continuation) = AsyncStream<ImageStackProcessor.Progress>.makeStream()
+        let result = try #require(
+            try stack(images, groundMask: mask, protection: protection, progress: { continuation.yield($0) }))
+        continuation.finish()
+
+        var progress: [ImageStackProcessor.Progress] = []
+        for await update in updates { progress.append(update) }
+        if case .aligning = progress.first {} else { Issue.record("Alignment should be reported first") }
+        let fractions = progress.dropFirst().compactMap { update -> Double? in
+            guard case .combining(let fraction, let count) = update else {
+                Issue.record("Unexpected progress stage")
+                return nil
+            }
+            #expect(count == 2)
+            return fraction
+        }
+        #expect(result.alignedFrameCount == 2)
+        #expect(fractions.first == 0)
+        #expect(fractions.last == 1)
+        #expect(fractions == fractions.sorted())
+    }
+
     @Test(arguments: [
         (StackMode.mean, StarProtection.Sampling.drizzle2, 2),
         (.drizzleIntegration, .automatic, 2),
@@ -836,16 +869,21 @@ struct StackRegistrationTests {
         try #require(!positions.isEmpty)
         let estimates = try await StarPSF.estimate(image: images[0], positions: positions, model: .gaussian)
         try #require(!estimates.isEmpty)
-        let (updates, continuation) = AsyncStream<Double>.makeStream()
+        let (updates, continuation) = AsyncStream<ImageStackProcessor.Progress>.makeStream()
         let result = try #require(
             try stack(images, groundMask: [], skyMode: mode, progress: { continuation.yield($0) }))
         continuation.finish()
-        var progress: [Double] = []
+        var progress: [ImageStackProcessor.Progress] = []
         for await update in updates { progress.append(update) }
-        #expect(progress.first == 0)
-        #expect(progress.contains { $0 > 0 && $0 < 0.45 })
-        #expect(progress == progress.sorted())
-        #expect(progress.last == 1)
+        if case .aligning = progress.first {} else { Issue.record("Alignment should be reported first") }
+        let combined = progress.compactMap { update -> Double? in
+            guard case .combining(let fraction, let count) = update else { return nil }
+            #expect(count == result.alignedFrameCount)
+            return fraction
+        }
+        #expect(combined.first == 0)
+        #expect(combined == combined.sorted())
+        #expect(combined.last == 1)
         #expect(result.alignedFrameCount >= 2)
         #expect(result.image.cgImage.width == images[0].cgImage.width * scale)
         #expect(result.image.cgImage.height == images[0].cgImage.height * scale)
@@ -877,7 +915,8 @@ struct StackRegistrationTests {
     private func stack(
         _ images: [StackImage], groundMask: [UInt8], policy: BlendPolicy = .hardMask,
         skyMode: StackMode = .mean, groundMode: StackMode = .mean,
-        protection: StarProtection = StarProtection(), progress: @Sendable (Double) -> Void = { _ in }
+        protection: StarProtection = StarProtection(),
+        progress: @Sendable (ImageStackProcessor.Progress) -> Void = { _ in }
     ) throws -> (image: StackImage, alignedFrameCount: Int)? {
         try ImageStackProcessor.buildStackedImage(
             from: images, skyMode: skyMode, groundMode: groundMode, blendPolicy: policy, percentile: 0.75,
