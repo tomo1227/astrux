@@ -416,6 +416,14 @@ struct ProjectEditorState: Codable {
     var selectedAssetIdentifiers: [String] = []
     var cachedImageFileNames: [String] = []
     var stackedImageFileName: String? = nil
+    var linearImageFileName: String? = nil
+    var linearImageWidth: Int?
+    var linearImageHeight: Int?
+    var linearImageOrientation: UInt32?
+    var stretchMethod: StretchMethod?
+    var stretchParameters: StretchParameters?
+    var hasAppliedStretch: Bool?
+    var displayAutoStretch: Bool?
     var sourceImageNames: [String] = []
     var hasAppliedSingleRotation: Bool?
     var detectedStars: [DetectedStarState] = []

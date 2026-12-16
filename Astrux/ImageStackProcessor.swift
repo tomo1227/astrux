@@ -84,7 +84,7 @@ nonisolated struct ImageStackProcessor {
         brushMaskResolution: Int,
         starProtection savedProtection: StarProtection = StarProtection(),
         progress: @Sendable (Progress) -> Void = { _ in }
-    ) throws -> (image: StackImage, alignedFrameCount: Int)? {
+    ) throws -> (image: StackImage, linearImage: LinearStackImage, alignedFrameCount: Int)? {
         progress(.aligning(fraction: 0))
         var starProtection = savedProtection
         if let horizon = skyMode.horizonOverride { starProtection.horizon = horizon }
@@ -182,12 +182,17 @@ nonisolated struct ImageStackProcessor {
                 )
             }
         )
-        guard let cgImage = rendered else { return nil }
+        guard let rendered,
+            let linearImage = LinearStackImage(
+                width: Int(targetExtent.width), height: Int(targetExtent.height), pixels: rendered.linearPixels)
+        else { return nil }
 
         #if os(macOS)
-        return (StackImage(cgImage: cgImage), aligned.images.count)
+        return (StackImage(cgImage: rendered.image), linearImage, aligned.images.count)
         #else
-        return (StackImage(cgImage: cgImage, scale: first.scale, orientation: .up), aligned.images.count)
+        return (
+            StackImage(cgImage: rendered.image, scale: first.scale, orientation: .up), linearImage, aligned.images.count
+        )
         #endif
     }
 

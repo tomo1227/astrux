@@ -10,8 +10,9 @@
 | 追尾ズレ・撮影ブレ・シーイングを補正する | [ブレとシーイングの補正](./motion-seeing-correction-algorithm.md) | 7点のMotion PSF、星像カーネル、ブラインド逆畳み込み、複数フレーム復元 |
 | スタック後の輝度ノイズを減らす | [ノイズ除去](./denoising-algorithm.md) | Non-local Means、Wavelet、BM3D |
 | スタックまたはノイズ除去結果の細部を強調する | [鮮鋭化](./sharpening-algorithm.md) | アンシャープマスク、多重解像度、外部TIFF連携 |
+| Linearスタックを表示用に変換する | [Stretching](./stretching-algorithm.md) | MTF、Asinh、ヒストグラム変換、Unsharp Maskによる局所コントラスト |
 
-星像を使う補正方式は、必要なPSFを実行時に個別に推定する。補正・復元はスタック後、ノイズ除去は補正後（補正しない場合はスタック後）、鮮鋭化はノイズ除去後に適用する。
+星像を使う補正方式は、必要なPSFを実行時に個別に推定する。Stretchはスタック画像の16-bit浮動小数点Linearデータを保持し、補正・復元はStretch結果があればそれを、なければスタック後の画像を入力にする。ノイズ除去は補正後（補正しない場合はStretch結果またはスタック後）、鮮鋭化はノイズ除去後に適用する。
 
 ## 星検出・スタック・合成
 

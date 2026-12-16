@@ -184,6 +184,32 @@ struct ProjectImageCacheTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["stacked_image.tiff"])
     }
 
+    @Test func savesAndRestoresLinearHalfFloatPixels() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer {
+            do {
+                try FileManager.default.removeItem(at: directory)
+            } catch {
+                Issue.record("Could not remove test cache: \(error)")
+            }
+        }
+
+        let components: [Float16] = [0.1, 0.1, 0.1, 1, 0.4, 0.4, 0.4, 1]
+        let pixels = components.withUnsafeBytes { Data($0) }
+        let image = try #require(
+            LinearStackImage(width: 2, height: 1, pixels: pixels, orientation: .right))
+        try await ProjectImageCache.saveLinearImage(image, in: directory)
+
+        let restored = try #require(
+            await ProjectImageCache.loadLinearImage(
+                named: ProjectImageCache.linearImageFileName, width: 2, height: 1, orientation: .right,
+                in: directory))
+        #expect(restored.pixels == pixels)
+        #expect(restored.orientation == .right)
+        #expect(restored.ciImage.extent.size == CGSize(width: 1, height: 2))
+    }
+
     @Test(arguments: [true, false])
     func restoresDisplayNameAtOriginalIndex(hasSavedNames: Bool) async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

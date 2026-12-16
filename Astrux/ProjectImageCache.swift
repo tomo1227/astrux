@@ -17,6 +17,7 @@ nonisolated enum ProjectImageCache {
     static let denoisedImageFileName = "denoised_image.tiff"
     static let sharpenedImageFileName = "sharpened_image.tiff"
     static let correctedImageFileNames = ["corrected_image_a.tiff", "corrected_image_b.tiff"]
+    static let linearImageFileName = "linear_image_rgba16f.bin"
 
     @concurrent static func replaceImportedImages(_ images: [Data], in directory: URL) async throws -> [String] {
         let files = FileManager.default
@@ -76,6 +77,30 @@ nonisolated enum ProjectImageCache {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try await StackImageExporter.write(
             image, format: .tiff, metadata: nil, to: directory.appendingPathComponent(fileName))
+    }
+
+    @concurrent static func saveLinearImage(_ image: LinearStackImage, in directory: URL) async throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try image.pixels.write(to: directory.appendingPathComponent(linearImageFileName), options: .atomic)
+    }
+
+    @concurrent static func loadLinearImage(
+        named fileName: String, width: Int, height: Int, orientation: CGImagePropertyOrientation = .up,
+        in directory: URL
+    ) async -> LinearStackImage? {
+        let url = directory.appendingPathComponent(fileName)
+        do {
+            let pixels = try Data(contentsOf: url, options: .mappedIfSafe)
+            guard let image = LinearStackImage(width: width, height: height, pixels: pixels, orientation: orientation)
+            else {
+                logger.error("Could not decode linear image \(fileName)")
+                return nil
+            }
+            return image
+        } catch {
+            logger.error("Could not read linear image \(fileName): \(error.localizedDescription)")
+            return nil
+        }
     }
 
     @MainActor static func saveStackedImage(

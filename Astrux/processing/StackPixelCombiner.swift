@@ -24,11 +24,27 @@ nonisolated enum StackPixelCombiner {
         extent: CGRect, context: CIContext, memoryBudget: Int = StackMemoryPlanner.defaultBudget,
         progress: (Double) -> Void,
         stripImage: (CGRect) -> CIImage?
-    ) -> CGImage? {
+    ) -> (image: CGImage, linearPixels: Data)? {
         guard let outputSpace = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
         let width = Int(extent.width)
         let height = Int(extent.height)
-        let rowBytes = width * 4
+        let (pixelCount, pixelOverflow) = width.multipliedReportingOverflow(by: height)
+        let (linearByteCount, linearOverflow) = pixelCount.multipliedReportingOverflow(by: 8)
+        guard width > 0, height > 0, !pixelOverflow, !linearOverflow else { return nil }
+        let (displayByteCount, displayOverflow) = pixelCount.multipliedReportingOverflow(by: 4)
+        let (requiredBytes, requiredOverflow) = linearByteCount.addingReportingOverflow(displayByteCount)
+        let (requiredWithReserve, reserveOverflow) = UInt64(requiredBytes)
+            .addingReportingOverflow(256 * 1024 * 1024)
+        let (rowBytes, rowOverflow) = width.multipliedReportingOverflow(by: 4)
+        let (linearRowBytes, linearRowOverflow) = width.multipliedReportingOverflow(by: 8)
+        guard !displayOverflow, !requiredOverflow, !reserveOverflow, !rowOverflow, !linearRowOverflow else {
+            return nil
+        }
+        if let available = ImageProcessingMemory.availableBytes,
+            available < requiredWithReserve
+        {
+            return nil
+        }
         guard
             let memoryLimitedStripRows = StackMemoryPlanner.outputStripHeight(
                 width: width, height: height, budget: memoryBudget)
@@ -37,22 +53,34 @@ nonisolated enum StackPixelCombiner {
         guard let output = calloc(height, rowBytes) else { return nil }
         var ownsOutput = true
         defer { if ownsOutput { free(output) } }
-        for top in Swift.stride(from: 0, to: height, by: stripRows) {
-            guard !Task.isCancelled else { return nil }
-            let rows = min(stripRows, height - top)
-            let bounds = CGRect(
-                x: extent.minX, y: extent.maxY - CGFloat(top + rows), width: CGFloat(width), height: CGFloat(rows))
-            let rendered = autoreleasepool {
-                guard let image = stripImage(bounds) else { return false }
-                context.render(
-                    image, toBitmap: output + top * rowBytes, rowBytes: rowBytes, bounds: bounds,
-                    format: .RGBA8, colorSpace: outputSpace
-                )
-                return true
+        var linearOutput = Data(count: linearByteCount)
+        let renderedLinear = linearOutput.withUnsafeMutableBytes { linearBytes -> Bool in
+            guard let linearBase = linearBytes.baseAddress else { return false }
+            for top in Swift.stride(from: 0, to: height, by: stripRows) {
+                guard !Task.isCancelled else { return false }
+                let rows = min(stripRows, height - top)
+                let bounds = CGRect(
+                    x: extent.minX, y: extent.maxY - CGFloat(top + rows),
+                    width: CGFloat(width), height: CGFloat(rows))
+                let rendered = autoreleasepool {
+                    guard let image = stripImage(bounds) else { return false }
+                    context.render(
+                        image, toBitmap: output + top * rowBytes, rowBytes: rowBytes, bounds: bounds,
+                        format: .RGBA8, colorSpace: outputSpace
+                    )
+                    context.render(
+                        image, toBitmap: linearBase.advanced(by: top * linearRowBytes),
+                        rowBytes: linearRowBytes, bounds: bounds, format: .RGBAh,
+                        colorSpace: colorSpace
+                    )
+                    return true
+                }
+                guard rendered else { return false }
+                progress(Double(top + rows) / Double(height))
             }
-            guard rendered else { return nil }
-            progress(Double(top + rows) / Double(height))
+            return true
         }
+        guard renderedLinear else { return nil }
         guard
             let provider = CGDataProvider(
                 dataInfo: nil, data: output, size: height * rowBytes,
@@ -60,11 +88,14 @@ nonisolated enum StackPixelCombiner {
             )
         else { return nil }
         ownsOutput = false
-        return CGImage(
-            width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: rowBytes,
-            space: outputSpace, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-            provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
-        )
+        guard
+            let image = CGImage(
+                width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: rowBytes,
+                space: outputSpace, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
+            )
+        else { return nil }
+        return (image, linearOutput)
     }
 
     static func combine(

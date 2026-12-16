@@ -53,7 +53,7 @@ struct StarProtectionTests {
         let sharpened = try image(width: 10)
 
         for (step, expectedWidth) in [
-            (0, 4), (1, 4), (2, 4), (3, 4), (4, 6), (5, 8), (6, 9), (7, 10), (8, 10),
+            (0, 4), (1, 4), (2, 4), (3, 4), (4, 6), (5, 6), (6, 8), (7, 9), (8, 10), (9, 10),
         ] {
             let preview = ContentView.previewImage(
                 forStep: step, base: base, stacked: stacked, corrected: corrected, denoised: denoised,
@@ -61,10 +61,10 @@ struct StarProtectionTests {
             #expect(preview?.size.width == CGFloat(expectedWidth))
         }
         let denoisingFallback = ContentView.previewImage(
-            forStep: 6, base: base, stacked: stacked, corrected: corrected, denoised: nil, sharpened: sharpened)
+            forStep: 7, base: base, stacked: stacked, corrected: corrected, denoised: nil, sharpened: sharpened)
         #expect(denoisingFallback?.size.width == corrected.size.width)
         let sharpeningFallback = ContentView.previewImage(
-            forStep: 7, base: base, stacked: stacked, corrected: corrected, denoised: denoised, sharpened: nil)
+            forStep: 8, base: base, stacked: stacked, corrected: corrected, denoised: denoised, sharpened: nil)
         #expect(sharpeningFallback?.size.width == denoised.size.width)
         let beforeStack = ContentView.previewImage(
             forStep: 1, base: base, stacked: nil, corrected: nil, denoised: nil, sharpened: nil)
@@ -77,7 +77,7 @@ struct StarProtectionTests {
         }
     }
 
-    @Test(arguments: [(2, 2), (3, 4), (4, 8), (5, 7), (6, 3), (8, 5), (9, 6)])
+    @Test(arguments: [(2, 2), (3, 4), (4, 9), (5, 8), (6, 3), (8, 6), (9, 7), (10, 5)])
     func preservesSavedStepIdentifiers(_ steps: (stored: Int, editor: Int)) {
         #expect(ContentView.editorStep(forStoredStep: steps.stored) == steps.editor)
         #expect(ContentView.storedStep(forEditorStep: steps.editor) == steps.stored)
@@ -88,11 +88,13 @@ struct StarProtectionTests {
     }
 
     @Test func alignsProcessingStepsWithManualTopics() {
+        #expect(ManualTopic.editorSteps.map(\.rawValue) == Array(0...9))
         #expect(ManualTopic(rawValue: 2) == .mask)
-        #expect(ManualTopic(rawValue: 5) == .correction)
-        #expect(ManualTopic(rawValue: 6) == .denoising)
-        #expect(ManualTopic(rawValue: 7) == .sharpening)
-        #expect(ManualTopic(rawValue: 8) == .export)
+        #expect(ManualTopic(rawValue: 5) == .stretch)
+        #expect(ManualTopic(rawValue: 6) == .correction)
+        #expect(ManualTopic(rawValue: 7) == .denoising)
+        #expect(ManualTopic(rawValue: 8) == .sharpening)
+        #expect(ManualTopic(rawValue: 9) == .export)
     }
 
     @Test func combinesQualityCriteriaAndAlwaysKeepsTwoFrames() {
@@ -312,9 +314,9 @@ struct StackPixelCombinerTests {
                 )
             }
         )
-        let rendered = CIImage(cgImage: output)
-        #expect(output.width == 2048)
-        #expect(output.height == 520)
+        let rendered = CIImage(cgImage: output.image)
+        #expect(output.image.width == 2048)
+        #expect(output.image.height == 520)
         #expect(rgba(rendered, at: CGPoint(x: 0, y: split - extent.minY), context: context) == [1, 1, 1, 1])
         #expect(rgba(rendered, at: CGPoint(x: 0, y: split - extent.minY - 1), context: context) == [0, 0, 0, 1])
         #expect(updates.count >= 100)
@@ -1048,7 +1050,7 @@ struct StackRegistrationTests {
         skyMode: StackMode = .mean, groundMode: StackMode = .mean,
         protection: StarProtection = StarProtection(),
         progress: @Sendable (ImageStackProcessor.Progress) -> Void = { _ in }
-    ) throws -> (image: StackImage, alignedFrameCount: Int)? {
+    ) throws -> (image: StackImage, linearImage: LinearStackImage, alignedFrameCount: Int)? {
         try ImageStackProcessor.buildStackedImage(
             from: images, skyMode: skyMode, groundMode: groundMode, blendPolicy: policy, percentile: 0.75,
             sigmaClipSigma: 2.5, weightedStarBoost: 1, featherRadius: 0.02, exposureCompensation: 0,
