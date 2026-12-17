@@ -403,8 +403,10 @@ struct AppSettings: Codable {
 struct ProjectEditorState: Codable {
     #if os(macOS)
     static let starTapSelectionRadiusRange: ClosedRange<Double> = 4...96
+    static let defaultStarTapSelectionRadius = 60.0
     #else
     static let starTapSelectionRadiusRange: ClosedRange<Double> = 4...48
+    static let defaultStarTapSelectionRadius = 12.0
     #endif
 
     nonisolated struct SavedSharpening: Codable, Equatable {
@@ -434,7 +436,11 @@ struct ProjectEditorState: Codable {
     var lastDetectedStarMaxDimension: Double?
     // Step1(星検出) のタップ適用モードと半径。
     var starTapSelectionMode: StarTapSelectionMode = .deselect
+    #if os(macOS)
+    var starTapSelectionRadius: Double = 60
+    #else
     var starTapSelectionRadius: Double = 12
+    #endif
     var restoredStarTapSelectionRadius: Double {
         min(
             max(starTapSelectionRadius, Self.starTapSelectionRadiusRange.lowerBound),

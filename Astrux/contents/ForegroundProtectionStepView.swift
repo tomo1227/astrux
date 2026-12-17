@@ -30,7 +30,7 @@ struct ForegroundProtectionStepView: View {
                 #endif
                 Picker("検出モデル", selection: $detectionModel) {
                     ForEach(GroundDetectionModel.allCases) { model in
-                        Text(model.rawValue).tag(model)
+                        Text(model.displayName).tag(model)
                     }
                 }
                 .pickerStyle(.segmented)
@@ -42,7 +42,7 @@ struct ForegroundProtectionStepView: View {
             }
 
             if detectionModel == .sam3 {
-                Picker("SAM 3の入力解像度", selection: $sam3InputResolution) {
+                Picker("高精細の入力解像度", selection: $sam3InputResolution) {
                     ForEach(SAM3InputResolution.allCases) { resolution in
                         Text("\(resolution.rawValue) × \(resolution.rawValue)").tag(resolution)
                     }

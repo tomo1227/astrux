@@ -18,6 +18,6 @@ nonisolated enum SAM3InputResolution: Int, CaseIterable, Identifiable, Codable, 
     }
 
     var unavailabilityReason: String? {
-        bundleURL == nil ? String(localized: "SAM 3の\(rawValue)×\(rawValue)モデルがアプリに含まれていません。") : nil
+        bundleURL == nil ? String(localized: "高精細の\(rawValue)×\(rawValue)モデルがアプリに含まれていません。") : nil
     }
 }
