@@ -42,14 +42,14 @@ struct FrameReviewView: View {
                     .truncationMode(.middle)
 
                 Toggle(
-                    "空のスタックに含める",
+                    "この写真を除外する",
                     isOn: Binding(
-                        get: { !excludedFrames.contains(selectedFrame) },
-                        set: { included in
-                            if included {
-                                excludedFrames.remove(selectedFrame)
-                            } else {
+                        get: { excludedFrames.contains(selectedFrame) },
+                        set: { excluded in
+                            if excluded {
                                 excludedFrames.insert(selectedFrame)
+                            } else {
+                                excludedFrames.remove(selectedFrame)
                             }
                         }
                     ))
@@ -72,9 +72,11 @@ struct FrameReviewView: View {
                     EmptyView()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                frameThumbnailStrip
             }
             .padding()
-            .navigationTitle("写真を拡大して確認")
+            .navigationTitle("フレームを手動除外")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("閉じる", systemImage: "xmark") { dismiss() }
@@ -84,6 +86,47 @@ struct FrameReviewView: View {
         #if os(macOS)
         .frame(minWidth: 800, minHeight: 600)
         #endif
+    }
+
+    private var frameThumbnailStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(frames.indices, id: \.self) { index in
+                    let isExcluded = excludedFrames.contains(index)
+                    let shape = RoundedRectangle(cornerRadius: 6)
+                    Button {
+                        selectedFrame = index
+                    } label: {
+                        Color.black
+                            .frame(width: 72, height: 72)
+                            .overlay {
+                                Image(stackImage: frames[index])
+                                    .resizable()
+                                    .scaledToFit()
+                            }
+                            .overlay(alignment: .topTrailing) {
+                                if isExcluded {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.system(size: 16))
+                                        .foregroundStyle(.white, Color.accentColor)
+                                        .padding(4)
+                                }
+                            }
+                            .clipShape(shape)
+                            .overlay {
+                                if selectedFrame == index {
+                                    shape.strokeBorder(Color.accentColor, lineWidth: 2)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(frameNames.indices.contains(index) ? frameNames[index] : "写真 \(index + 1)")
+                    .accessibilityValue(isExcluded ? Text("除外") : Text("採用"))
+                }
+            }
+        }
+        .frame(height: 72)
     }
 
     private var frameSwipeHandler: ((Int) -> Void)? {
