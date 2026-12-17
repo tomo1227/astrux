@@ -4,6 +4,17 @@ import Testing
 @testable import Astrux
 
 struct ProjectEditorStateTests {
+    @Test(arguments: [
+        ("Min Horizon Noise", "境界をなじませる"),
+        ("Max Horizon Accuracy", "境界をはっきり分ける"),
+    ])
+    func restoresHorizonWithUpdatedDisplayName(saved: String, displayName: String) throws {
+        let data = try JSONEncoder().encode(saved)
+        let horizon = try JSONDecoder().decode(StarProtection.Horizon.self, from: data)
+        #expect(horizon.displayName == displayName)
+        #expect(try JSONDecoder().decode(String.self, from: JSONEncoder().encode(horizon)) == saved)
+    }
+
     @MainActor
     @Test(arguments: [nil, .skyWater, .sam3] as [GroundDetectionModel?])
     func preservesGroundDetectionModelAndReadsLegacyState(model: GroundDetectionModel?) throws {

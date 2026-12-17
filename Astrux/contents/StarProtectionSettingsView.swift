@@ -4,13 +4,8 @@ struct StarProtectionSettingsView: View {
     @Binding var options: StarProtection
     let frames: [StackImage]
     let frameNames: [String]
-    @State private var lastTappedFrame: Int?
     @State private var showingFrameReview = false
-    @State private var isManualSelectionExpanded = false
-    private static let frameGridColumnCount = 3
-    #if os(macOS)
-    @FocusState private var focusedFrame: Int?
-    #endif
+    @State private var isAutomaticSelectionExpanded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -49,7 +44,7 @@ struct StarProtectionSettingsView: View {
                 Spacer(minLength: 8)
                 Picker("", selection: $options.horizon) {
                     ForEach(StarProtection.Horizon.allCases) { mode in
-                        Text(mode.rawValue).tag(mode)
+                        Text(mode.displayName).tag(mode)
                     }
                 }
                 .labelsHidden()
@@ -69,142 +64,58 @@ struct StarProtectionSettingsView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .sheet(isPresented: $showingFrameReview) {
-            if let lastTappedFrame, frames.indices.contains(lastTappedFrame) {
-                FrameReviewView(
-                    frames: frames, frameNames: frameNames, excludedFrames: $options.excludedFrames,
-                    selectedFrame: lastTappedFrame
-                )
-            }
+            FrameReviewView(
+                frames: frames,
+                frameNames: frameNames,
+                excludedFrames: $options.excludedFrames,
+                selectedFrame: frames.isEmpty ? 0 : 0
+            )
         }
     }
 
     private var frameSelection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            DisclosureGroup("自動フレーム選別") {
+            disclosureRow(title: "自動フレーム選別", isExpanded: $isAutomaticSelectionExpanded)
+            if isAutomaticSelectionExpanded {
                 automaticSelection
                     #if os(iOS)
-                // Keep the switch track inside the disclosure group's clipping bounds.
+                // Keep the switch track inside the disclosure row's clipping bounds.
                 .padding(.trailing, 4)
                     #endif
             }
-            DisclosureGroup("フレームを確認・手動除外", isExpanded: $isManualSelectionExpanded) {
-                manualSelection
+
+            Button("フレームを手動除外", systemImage: "photo.on.rectangle.angled") {
+                showingFrameReview = true
             }
-            #if os(macOS)
-            .onChange(of: isManualSelectionExpanded) { _, isExpanded in
-                guard isExpanded, !frames.isEmpty else { return }
-                focusedFrame = lastTappedFrame.flatMap { frames.indices.contains($0) ? $0 : nil } ?? 0
-            }
-            #endif
+            .buttonStyle(.bordered)
+            .disabled(frames.isEmpty)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var manualSelection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button("拡大して確認", systemImage: "magnifyingglass") {
-                showingFrameReview = true
-            }
-            .buttonStyle(.bordered)
-            .disabled(lastTappedFrame.map { !frames.indices.contains($0) } ?? true)
-
-            Text("チェックした写真は空のスタックからのみ除外します。")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            LazyVGrid(
-                columns: Array(
-                    repeating: GridItem(.flexible(minimum: 0), spacing: 6), count: Self.frameGridColumnCount),
-                spacing: 6
-            ) {
-                ForEach(frames.indices, id: \.self) { index in
-                    frameTile(index)
-                }
-            }
-            #if os(macOS)
-            .onMoveCommand { direction in
-                guard let focusedFrame,
-                    let next = Self.nextFrameIndex(from: focusedFrame, direction: direction, count: frames.count)
-                else { return }
-                self.focusedFrame = next
-            }
-            .onChange(of: focusedFrame) { _, index in
-                if let index, frames.indices.contains(index) {
-                    lastTappedFrame = index
-                }
-            }
-            #endif
-        }
-    }
-
-    private func frameTile(_ index: Int) -> some View {
-        let isExcluded = options.excludedFrames.contains(index)
-        let shape = RoundedRectangle(cornerRadius: 6)
-        let label = frameNames.indices.contains(index) ? "\(index + 1). \(frameNames[index])" : "写真 \(index + 1)"
-
-        return Button {
-            lastTappedFrame = index
-            #if os(macOS)
-            focusedFrame = index
-            #endif
-            if isExcluded {
-                options.excludedFrames.remove(index)
-            } else {
-                options.excludedFrames.insert(index)
+    private func disclosureRow(title: String, isExpanded: Binding<Bool>) -> some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.18)) {
+                isExpanded.wrappedValue.toggle()
             }
         } label: {
-            Color.black
-                .aspectRatio(1, contentMode: .fit)
-                .overlay {
-                    Image(stackImage: frames[index])
-                        .resizable()
-                        .scaledToFit()
-                }
-                .overlay(alignment: .topTrailing) {
-                    if isExcluded {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 18))
-                            .foregroundStyle(.white, Color.accentColor)
-                            .padding(4)
-                    }
-                }
-                .clipShape(shape)
-                .overlay {
-                    if lastTappedFrame == index {
-                        shape.strokeBorder(Color.accentColor, lineWidth: 2)
-                    }
-                }
-                .contentShape(Rectangle())
+            HStack {
+                Text(title)
+                    .font(.body)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(isExpanded.wrappedValue ? 90 : 0))
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        #if os(macOS)
-        .focused($focusedFrame, equals: index)
-        #endif
-        .accessibilityLabel(label)
-        .accessibilityValue(isExcluded ? Text("除外") : Text("採用"))
+        .accessibilityLabel(title)
+        .accessibilityValue(isExpanded.wrappedValue ? Text("展開中") : Text("閉じています"))
+        .accessibilityAddTraits(.isButton)
     }
-
-    #if os(macOS)
-    static func nextFrameIndex(from index: Int, direction: MoveCommandDirection, count: Int) -> Int? {
-        guard (0..<count).contains(index) else { return nil }
-        let next: Int
-        switch direction {
-        case .left:
-            guard index % frameGridColumnCount > 0 else { return nil }
-            next = index - 1
-        case .right:
-            guard index % frameGridColumnCount < frameGridColumnCount - 1 else { return nil }
-            next = index + 1
-        case .up:
-            next = index - frameGridColumnCount
-        case .down:
-            next = index + frameGridColumnCount
-        @unknown default:
-            return nil
-        }
-        return (0..<count).contains(next) ? next : nil
-    }
-    #endif
 
     private var automaticSelection: some View {
         VStack(alignment: .leading, spacing: 8) {
