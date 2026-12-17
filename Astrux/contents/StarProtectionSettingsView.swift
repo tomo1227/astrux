@@ -79,8 +79,8 @@ struct StarProtectionSettingsView: View {
             if isAutomaticSelectionExpanded {
                 automaticSelection
                     #if os(iOS)
-                    // Keep the switch track inside the disclosure row's clipping bounds.
-                    .padding(.trailing, 4)
+                // Keep the switch track inside the disclosure row's clipping bounds.
+                .padding(.trailing, 4)
                     #endif
             }
 
