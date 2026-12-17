@@ -44,7 +44,7 @@ struct StarProtectionSettingsView: View {
                 Spacer(minLength: 8)
                 Picker("", selection: $options.horizon) {
                     ForEach(StarProtection.Horizon.allCases) { mode in
-                        Text(mode.rawValue).tag(mode)
+                        Text(mode.displayName).tag(mode)
                     }
                 }
                 .labelsHidden()

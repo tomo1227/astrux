@@ -46,6 +46,14 @@ nonisolated struct StarProtection: Codable, Sendable, Equatable {
         case noise = "Min Horizon Noise"
         case accuracy = "Max Horizon Accuracy"
         var id: Self { self }
+
+        var displayName: String {
+            switch self {
+            case .standard: String(localized: "標準")
+            case .noise: String(localized: "境界をなじませる")
+            case .accuracy: String(localized: "境界をはっきり分ける")
+            }
+        }
     }
 
     var metrics: Set<Metric> = []
