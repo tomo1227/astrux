@@ -148,7 +148,7 @@ struct ContentView: View {
     @State private var starDetectionMaxDimension = 1536.0
     @State private var starDetectionPercentage: Double?
     @State private var starTapSelectionMode: StarTapSelectionMode = .deselect
-    @State private var starTapSelectionRadius = 12.0
+    @State private var starTapSelectionRadius = ProjectEditorState.defaultStarTapSelectionRadius
     @State private var lastDetectedStarMaxDimension: Double?
     @State private var detectedStars: [DetectedStarState] = []
     @State private var starSelectionUndoHistory: [StarSelectionSnapshot] = []
@@ -326,8 +326,20 @@ struct ContentView: View {
             forMaxDimension: dimension, imageLongSide: Int(max(size.width, size.height)))
     }
 
+    private var defaultStarDetectionPercentage: Double {
+        #if os(macOS)
+        70
+        #else
+        starDetectionPercentage(for: defaultStarDetectionMaxDimension)
+        #endif
+    }
+
     private var currentStarDetectionPercentage: Double {
+        #if os(macOS)
+        min(max(starDetectionPercentage ?? defaultStarDetectionPercentage, 1), 100).rounded()
+        #else
         min(max(starDetectionPercentage ?? starDetectionPercentage(for: starDetectionMaxDimension), 1), 100).rounded()
+        #endif
     }
 
     private var defaultCustomStackPreset: UserStackPreset? {
@@ -2001,7 +2013,7 @@ struct ContentView: View {
                 starDetectionPercentage: Binding(
                     get: { currentStarDetectionPercentage },
                     set: { starDetectionPercentage = $0 }),
-                defaultStarDetectionPercentage: starDetectionPercentage(for: defaultStarDetectionMaxDimension),
+                defaultStarDetectionPercentage: defaultStarDetectionPercentage,
                 starTapSelectionMode: $starTapSelectionMode,
                 starTapSelectionRadius: $starTapSelectionRadius,
                 lastDetectedStarMaxDimension: lastDetectedStarMaxDimension,
@@ -2571,7 +2583,7 @@ struct ContentView: View {
             starDetectionMaxDimension = defaultStarDetectionMaxDimension
             starDetectionPercentage = nil
             starTapSelectionMode = .deselect
-            starTapSelectionRadius = 12
+            starTapSelectionRadius = ProjectEditorState.defaultStarTapSelectionRadius
             detectedStars = []
             lastDetectedStarMaxDimension = nil
             clearStarSelectionHistory()

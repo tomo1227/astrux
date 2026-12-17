@@ -40,7 +40,7 @@ struct StarDetectionStepView: View {
 
             HStack(spacing: 12) {
                 Button(action: onRedetect) {
-                    Label("再検出", systemImage: "sparkles")
+                    Label(detectedCount == 0 ? "星を検出" : "再検出", systemImage: "sparkles")
                         .prominentButtonForeground()
                         .frame(maxWidth: .infinity)
                 }
@@ -74,7 +74,7 @@ struct StarDetectionStepView: View {
             Text("適用半径: \(Int(starTapSelectionRadius.rounded()))")
             ResettableSlider(
                 value: $starTapSelectionRadius, range: ProjectEditorState.starTapSelectionRadiusRange, step: 1,
-                defaultValue: ProjectEditorState().starTapSelectionRadius
+                defaultValue: ProjectEditorState.defaultStarTapSelectionRadius
             )
 
             HStack(spacing: 10) {
