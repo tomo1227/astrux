@@ -102,6 +102,7 @@ struct ContentView: View {
     @State private var displayAutoStretch = true
     @State private var displayStretchPreview: StackImage?
     @State private var stretchPreviewTask: Task<Void, Never>?
+    @State private var projectStatePersistenceTask: Task<Void, Never>?
     @State private var correctedImage: StackImage?
     @State private var correctedImageFileName: String?
     @State private var correctionMethods: [SharpeningMethod] = []
@@ -159,6 +160,7 @@ struct ContentView: View {
     @State private var groundBrushMask = Array(
         repeating: UInt8(0), count: Self.brushMaskResolution * Self.brushMaskResolution)
     @State private var groundBrushOverlayImage: StackImage?
+    @State private var brushOverlayRefreshTask: Task<Void, Never>?
     @State private var brushUndoHistory: [[UInt8]] = []
     @State private var brushRedoHistory: [[UInt8]] = []
     @State private var brushStrokeStarted = false
@@ -543,6 +545,7 @@ struct ContentView: View {
         } message: {
             Text(fileErrorMessage)
         }
+        .onDisappear { persistProjectState() }
     }
 
     private func withCoreObservers<Content: View>(_ view: Content) -> some View {
@@ -682,26 +685,26 @@ struct ContentView: View {
             }
             .onChange(of: brushMode) { _, _ in persistProjectState() }
             .onChange(of: brushSize) { _, _ in
-                persistProjectState()
+                scheduleProjectStatePersistence()
                 guard canShowBrushEditingOverlay, showOverview else { return }
                 showGroundBrushSizePreview()
             }
-            .onChange(of: brushStrength) { _, _ in persistProjectState() }
+            .onChange(of: brushStrength) { _, _ in scheduleProjectStatePersistence() }
             .onChange(of: showStarOverview) { _, _ in persistProjectState() }
-            .onChange(of: starDetectionMaxDimension) { _, _ in persistProjectState() }
-            .onChange(of: starDetectionPercentage) { _, _ in persistProjectState() }
+            .onChange(of: starDetectionMaxDimension) { _, _ in scheduleProjectStatePersistence() }
+            .onChange(of: starDetectionPercentage) { _, _ in scheduleProjectStatePersistence() }
             .onChange(of: starTapSelectionMode) { _, _ in persistProjectState() }
             .onChange(of: starTapSelectionRadius) { _, _ in
-                persistProjectState()
+                scheduleProjectStatePersistence()
                 guard canShowStarOverviewOverlay else { return }
                 showStarSelectionRadiusPreview()
             }
-            .onChange(of: percentileValue) { _, _ in persistProjectState() }
-            .onChange(of: sigmaClipSigma) { _, _ in persistProjectState() }
-            .onChange(of: weightedStarBoost) { _, _ in persistProjectState() }
-            .onChange(of: featherRadius) { _, _ in persistProjectState() }
-            .onChange(of: exposureCompensation) { _, _ in persistProjectState() }
-            .onChange(of: verticalAdjustment) { _, _ in persistProjectState() }
+            .onChange(of: percentileValue) { _, _ in scheduleProjectStatePersistence() }
+            .onChange(of: sigmaClipSigma) { _, _ in scheduleProjectStatePersistence() }
+            .onChange(of: weightedStarBoost) { _, _ in scheduleProjectStatePersistence() }
+            .onChange(of: featherRadius) { _, _ in scheduleProjectStatePersistence() }
+            .onChange(of: exposureCompensation) { _, _ in scheduleProjectStatePersistence() }
+            .onChange(of: verticalAdjustment) { _, _ in scheduleProjectStatePersistence() }
             .onChange(of: showBeforeAfter) { _, _ in persistProjectState() }
             .task(id: beforeAfterSplit) {
                 await persistComparisonSplitAfterPause()
@@ -803,7 +806,6 @@ struct ContentView: View {
         .safeAreaBar(edge: .bottom, spacing: 0) {
             stepBottomBar
         }
-        .onDisappear { persistProjectState() }
         #else
         GeometryReader { proxy in
             editorMainContent(for: proxy)
@@ -1850,10 +1852,15 @@ struct ContentView: View {
     }
 
     private func refreshBrushOverlayImage() {
-        groundBrushOverlayImage = ImageStackProcessor.makeBrushOverlayImage(
-            from: groundBrushMask,
-            resolution: Self.brushMaskResolution
-        )
+        brushOverlayRefreshTask?.cancel()
+        let mask = groundBrushMask
+        let resolution = Self.brushMaskResolution
+        brushOverlayRefreshTask = Task { @MainActor in
+            let image = await ImageStackProcessor.makeBrushOverlayImage(from: mask, resolution: resolution)
+            guard !Task.isCancelled else { return }
+            groundBrushOverlayImage = image
+            brushOverlayRefreshTask = nil
+        }
     }
 
     private func previewImageRect(in canvasSize: CGSize) -> CGRect? {
@@ -2640,8 +2647,28 @@ struct ContentView: View {
         persistProjectState()
     }
 
+    private func scheduleProjectStatePersistence() {
+        projectStatePersistenceTask?.cancel()
+        projectStatePersistenceTask = Task { @MainActor in
+            do {
+                try await Task.sleep(for: .milliseconds(300))
+            } catch is CancellationError {
+                return
+            } catch {
+                assertionFailure("Unexpected project save delay error: \(error)")
+                return
+            }
+
+            guard !Task.isCancelled else { return }
+            projectStatePersistenceTask = nil
+            persistProjectState()
+        }
+    }
+
     @MainActor
     private func persistProjectState(clampCurrentStep: Bool = true, importedImageNames: [String]? = nil) {
+        projectStatePersistenceTask?.cancel()
+        projectStatePersistenceTask = nil
         guard !isHydratingProjectState else { return }
 
         let savedStep: Int

@@ -582,14 +582,15 @@ nonisolated struct ImageStackProcessor {
         0.5 * (after - before) / (2 * peak - before - after)
     }
 
-    static func makeBrushOverlayImage(from mask: [UInt8], resolution: Int) -> StackImage? {
-        guard resolution > 0, mask.count == resolution * resolution else { return nil }
+    @concurrent static func makeBrushOverlayImage(from mask: [UInt8], resolution: Int) async -> StackImage? {
+        guard resolution > 0, mask.count == resolution * resolution,
+            mask.contains(where: { $0 > 0 }), !Task.isCancelled
+        else { return nil }
 
-        let maxValue = mask.max() ?? 0
-        if maxValue == 0 { return nil }
-
-        var rgba = [UInt8](repeating: 0, count: resolution * resolution * 4)
-        for i in 0..<(resolution * resolution) {
+        let pixelCount = resolution * resolution
+        var rgba = [UInt8](repeating: 0, count: pixelCount * 4)
+        for i in 0..<pixelCount {
+            if i.isMultiple(of: 4096), Task.isCancelled { return nil }
             let strength = mask[i]
             let alpha = UInt8(Double(strength) * 0.42)
             rgba[i * 4 + 3] = alpha
@@ -600,6 +601,7 @@ nonisolated struct ImageStackProcessor {
             rgba[i * 4 + 2] = UInt8((Int(alpha) * 40) / 255)
         }
 
+        guard !Task.isCancelled else { return nil }
         guard let provider = CGDataProvider(data: Data(rgba) as CFData),
             let cgImage = CGImage(
                 width: resolution,
