@@ -123,6 +123,22 @@ swiftc -O -whole-module-optimization -D STACK_BUDGET \
 
 `mean` を `median` または `sigma` に変更できる。帯予算とワーカー数は第2・第3引数で設定する。変更前を比較する場合は、そのリビジョンの `StackPixelCombiner.swift` を使い、`-D STACK_BUDGET` と追加引数を省く。
 
+### 実写画像で枚数・アルゴリズム別に計測する
+
+`benchmarks/benchmark-raw-stack.sh` は、画像フォルダーからファイル名順に指定枚数を読み、スタックアルゴリズムを実行する。既定では `~/Desktop/astral` の5・10・20枚を Mean・Median・Sigma Clippingで各1回計測する。
+
+```sh
+benchmarks/benchmark-raw-stack.sh \
+  --directory "$HOME/Desktop/astral" \
+  --algorithms mean,median,sigma \
+  --counts 5,10,20 \
+  --runs 3
+```
+
+計測結果を1回につき1行の表で表示する。`Stack (s)` は画素統合と出力画像の描画にかかった秒数、`CPU (s)` は同処理のCPU時間、`Peak (MiB)` はプロセス全体の最大常駐メモリである。`Prepare (s)` は画像ファイルの読み込み準備時間を示す。RAWの遅延デコードが発生する場合、その時間はスタック処理に含まれる。Percentileは75パーセンタイル、Sigma Clippingはσ=2.5で計算する。
+
+この計測では位置合わせと背景補正を行わず、RAWの向きを適用して画素統合だけを行う。同じ大きさの画像が必要で、先頭から指定枚数を使う。`weightedMean` は全フレームの重みを1とするためMeanと同じ条件になる。Drizzleは位置合わせ後の被覆情報を必要とするため対象外。メモリ予算とワーカー数は `--budget-mib` と `--workers` で指定でき、`0` はPlannerの既定値を使う。
+
 実写5枚（7008 × 4672）を原寸で、前景の中央値スタックとフェザーブレンド込みで検証する場合は、Apple Silicon Mac で次を実行する。フィットに使っていない星をワープ後の画像から再測定し、各フレームの P90 が1 px以下であることと、合成後の星像の広がりを確認する:
 
 ```sh
