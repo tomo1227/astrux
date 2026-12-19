@@ -20,6 +20,14 @@ struct AstruxApp: App {
         }
         .defaultSize(width: 1040, height: 700)
         .windowResizability(.contentMinSize)
+        .commands {
+            StackMemoryCommands()
+        }
+
+        Window("スタックのメモリ設定", id: "stack-memory-settings") {
+            StackMemorySettingsView()
+        }
+        .windowResizability(.contentSize)
         #else
         WindowGroup {
             home

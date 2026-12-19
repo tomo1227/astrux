@@ -42,7 +42,7 @@ struct StackingBenchmark {
         #if STACK_BUDGET
         let budget =
             CommandLine.arguments.count >= 3
-            ? Int(CommandLine.arguments[2]) : StackMemoryPlanner.defaultBudget(for: mode)
+            ? Int(CommandLine.arguments[2]) : StackMemoryPlanner.defaultBudget(for: mode, frameCount: count)
         guard let budget, budget > 0 else { fatalError("Invalid budget") }
         let workerLimit = CommandLine.arguments.count == 4 ? Int(CommandLine.arguments[3]) : nil
         let combined = StackPixelCombiner.combine(

@@ -142,10 +142,25 @@ nonisolated struct ImageStackProcessor {
             skyMode == .mean || skyMode == .drizzleIntegration
             ? aligned.weights : zip(sky.weights, aligned.weights).map { $0 * $1 }
         if scale > 1 { try StackResampler.validateDrizzleOutput(targetExtent) }
+        #if os(macOS)
+        let width = Int(targetExtent.width)
+        let height = Int(targetExtent.height)
+        let skyStripHeight = StackMemoryPlanner.workingStripHeight(
+            width: width, height: height, frameCount: sky.images.count, mode: effectiveSkyMode)
+        let groundStripHeight = ground.flatMap {
+            StackMemoryPlanner.workingStripHeight(
+                width: width, height: height, frameCount: $0.images.count, mode: groundMode)
+        }
+        // A fully masked layer can be skipped even if it cannot fit one row.
+        let stripHeightLimit = [skyStripHeight, groundStripHeight].compactMap { $0 }.min()
+        #else
+        let stripHeightLimit: Int? = nil
+        #endif
         progress(.combining(fraction: 0, skyFrameCount: aligned.images.count))
         let rendered = StackPixelCombiner.renderImage(
             extent: targetExtent,
             context: context,
+            stripHeightLimit: stripHeightLimit,
             progress: {
                 progress(.combining(fraction: $0, skyFrameCount: aligned.images.count))
             },
@@ -582,14 +597,15 @@ nonisolated struct ImageStackProcessor {
         0.5 * (after - before) / (2 * peak - before - after)
     }
 
-    static func makeBrushOverlayImage(from mask: [UInt8], resolution: Int) -> StackImage? {
-        guard resolution > 0, mask.count == resolution * resolution else { return nil }
+    @concurrent static func makeBrushOverlayImage(from mask: [UInt8], resolution: Int) async -> StackImage? {
+        guard resolution > 0, mask.count == resolution * resolution,
+            mask.contains(where: { $0 > 0 }), !Task.isCancelled
+        else { return nil }
 
-        let maxValue = mask.max() ?? 0
-        if maxValue == 0 { return nil }
-
-        var rgba = [UInt8](repeating: 0, count: resolution * resolution * 4)
-        for i in 0..<(resolution * resolution) {
+        let pixelCount = resolution * resolution
+        var rgba = [UInt8](repeating: 0, count: pixelCount * 4)
+        for i in 0..<pixelCount {
+            if i.isMultiple(of: 4096), Task.isCancelled { return nil }
             let strength = mask[i]
             let alpha = UInt8(Double(strength) * 0.42)
             rgba[i * 4 + 3] = alpha
@@ -600,6 +616,7 @@ nonisolated struct ImageStackProcessor {
             rgba[i * 4 + 2] = UInt8((Int(alpha) * 40) / 255)
         }
 
+        guard !Task.isCancelled else { return nil }
         guard let provider = CGDataProvider(data: Data(rgba) as CFData),
             let cgImage = CGImage(
                 width: resolution,
