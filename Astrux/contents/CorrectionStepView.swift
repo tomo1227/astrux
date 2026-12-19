@@ -98,6 +98,7 @@ struct CorrectionStepView: View {
                     .prominentButtonForeground()
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(isProcessing && canCancelProcessing ? .red : nil)
                 .disabled(isProcessing ? (!canCancelProcessing || isCancellingProcessing) : methods.isEmpty)
             }
             if !applied.isEmpty {

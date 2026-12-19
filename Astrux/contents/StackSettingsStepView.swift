@@ -223,6 +223,7 @@ struct StackSettingsStepView: View {
                 .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
+            .tint(isProcessing && canCancelProcessing ? .red : nil)
             .controlSize(.large)
             .disabled(
                 isProcessing

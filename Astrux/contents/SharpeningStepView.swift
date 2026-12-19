@@ -66,6 +66,7 @@ struct SharpeningStepView: View {
                         systemImage: isProcessing && canCancelProcessing ? "xmark" : "xmark.circle"
                     )
                 }
+                .tint(!isProcessing || canCancelProcessing ? .red : nil)
                 .disabled(
                     isProcessing
                         ? (!canCancelProcessing || isCancellingProcessing)
@@ -117,6 +118,7 @@ struct SharpeningStepView: View {
                     .prominentButtonForeground()
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(isProcessing && canCancelProcessing ? .red : nil)
                 .disabled(isProcessing ? (!canCancelProcessing || isCancellingProcessing) : methods.isEmpty)
             }
             if !applied.isEmpty {
