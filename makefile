@@ -64,5 +64,5 @@ benchmark:
 bench:
 	benchmarks/benchmark-raw-stack.sh \
 	  --directory "$$HOME/Desktop/astral" \
-	  --algorithms median,percentile,percentileClipMean \
-	  --counts 5 --runs 1
+	  --algorithms sum \
+	  --counts 20 --runs 1
