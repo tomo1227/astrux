@@ -233,6 +233,7 @@ nonisolated enum SharpeningProcessor {
                 }
             }
         }
+        try Task.checkCancellation()
         try checkMemory(outputAllocated: true)
         guard let provider = CGDataProvider(data: output as CFData),
             let result = CGImage(

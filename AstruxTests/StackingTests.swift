@@ -406,6 +406,22 @@ struct StackPixelCombinerTests {
         #expect(await task.value)
     }
 
+    @Test func cancellationAtStartStopsStacking() async {
+        let task = Task {
+            try ImageStackProcessor.buildStackedImage(
+                from: [], skyMode: .mean, groundMode: .median, blendPolicy: .alphaBlend,
+                percentile: 0.5, sigmaClipSigma: 2, weightedStarBoost: 1,
+                featherRadius: 0.01, exposureCompensation: 0, preserveForeground: false,
+                selectedDetectedStars: [], groundBrushMask: [], brushMaskResolution: 0
+            ) { _ in
+                withUnsafeCurrentTask { $0?.cancel() }
+            }
+        }
+        await #expect(throws: CancellationError.self) {
+            try await task.value
+        }
+    }
+
     @Test func cancellationStopsScheduledWorkersAndWaitsForThem() async throws {
         let plan = try #require(
             StackMemoryPlanner.plan(

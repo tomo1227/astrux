@@ -56,6 +56,12 @@ struct ContentView: View {
         }
     }
 
+    private func cancelProcessing() {
+        guard canCancelProcessing, !isCancellingProcessing else { return }
+        isCancellingProcessing = true
+        processingTask?.cancel()
+    }
+
     private struct StarSelectionSnapshot {
         let stars: [DetectedStarState]
         let detectedMaxDimension: Double?
@@ -122,6 +128,9 @@ struct ContentView: View {
     @State private var stackErrorMessage: String?
 
     @State private var isProcessing = false
+    @State private var processingTask: Task<Void, Never>?
+    @State private var canCancelProcessing = false
+    @State private var isCancellingProcessing = false
     @State private var isImportingImages = false
     @State private var stackProgress: ImageStackProcessor.Progress?
     @State private var correctionProgress: Double?
@@ -974,12 +983,12 @@ struct ContentView: View {
             isComparisonDragEnabled: !isPortraitStepPanelSwipeArmed,
             scale: effectivePreviewScale,
             offset: effectivePreviewOffset,
-            overlay: ZStack {
-                previewOverlayContent
-                previewProcessingOverlay
-            },
+            overlay: previewOverlayContent,
             split: $beforeAfterSplit
         )
+        .overlay {
+            previewProcessingOverlay
+        }
         .onGeometryChange(for: CGSize.self) { proxy in
             proxy.size
         } action: { size in
@@ -2093,6 +2102,8 @@ struct ContentView: View {
                 sourceImageCount: sourceImages.count,
                 estimatedNoisePercent: estimatedNoisePercent,
                 isProcessing: isProcessing,
+                canCancelProcessing: canCancelProcessing,
+                isCancellingProcessing: isCancellingProcessing,
                 customPresets: appSettings.customStackPresets,
                 canSaveCurrentAsCustomPreset: canSaveCurrentAsCustomPreset,
                 onApplyPreset: { preset in
@@ -2105,8 +2116,9 @@ struct ContentView: View {
                     saveCurrentAsCustomPreset(named: name)
                 },
                 onStartStack: {
-                    Task { await stackSelectedImages() }
-                }
+                    startCancellableProcessing { await stackSelectedImages() }
+                },
+                onCancelStack: cancelProcessing
             )
 
             if stackedImage != nil, baseImage != nil {
@@ -2133,7 +2145,11 @@ struct ContentView: View {
             CorrectionStepView(
                 methods: $correctionMethods, showBeforeAfter: $showBeforeAfter, hasStack: stackedImage != nil,
                 applied: correctedImage == nil ? [] : savedCorrection?.methods ?? [],
-                isProcessing: isProcessing, onApply: { Task { await runCorrection() } },
+                isProcessing: isProcessing,
+                canCancelProcessing: canCancelProcessing,
+                isCancellingProcessing: isCancellingProcessing,
+                onApply: { startCancellableProcessing { await runCorrection() } },
+                onCancelProcessing: cancelProcessing,
                 onReset: {
                     correctedImage = nil
                     correctedImageFileName = nil
@@ -2152,7 +2168,10 @@ struct ContentView: View {
                 methods: $denoisingMethods, showBeforeAfter: $showBeforeAfter,
                 hasStack: stackedImage != nil, applied: denoisedImage == nil ? [] : savedDenoising?.methods ?? [],
                 isProcessing: isProcessing,
-                onApply: { Task { await runDenoising() } },
+                canCancelProcessing: canCancelProcessing,
+                isCancellingProcessing: isCancellingProcessing,
+                onApply: { startCancellableProcessing { await runDenoising() } },
+                onCancelProcessing: cancelProcessing,
                 onReset: {
                     denoisedImage = nil
                     savedDenoising = nil
@@ -2168,8 +2187,11 @@ struct ContentView: View {
                 methods: $sharpeningMethods, showBeforeAfter: $showBeforeAfter,
                 hasStack: stackedImage != nil, applied: sharpenedImage == nil ? [] : savedSharpening?.methods ?? [],
                 isProcessing: isProcessing,
+                canCancelProcessing: canCancelProcessing,
+                isCancellingProcessing: isCancellingProcessing,
                 externalMethod: sharpeningHandoff?.method,
-                onApply: { Task { await runSharpening() } },
+                onApply: { startCancellableProcessing { await runSharpening() } },
+                onCancelProcessing: cancelProcessing,
                 onReset: {
                     sharpenedImage = nil
                     savedSharpening = nil
@@ -2180,7 +2202,7 @@ struct ContentView: View {
                     guard let handoff = sharpeningHandoff else { throw SharpeningProcessor.Failure.invalidImage }
                     return try await SharpeningProcessor.externalInput(handoff.input)
                 },
-                onImport: { url in Task { await runSharpening(externalOutput: url) } },
+                onImport: { url in startCancellableProcessing { await runSharpening(externalOutput: url) } },
                 onCancel: {
                     sharpeningHandoff = nil
                     statusMessage = "画像処理を中止しました。"
@@ -3125,6 +3147,20 @@ struct ContentView: View {
         return order
     }
 
+    private func startCancellableProcessing(_ operation: @escaping @MainActor () async -> Void) {
+        guard processingTask == nil, !isProcessing else { return }
+        canCancelProcessing = true
+        isCancellingProcessing = false
+        processingTask = Task {
+            defer {
+                processingTask = nil
+                canCancelProcessing = false
+                isCancellingProcessing = false
+            }
+            await operation()
+        }
+    }
+
     private func stackSelectedImages() async {
         guard !isProcessing else { return }
         guard sourceImages.count >= 2 else {
@@ -3199,6 +3235,7 @@ struct ContentView: View {
         }
         switch result {
         case .success(.some(let result)):
+            canCancelProcessing = false
             replaceStack(with: result.image, linearImage: result.linearImage)
             statusMessage = "スタック完了: 空 \(result.alignedFrameCount)/\(images.count)枚 (ベース: \(baseImageIndex + 1)枚目)"
             stackProgress = .saving
@@ -3435,6 +3472,7 @@ struct ContentView: View {
                 task.cancel()
             }
             try Task.checkCancellation()
+            canCancelProcessing = false
             correctionProgress = 0.95
             let fileName =
                 correctedImageFileName == ProjectImageCache.correctedImageFileNames[0]
@@ -3453,7 +3491,11 @@ struct ContentView: View {
             correctionProgress = 1
             statusMessage = "補正が完了しました。"
         } catch {
-            reportSharpeningError(error)
+            if Task.isCancelled {
+                statusMessage = "補正・復元をキャンセルしました。"
+            } else {
+                reportSharpeningError(error)
+            }
         }
     }
 
@@ -3471,6 +3513,7 @@ struct ContentView: View {
         do {
             let result = try await SharpeningProcessor.apply(methods, to: input)
             try Task.checkCancellation()
+            canCancelProcessing = false
             try await ProjectImageCache.saveImage(
                 result, named: ProjectImageCache.denoisedImageFileName, in: projectCacheDirectoryURL())
             denoisedImage = result
@@ -3481,7 +3524,11 @@ struct ContentView: View {
             persistProjectState()
             statusMessage = "ノイズ除去が完了しました。"
         } catch {
-            reportSharpeningError(error)
+            if Task.isCancelled {
+                statusMessage = "ノイズ除去をキャンセルしました。"
+            } else {
+                reportSharpeningError(error)
+            }
         }
     }
 
@@ -3513,6 +3560,8 @@ struct ContentView: View {
                 .map { CGPoint(x: $0.x, y: $0.y) }
             let result = try await SharpeningProcessor.apply(
                 Array(native), to: input, stars: stars, restorationInput: restorationInput(for: Array(native)))
+            try Task.checkCancellation()
+            canCancelProcessing = false
             if let next = pending.dropFirst(native.count).first {
                 sharpeningHandoff = SharpeningHandoff(
                     method: next, input: result, remaining: Array(pending.dropFirst(native.count + 1)))
@@ -3527,7 +3576,11 @@ struct ContentView: View {
                 statusMessage = "画像処理が完了しました。"
             }
         } catch {
-            reportSharpeningError(error)
+            if Task.isCancelled {
+                statusMessage = "鮮鋭化をキャンセルしました。"
+            } else {
+                reportSharpeningError(error)
+            }
         }
     }
 

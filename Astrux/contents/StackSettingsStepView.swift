@@ -16,12 +16,15 @@ struct StackSettingsStepView: View {
     let sourceImageCount: Int
     let estimatedNoisePercent: Int
     let isProcessing: Bool
+    let canCancelProcessing: Bool
+    let isCancellingProcessing: Bool
     let customPresets: [UserStackPreset]
     let canSaveCurrentAsCustomPreset: Bool
     let onApplyPreset: (BeginnerPreset) -> Void
     let onApplyCustomPreset: (UUID) -> Void
     let onSaveCurrentAsCustomPreset: (String) -> Void
     let onStartStack: () -> Void
+    let onCancelStack: () -> Void
 
     @State private var showingSaveDialog = false
     @State private var customPresetName = ""
@@ -206,14 +209,26 @@ struct StackSettingsStepView: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
 
-            Button(action: onStartStack) {
-                Label("スタック開始", systemImage: "sparkles")
-                    .prominentButtonForeground()
-                    .frame(maxWidth: .infinity)
+            Button(action: isProcessing ? onCancelStack : onStartStack) {
+                Group {
+                    if isProcessing, canCancelProcessing {
+                        Label(isCancellingProcessing ? "キャンセル中…" : "スタックを中止", systemImage: "xmark")
+                    } else if isProcessing {
+                        Label("スタック結果を保存中…", systemImage: "square.and.arrow.down")
+                    } else {
+                        Label("スタック開始", systemImage: "sparkles")
+                    }
+                }
+                .prominentButtonForeground()
+                .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            .disabled(isProcessing || sourceImageCount < 2)
+            .disabled(
+                isProcessing
+                    ? (!canCancelProcessing || isCancellingProcessing)
+                    : sourceImageCount < 2
+            )
         }
     }
 }

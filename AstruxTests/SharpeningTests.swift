@@ -11,6 +11,21 @@ import UIKit
 
 @MainActor
 struct SharpeningTests {
+    @Test(arguments: [SharpeningMethod.wiener, .waveletDenoise, .unsharp])
+    func cancellationAfterProcessingDiscardsTheResult(_ method: SharpeningMethod) async throws {
+        let extent = CGRect(x: 0, y: 0, width: 16, height: 16)
+        let image = try #require(
+            CIContext().createCGImage(CIImage(color: .gray).cropped(to: extent), from: extent))
+        let task = Task {
+            try await SharpeningProcessor.apply([method], to: StackImage(cgImage: image)) { _ in
+                withUnsafeCurrentTask { $0?.cancel() }
+            }
+        }
+        await #expect(throws: CancellationError.self) {
+            try await task.value
+        }
+    }
+
     @Test func assignsEveryMethodToOneProcessingStage() {
         for method in SharpeningMethod.allCases {
             let stageCount = [method.isCorrection, method.isDenoising, method.isSharpening].filter { $0 }.count

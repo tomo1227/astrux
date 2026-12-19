@@ -86,6 +86,7 @@ nonisolated struct ImageStackProcessor {
         progress: @Sendable (Progress) -> Void = { _ in }
     ) throws -> (image: StackImage, linearImage: LinearStackImage, alignedFrameCount: Int)? {
         progress(.aligning(fraction: 0))
+        try Task.checkCancellation()
         var starProtection = savedProtection
         if let horizon = skyMode.horizonOverride { starProtection.horizon = horizon }
         guard !groundMode.isSkyOnly, let first = images.first,
@@ -111,6 +112,7 @@ nonisolated struct ImageStackProcessor {
                 sampling: sampling, options: starProtection,
                 progress: { progress(.aligning(fraction: $0)) })
         else { return nil }
+        try Task.checkCancellation()
         progress(.aligning(fraction: 1))
 
         guard
@@ -119,6 +121,7 @@ nonisolated struct ImageStackProcessor {
                 fractionalCoverage: fractionalCoverage
             )
         else { return nil }
+        try Task.checkCancellation()
 
         let ground: (images: [CIImage], weights: [Float])?
         if let groundMask {
@@ -197,6 +200,7 @@ nonisolated struct ImageStackProcessor {
                 )
             }
         )
+        try Task.checkCancellation()
         guard let rendered,
             let linearImage = LinearStackImage(
                 width: Int(targetExtent.width), height: Int(targetExtent.height), pixels: rendered.linearPixels)
@@ -392,6 +396,7 @@ nonisolated struct ImageStackProcessor {
         guard !extent.isEmpty, !extent.isInfinite else { return nil }
         var prepared = [fitToExtent(reference, target: extent)]
         for image in images.dropFirst() {
+            guard !Task.isCancelled else { return nil }
             guard let ci = normalizedCIImage(from: image), !ci.extent.isEmpty, !ci.extent.isInfinite else {
                 return nil
             }
