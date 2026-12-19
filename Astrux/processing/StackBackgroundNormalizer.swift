@@ -35,6 +35,7 @@ nonisolated enum StackBackgroundNormalizer {
         var normalized = [reference]
         var weights: [Float] = [1]
         for image in images.dropFirst() {
+            guard !Task.isCancelled else { return nil }
             let pixels = render(image)
             var differences = [Float]()
             var levels = [Float]()

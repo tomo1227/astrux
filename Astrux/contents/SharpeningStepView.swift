@@ -7,8 +7,11 @@ struct SharpeningStepView: View {
     let hasStack: Bool
     let applied: [SharpeningMethod]
     let isProcessing: Bool
+    let canCancelProcessing: Bool
+    let isCancellingProcessing: Bool
     let externalMethod: SharpeningMethod?
     let onApply: () -> Void
+    let onCancelProcessing: () -> Void
     let onReset: () -> Void
     let onExport: () async throws -> Data
     let onImport: (URL) -> Void
@@ -44,62 +47,94 @@ struct SharpeningStepView: View {
                         }
                     }
                 }
+                .disabled(isProcessing || preparingTIFF)
                 Button("処理後のTIFFを読み込んで続ける", systemImage: "square.and.arrow.down") {
                     showingImporter = true
                 }
-                Button("処理を中止", role: .cancel, action: onCancel)
+                .disabled(isProcessing || preparingTIFF)
+                Button {
+                    if isProcessing {
+                        onCancelProcessing()
+                    } else {
+                        onCancel()
+                    }
+                } label: {
+                    Label(
+                        isProcessing
+                            ? (canCancelProcessing ? (isCancellingProcessing ? "キャンセル中…" : "鮮鋭化を中止") : "鮮鋭化結果を保存中…")
+                            : "処理を中止",
+                        systemImage: isProcessing && canCancelProcessing ? "xmark" : "xmark.circle"
+                    )
+                }
+                .tint(!isProcessing || canCancelProcessing ? .red : nil)
+                .disabled(
+                    isProcessing
+                        ? (!canCancelProcessing || isCancellingProcessing)
+                        : preparingTIFF
+                )
             } else {
-                Text("上から順に画像全体に適用します。元のスタックは保持されます。")
-                    .foregroundStyle(.secondary)
-                ForEach(Array(methods.enumerated()), id: \.element) { index, method in
-                    HStack {
-                        Text("\(index + 1). \(method.rawValue)")
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Button("上へ：\(method.rawValue)", systemImage: "arrow.up") {
-                            methods.swapAt(index, index - 1)
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("上から順に画像全体に適用します。元のスタックは保持されます。")
+                        .foregroundStyle(.secondary)
+                    ForEach(Array(methods.enumerated()), id: \.element) { index, method in
+                        HStack {
+                            Text("\(index + 1). \(method.rawValue)")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Button("上へ：\(method.rawValue)", systemImage: "arrow.up") {
+                                methods.swapAt(index, index - 1)
+                            }
+                            .disabled(index == 0)
+                            Button("下へ：\(method.rawValue)", systemImage: "arrow.down") {
+                                methods.swapAt(index, index + 1)
+                            }
+                            .disabled(index == methods.count - 1)
+                            Button {
+                                methods.remove(at: index)
+                            } label: {
+                                Label("削除：\(method.rawValue)", systemImage: "minus.circle")
+                                    .foregroundStyle(.red)
+                            }
                         }
-                        .disabled(index == 0)
-                        Button("下へ：\(method.rawValue)", systemImage: "arrow.down") {
-                            methods.swapAt(index, index + 1)
-                        }
-                        .disabled(index == methods.count - 1)
-                        Button {
-                            methods.remove(at: index)
-                        } label: {
-                            Label("削除：\(method.rawValue)", systemImage: "minus.circle")
-                                .foregroundStyle(.red)
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                    }
+                    Menu("方式を追加", systemImage: "plus") {
+                        ForEach(available.filter { !methods.contains($0) }) { method in
+                            Button(method.isExternal ? "\(method.rawValue)（外部）" : method.rawValue) {
+                                methods.append(method)
+                            }
                         }
                     }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
+                    .disabled(available.allSatisfy(methods.contains))
                 }
-                Menu("方式を追加", systemImage: "plus") {
-                    ForEach(available.filter { !methods.contains($0) }) { method in
-                        Button(method.isExternal ? "\(method.rawValue)（外部）" : method.rawValue) {
-                            methods.append(method)
-                        }
-                    }
-                }
-                .disabled(available.allSatisfy(methods.contains))
-                Button(action: onApply) {
-                    Label("処理を適用", systemImage: "sparkles")
-                        .prominentButtonForeground()
+                .disabled(isProcessing)
+                Button(action: isProcessing ? onCancelProcessing : onApply) {
+                    Label(
+                        isProcessing
+                            ? (canCancelProcessing ? (isCancellingProcessing ? "キャンセル中…" : "鮮鋭化を中止") : "鮮鋭化結果を保存中…")
+                            : "処理を適用",
+                        systemImage: isProcessing && canCancelProcessing ? "xmark" : "sparkles"
+                    )
+                    .prominentButtonForeground()
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(methods.isEmpty)
+                .tint(isProcessing && canCancelProcessing ? .red : nil)
+                .disabled(isProcessing ? (!canCancelProcessing || isCancellingProcessing) : methods.isEmpty)
             }
             if !applied.isEmpty {
-                Text("適用済み：\(applied.map(\.rawValue).joined(separator: " → "))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Toggle("処理前後を比較", isOn: $showBeforeAfter)
-                if externalMethod == nil {
-                    Button("鮮鋭化前に戻す", action: onReset)
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("適用済み：\(applied.map(\.rawValue).joined(separator: " → "))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Toggle("処理前後を比較", isOn: $showBeforeAfter)
+                    if externalMethod == nil {
+                        Button("鮮鋭化前に戻す", action: onReset)
+                    }
                 }
+                .disabled(isProcessing)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .disabled(isProcessing || preparingTIFF)
         .fileExporter(
             isPresented: $showingExporter, document: document, contentTypes: [.tiff],
             defaultFilename: "Astrux-Linear"
