@@ -239,6 +239,119 @@ struct StackPixelCombinerTests {
     }
 
     #if os(macOS)
+    @Test func macStreamingBudgetIsBoundedButRespectsSmallerSettings() {
+        let gib: UInt64 = 1024 * 1024 * 1024
+        let settings = MacStackMemorySettings.Settings(mode: .percent, percent: 50, gigabytes: 1)
+        let boundedModes: [StackMode] = [.mean, .weightedMean, .sum, .min, .max]
+        for mode in boundedModes {
+            #expect(
+                StackMemoryPlanner.macBudget(for: mode, frameCount: 29, settings: settings, availableBytes: 8 * gib)
+                    == 128 * 1024 * 1024)
+        }
+        let small = MacStackMemorySettings.Settings(mode: .fixed, percent: 50, gigabytes: 0.1)
+        let requested = MacStackMemorySettings.budget(settings: small, availableBytes: 8 * gib)
+        #expect(
+            StackMemoryPlanner.macBudget(for: .mean, frameCount: 29, settings: small, availableBytes: 8 * gib)
+                == requested)
+        #expect(
+            StackMemoryPlanner.macBudget(for: .median, frameCount: 29, settings: settings, availableBytes: 8 * gib)
+                == Int(4 * gib))
+        #expect(
+            StackMemoryPlanner.macBudget(
+                for: .drizzleIntegration, frameCount: 29, settings: settings, availableBytes: 8 * gib)
+                == Int(4 * gib))
+    }
+
+    @Test func macMeanBudgetUsesSettingsFromThirtyFrames() {
+        let gib: UInt64 = 1024 * 1024 * 1024
+        let automatic = MacStackMemorySettings.Settings(mode: .percent, percent: 50, gigabytes: 1)
+        let fixed = MacStackMemorySettings.Settings(mode: .fixed, percent: 50, gigabytes: 1)
+        let small = MacStackMemorySettings.Settings(mode: .fixed, percent: 50, gigabytes: 0.1)
+        #expect(
+            StackMemoryPlanner.macBudget(for: .mean, frameCount: 29, settings: automatic, availableBytes: 8 * gib)
+                == 128 * 1024 * 1024)
+        #expect(
+            StackMemoryPlanner.macBudget(for: .mean, frameCount: 30, settings: automatic, availableBytes: 8 * gib)
+                == Int(4 * gib))
+        #expect(
+            StackMemoryPlanner.macBudget(for: .mean, frameCount: 31, settings: automatic, availableBytes: 4 * gib)
+                == Int(2 * gib))
+        #expect(
+            StackMemoryPlanner.macBudget(for: .mean, frameCount: 30, settings: fixed, availableBytes: 8 * gib)
+                == Int(gib))
+        #expect(
+            StackMemoryPlanner.macBudget(for: .mean, frameCount: 30, settings: small, availableBytes: 8 * gib)
+                == MacStackMemorySettings.budget(settings: small, availableBytes: 8 * gib))
+        for mode: StackMode in [.weightedMean, .sum, .min, .max] {
+            #expect(
+                StackMemoryPlanner.macBudget(for: mode, frameCount: 30, settings: automatic, availableBytes: 8 * gib)
+                    == 128 * 1024 * 1024)
+        }
+    }
+
+    @Test func macStripHeightTracksFrameCountAndMemoryBudget() throws {
+        let width = 7008
+        let height = 4672
+        let rowBytes = width * 6 * 16 + 5 * 24
+        let small = try #require(
+            StackMemoryPlanner.workingStripHeight(
+                width: width, height: height, frameCount: 5, mode: .median, budget: rowBytes * 50))
+        let large = try #require(
+            StackMemoryPlanner.workingStripHeight(
+                width: width, height: height, frameCount: 5, mode: .median, budget: rowBytes * 300))
+        let moreFrames = try #require(
+            StackMemoryPlanner.workingStripHeight(
+                width: width, height: height, frameCount: 10, mode: .median, budget: rowBytes * 300))
+        #expect(small == 50)
+        #expect(large == 300)
+        #expect(moreFrames < large)
+        #expect(
+            StackMemoryPlanner.workingStripHeight(
+                width: width, height: height, frameCount: 5, mode: .median, budget: rowBytes - 1) == nil)
+    }
+
+    @Test func macLargeBudgetKeepsIndependentTilesForWorkers() throws {
+        let plan = try #require(
+            StackMemoryPlanner.plan(
+                width: 100, height: 100, frameCount: 5, mode: .median, budget: 1024 * 1024 * 1024,
+                workerLimit: 2))
+        #expect(plan.workerCount == 2)
+        #expect(plan.tileCount >= plan.workerCount)
+        #expect(plan.tileHeight * plan.workerCount * plan.bytesPerRowPerWorker <= 1024 * 1024 * 1024)
+    }
+
+    @Test func macDynamicStripHeightPreservesRenderedPixels() throws {
+        let width = 9
+        let height = 60
+        let frames = (0..<5).map { frame in
+            grayImage(
+                (0..<(width * height)).map { Float(($0 * 7 + frame * 11) % 97) / 100 },
+                width: width, height: height)
+        }
+        let context = CIContext()
+        let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        let progress: (Double) -> Void = { _ in }
+        func render(stripHeight: Int) throws -> (image: CGImage, linearPixels: Data) {
+            try #require(
+                StackPixelCombiner.renderImage(
+                    extent: bounds, context: context, stripHeightLimit: stripHeight, progress: progress
+                ) { strip in
+                    StackPixelCombiner.combine(
+                        frames, weights: Array(repeating: 1, count: frames.count), mode: .median,
+                        percentile: 0.5, sigma: 2.5, extent: strip, context: context)
+                })
+        }
+        let small = try render(stripHeight: 7)
+        let large = try render(stripHeight: 32)
+        #expect(small.linearPixels == large.linearPixels)
+        let smallImage = CIImage(cgImage: small.image)
+        let largeImage = CIImage(cgImage: large.image)
+        for y in [0, 6, 7, 31, 32, 59] {
+            let point = CGPoint(x: 4, y: y)
+            #expect(rgba(smallImage, at: point, context: context) == rgba(largeImage, at: point, context: context))
+        }
+    }
+
     @Test func macMemoryBudgetUsesPreferencesAndReservesSpace() throws {
         let suiteName = "AstruxTests.stackMemory.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
@@ -381,9 +494,15 @@ struct StackPixelCombinerTests {
         #expect(output.image.height == 520)
         #expect(rgba(rendered, at: CGPoint(x: 0, y: split - extent.minY), context: context) == [1, 1, 1, 1])
         #expect(rgba(rendered, at: CGPoint(x: 0, y: split - extent.minY - 1), context: context) == [0, 0, 0, 1])
+        #if os(macOS)
+        #expect(updates.count == 3)
+        #else
         #expect(updates.count >= 100)
+        #endif
         #expect(updates == updates.sorted())
+        #if !os(macOS)
         #expect(zip(updates, updates.dropFirst()).allSatisfy { $1 - $0 <= 0.01 })
+        #endif
         #expect(updates.last == 1)
     }
 

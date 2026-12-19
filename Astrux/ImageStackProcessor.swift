@@ -142,10 +142,25 @@ nonisolated struct ImageStackProcessor {
             skyMode == .mean || skyMode == .drizzleIntegration
             ? aligned.weights : zip(sky.weights, aligned.weights).map { $0 * $1 }
         if scale > 1 { try StackResampler.validateDrizzleOutput(targetExtent) }
+        #if os(macOS)
+        let width = Int(targetExtent.width)
+        let height = Int(targetExtent.height)
+        let skyStripHeight = StackMemoryPlanner.workingStripHeight(
+            width: width, height: height, frameCount: sky.images.count, mode: effectiveSkyMode)
+        let groundStripHeight = ground.flatMap {
+            StackMemoryPlanner.workingStripHeight(
+                width: width, height: height, frameCount: $0.images.count, mode: groundMode)
+        }
+        // A fully masked layer can be skipped even if it cannot fit one row.
+        let stripHeightLimit = [skyStripHeight, groundStripHeight].compactMap { $0 }.min()
+        #else
+        let stripHeightLimit: Int? = nil
+        #endif
         progress(.combining(fraction: 0, skyFrameCount: aligned.images.count))
         let rendered = StackPixelCombiner.renderImage(
             extent: targetExtent,
             context: context,
+            stripHeightLimit: stripHeightLimit,
             progress: {
                 progress(.combining(fraction: $0, skyFrameCount: aligned.images.count))
             },

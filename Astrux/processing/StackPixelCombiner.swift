@@ -22,6 +22,7 @@ nonisolated enum StackPixelCombiner {
 
     static func renderImage(
         extent: CGRect, context: CIContext, memoryBudget: Int = StackMemoryPlanner.defaultBudget,
+        stripHeightLimit: Int? = nil,
         progress: (Double) -> Void,
         stripImage: (CGRect) -> CIImage?
     ) -> (image: CGImage, linearPixels: Data)? {
@@ -49,7 +50,12 @@ nonisolated enum StackPixelCombiner {
             let memoryLimitedStripRows = StackMemoryPlanner.outputStripHeight(
                 width: width, height: height, budget: memoryBudget)
         else { return nil }
+        #if os(macOS)
+        guard stripHeightLimit.map({ $0 > 0 }) ?? true else { return nil }
+        let stripRows = min(memoryLimitedStripRows, stripHeightLimit ?? height)
+        #else
         let stripRows = min(memoryLimitedStripRows, max(1, height / 100))
+        #endif
         guard let output = calloc(height, rowBytes) else { return nil }
         var ownsOutput = true
         defer { if ownsOutput { free(output) } }
@@ -117,7 +123,7 @@ nonisolated enum StackPixelCombiner {
         let (outputRowBytes, rowOverflow) = stride.multipliedReportingOverflow(by: MemoryLayout<UInt16>.stride)
         let (outputByteCount, outputOverflow) = outputRowBytes.multipliedReportingOverflow(by: height)
         guard !strideOverflow, !rowOverflow, !outputOverflow else { return nil }
-        let budget = memoryBudget ?? StackMemoryPlanner.defaultBudget(for: mode)
+        let budget = memoryBudget ?? StackMemoryPlanner.defaultBudget(for: mode, frameCount: images.count)
         let streaming = StackMemoryPlanner.usesStreaming(mode)
         guard
             let plan = StackMemoryPlanner.plan(

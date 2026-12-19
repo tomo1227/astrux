@@ -89,7 +89,7 @@ nonisolated enum StackMemoryPlanner {
         guard width > 0, height > 0, frameCount > 0,
             workerLimit.map({ $0 > 0 }) ?? true
         else { return nil }
-        let budget = requestedBudget ?? defaultBudget(for: mode)
+        let budget = requestedBudget ?? defaultBudget(for: mode, frameCount: frameCount)
         guard budget > 0 else { return nil }
 
         let bytesPerPixel: Int
@@ -130,7 +130,12 @@ nonisolated enum StackMemoryPlanner {
         let processorLimit = max(1, workerLimit ?? defaultWorkerLimit)
         var workerCount = min(height, min(processorLimit, availableBudget / bytesPerRow))
         while true {
-            let tileHeight = min(height, availableBudget / workerCount / bytesPerRow)
+            #if os(macOS)
+            let rowsPerWorker = (height - 1) / workerCount + 1
+            #else
+            let rowsPerWorker = height
+            #endif
+            let tileHeight = min(rowsPerWorker, availableBudget / workerCount / bytesPerRow)
             guard tileHeight > 0 else { return nil }
             let tileCount = (height - 1) / tileHeight + 1
             let adjustedWorkerCount = min(workerCount, tileCount)
@@ -146,6 +151,30 @@ nonisolated enum StackMemoryPlanner {
         }
     }
 
+    #if os(macOS)
+    static func macBudget(
+        for mode: StackMode, frameCount: Int, settings: MacStackMemorySettings.Settings, availableBytes: UInt64
+    ) -> Int {
+        let budget = MacStackMemorySettings.budget(settings: settings, availableBytes: availableBytes)
+        switch mode {
+        case .mean where frameCount < 30, .weightedMean, .sum, .min, .max:
+            return min(budget, 128 * 1024 * 1024)
+        default:
+            return budget
+        }
+    }
+
+    static func workingStripHeight(
+        width: Int, height: Int, frameCount: Int, mode: StackMode, budget requestedBudget: Int? = nil
+    ) -> Int? {
+        let budget = requestedBudget ?? defaultBudget(for: mode, frameCount: frameCount)
+        guard
+            let plan = plan(width: width, height: height, frameCount: frameCount, mode: mode, budget: budget)
+        else { return nil }
+        return min(height, budget / plan.bytesPerRowPerWorker)
+    }
+    #endif
+
     static func outputStripHeight(width: Int, height: Int, budget: Int = defaultBudget) -> Int? {
         guard width > 0, height > 0, budget > 0 else { return nil }
         let (bytesPerRow, overflow) = width.multipliedReportingOverflow(by: 4)
@@ -159,14 +188,15 @@ nonisolated enum StackMemoryPlanner {
         return Int(min(UInt64(limit), available / 8))
     }
 
-    static func defaultBudget(for mode: StackMode) -> Int {
+    static func defaultBudget(for mode: StackMode, frameCount: Int) -> Int {
         #if os(macOS)
         guard let available = ImageProcessingMemory.macAvailableBytes else {
             Logger(subsystem: "Astrux", category: "StackMemory").error(
                 "Could not read available memory; using the conservative stack budget.")
             return usesStreaming(mode) ? 32 * 1024 * 1024 : 64 * 1024 * 1024
         }
-        return MacStackMemorySettings.budget(settings: MacStackMemorySettings.load(), availableBytes: available)
+        return macBudget(
+            for: mode, frameCount: frameCount, settings: MacStackMemorySettings.load(), availableBytes: available)
         #else
         let limit = usesStreaming(mode) ? defaultBudget : 64 * 1024 * 1024
         guard let available = ImageProcessingMemory.availableBytes else { return limit }
