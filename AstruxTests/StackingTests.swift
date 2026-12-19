@@ -348,6 +348,11 @@ struct StackPixelCombinerTests {
         #expect(abs(critical[53] - 3.1514) < 0.0001)
     }
 
+    @Test func winsorizedSigmaClippingHandlesConstantSamples() {
+        let values = Array(repeating: Float(0.25), count: 8)
+        #expect(StackRejection.winsorizedMean(values[...], k: 2.5) == 0.25)
+    }
+
     @Test func rendersStripsInOrderWithoutGapsAtFullWidth() throws {
         let context = CIContext()
         let extent = CGRect(x: 8, y: 10, width: 2048, height: 520)

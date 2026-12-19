@@ -47,15 +47,7 @@ nonisolated enum StackRejection {
         var values = sorted
         for _ in 0..<5 where values.count >= 3 {
             let center = median(values)
-            var scale = deviation(values)
-            var radius = Double.infinity
-            for _ in 0..<25 where scale > 0 {
-                radius = min(radius, 1.5 * scale)
-                let updated = 1.134 * deviation(values, clamping: (center - radius)...(center + radius))
-                let converged = abs(updated - scale) <= 0.0005 * scale
-                scale = updated
-                if converged { break }
-            }
+            let scale = winsorizedScale(values, center: center, initialScale: deviation(values))
             let kept = within(values, low: center - k * scale, high: center + k * scale)
             guard !kept.isEmpty, kept.count < values.count else { break }
             values = kept
@@ -209,5 +201,50 @@ nonisolated enum StackRejection {
 
     private static func deviation(_ values: ArraySlice<Float>, clamping bounds: ClosedRange<Double>? = nil) -> Double {
         sqrt(statistics(values, clamping: bounds).squared / Double(values.count - 1))
+    }
+
+    private static func winsorizedScale(
+        _ values: ArraySlice<Float>, center: Double, initialScale: Double
+    ) -> Double {
+        var scale = initialScale
+        var radius = Double.infinity
+        var lower = 0
+        var upper = values.count
+        var middleSum = 0.0
+        var middleSquared = 0.0
+        for value in values {
+            let difference = Double(value) - center
+            middleSum += difference
+            middleSquared += difference * difference
+        }
+
+        for _ in 0..<25 where scale > 0 {
+            radius = min(radius, 1.5 * scale)
+            while lower < upper {
+                let difference = Double(values[values.startIndex + lower]) - center
+                guard difference < -radius else { break }
+                middleSum -= difference
+                middleSquared -= difference * difference
+                lower += 1
+            }
+            while upper > lower {
+                let difference = Double(values[values.startIndex + upper - 1]) - center
+                guard difference > radius else { break }
+                middleSum -= difference
+                middleSquared -= difference * difference
+                upper -= 1
+            }
+
+            let lowCount = lower
+            let highCount = values.count - upper
+            let sum = middleSum + Double(highCount - lowCount) * radius
+            let squared = middleSquared + Double(lowCount + highCount) * radius * radius
+            let count = Double(values.count)
+            let updated = 1.134 * sqrt(max(0, squared - sum * sum / count) / Double(values.count - 1))
+            let converged = abs(updated - scale) <= 0.0005 * scale
+            scale = updated
+            if converged { break }
+        }
+        return scale
     }
 }
