@@ -310,18 +310,29 @@ nonisolated enum StackPixelCombiner {
         var combined = SIMD3<Float>.zero
         for component in 0..<3 {
             if count <= 16 {
-                for index in 0..<count {
-                    let value = samples[index][component]
-                    var position = index
-                    while position > 0, channel[position - 1] > value {
-                        channel[position] = channel[position - 1]
-                        position -= 1
+                channel.withUnsafeMutableBufferPointer { buffer in
+                    for index in 0..<count {
+                        let value = samples[index][component]
+                        var position = index
+                        while position > 0, buffer[position - 1] > value {
+                            buffer[position] = buffer[position - 1]
+                            position -= 1
+                        }
+                        buffer[position] = value
                     }
-                    channel[position] = value
                 }
             } else {
                 for index in 0..<count {
                     channel[index] = samples[index][component]
+                }
+                if mode == .percentileClipMean {
+                    combined[component] = percentileClipMeanBySelection(&channel, count: count)
+                    continue
+                }
+                if mode == .median || mode == .percentile {
+                    combined[component] = quantileBySelection(
+                        &channel, count: count, percentile: mode == .median ? 0.5 : percentile)
+                    continue
                 }
                 channel.withUnsafeMutableBufferPointer { $0[..<count].sort() }
             }
@@ -349,6 +360,107 @@ nonisolated enum StackPixelCombiner {
             }
         }
         return combined
+    }
+
+    private static func percentileClipMeanBySelection(_ values: inout [Float], count: Int) -> Float {
+        let middle = count / 2
+        let upper = Double(select(&values, count: count, target: middle))
+        let center: Double
+        if count.isMultiple(of: 2) {
+            var lower = Double(values[0])
+            for index in 1..<middle {
+                lower = max(lower, Double(values[index]))
+            }
+            center = (lower + upper) / 2
+        } else {
+            center = upper
+        }
+
+        let scale = abs(center)
+        let low = center - 0.2 * scale
+        let high = center + 0.1 * scale
+        var sum = 0.0
+        var keptCount = 0
+        for value in values[..<count] {
+            let sample = Double(value)
+            if sample >= low && sample <= high {
+                sum += sample
+                keptCount += 1
+            }
+        }
+        return keptCount == 0 ? Float(center) : Float(sum / Double(keptCount))
+    }
+
+    private static func quantileBySelection(
+        _ values: inout [Float], count: Int, percentile: Float
+    ) -> Float {
+        let position = Float(count - 1) * percentile
+        let low = Int(position)
+        let high = min(low + 1, count - 1)
+        let upper = select(&values, count: count, target: high)
+        let lower: Float
+        if low == high {
+            lower = upper
+        } else {
+            var maximum = values[0]
+            for index in 1..<high {
+                maximum = max(maximum, values[index])
+            }
+            lower = maximum
+        }
+        return lower + (upper - lower) * (position - Float(low))
+    }
+
+    private static func select(_ values: inout [Float], count: Int, target: Int) -> Float {
+        var lowerBound = 0
+        var upperBound = count
+        var remainingPartitions = 2 * (Int.bitWidth - count.leadingZeroBitCount)
+
+        while upperBound - lowerBound > 1 {
+            guard remainingPartitions > 0 else {
+                values.withUnsafeMutableBufferPointer { buffer in
+                    buffer[lowerBound..<upperBound].sort()
+                }
+                return values[target]
+            }
+            remainingPartitions -= 1
+
+            let middle = lowerBound + (upperBound - lowerBound) / 2
+            let pivot = medianOfThree(values[lowerBound], values[middle], values[upperBound - 1])
+            var lessThan = lowerBound
+            var current = lowerBound
+            var greaterThan = upperBound
+            while current < greaterThan {
+                if values[current] < pivot {
+                    values.swapAt(lessThan, current)
+                    lessThan += 1
+                    current += 1
+                } else if values[current] > pivot {
+                    greaterThan -= 1
+                    values.swapAt(current, greaterThan)
+                } else {
+                    current += 1
+                }
+            }
+
+            if target < lessThan {
+                upperBound = lessThan
+            } else if target >= greaterThan {
+                lowerBound = greaterThan
+            } else {
+                return values[target]
+            }
+        }
+        return values[target]
+    }
+
+    private static func medianOfThree(_ first: Float, _ second: Float, _ third: Float) -> Float {
+        if first < second {
+            if second < third { return second }
+            return first < third ? third : first
+        }
+        if first < third { return first }
+        return second < third ? third : second
     }
 
     static func quantile(_ sorted: [Float], percentile: Float) -> Float {

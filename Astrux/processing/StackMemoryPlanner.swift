@@ -1,4 +1,67 @@
 import Foundation
+#if os(macOS)
+import os
+
+nonisolated enum MacStackMemorySettings {
+    static let modeKey = "stackMemory.mode"
+    static let percentKey = "stackMemory.percent"
+    static let gigabytesKey = "stackMemory.gigabytes"
+    static let defaultPercent = 50
+    static let defaultGigabytes = 1.0
+    static let reserveBytes: UInt64 = 1024 * 1024 * 1024
+
+    enum Mode: String {
+        case percent, fixed
+    }
+
+    struct Settings {
+        let mode: Mode
+        let percent: Int
+        let gigabytes: Double
+    }
+
+    static func parseValue(_ text: String, mode: Mode) -> Double? {
+        switch mode {
+        case .percent:
+            guard let value = Int(text), (1...100).contains(value) else { return nil }
+            return Double(value)
+        case .fixed:
+            let formatter = NumberFormatter()
+            formatter.numberStyle = .decimal
+            formatter.isLenient = false
+            guard let value = formatter.number(from: text)?.doubleValue,
+                value.isFinite, (0.1...1024).contains(value)
+            else { return nil }
+            return value
+        }
+    }
+
+    static func load(defaults: UserDefaults = .standard) -> Settings {
+        let modeString = defaults.string(forKey: modeKey) ?? Mode.percent.rawValue
+        let mode = Mode(rawValue: modeString)
+        let percent = defaults.object(forKey: percentKey) == nil ? defaultPercent : defaults.integer(forKey: percentKey)
+        let gigabytes =
+            defaults.object(forKey: gigabytesKey) == nil ? defaultGigabytes : defaults.double(forKey: gigabytesKey)
+        guard let mode, (1...100).contains(percent), gigabytes.isFinite, (0.1...1024).contains(gigabytes) else {
+            Logger(subsystem: "Astrux", category: "StackMemory").error(
+                "Invalid stack memory preferences; using the default settings.")
+            return Settings(mode: .percent, percent: defaultPercent, gigabytes: defaultGigabytes)
+        }
+        return Settings(mode: mode, percent: percent, gigabytes: gigabytes)
+    }
+
+    static func budget(settings: Settings, availableBytes: UInt64) -> Int {
+        let requested: UInt64 =
+            settings.mode == .percent
+            ? availableBytes / 100 * UInt64(settings.percent)
+                + availableBytes % 100 * UInt64(settings.percent) / 100
+            : UInt64(settings.gigabytes * 1_073_741_824)
+        let reserve = max(reserveBytes, availableBytes / 10)
+        let safeAvailable = availableBytes > reserve ? availableBytes - reserve : 0
+        return Int(min(UInt64(Int.max), min(requested, safeAvailable)))
+    }
+}
+#endif
 
 nonisolated enum StackMemoryPlanner {
     struct Plan: Sendable {
@@ -30,21 +93,25 @@ nonisolated enum StackMemoryPlanner {
         guard budget > 0 else { return nil }
 
         let bytesPerPixel: Int
+        let scratchBytes: Int
         if usesStreaming(mode) {
             bytesPerPixel = 2 * 4 * MemoryLayout<Float>.stride
+            scratchBytes = 0
         } else {
-            let bytesPerFrame =
-                4 * MemoryLayout<Float>.stride + MemoryLayout<SIMD3<Float>>.stride
-                + 2 * MemoryLayout<Float>.stride
+            let bytesPerFrame = 4 * MemoryLayout<Float>.stride
             let (sampleBytes, sampleOverflow) = frameCount.multipliedReportingOverflow(
                 by: bytesPerFrame)
             let (totalBytes, totalOverflow) = sampleBytes.addingReportingOverflow(
                 4 * MemoryLayout<Float>.stride)
-            guard !sampleOverflow, !totalOverflow else { return nil }
+            let (scratch, scratchOverflow) = frameCount.multipliedReportingOverflow(
+                by: MemoryLayout<SIMD3<Float>>.stride + 2 * MemoryLayout<Float>.stride)
+            guard !sampleOverflow, !totalOverflow, !scratchOverflow else { return nil }
             bytesPerPixel = totalBytes
+            scratchBytes = scratch
         }
-        let (bytesPerRow, overflow) = width.multipliedReportingOverflow(by: bytesPerPixel)
-        guard !overflow, bytesPerRow > 0, budget >= bytesPerRow else { return nil }
+        let (rowBytes, rowOverflow) = width.multipliedReportingOverflow(by: bytesPerPixel)
+        let (bytesPerRow, scratchOverflow) = rowBytes.addingReportingOverflow(scratchBytes)
+        guard !rowOverflow, !scratchOverflow, bytesPerRow > 0, budget >= bytesPerRow else { return nil }
         let availableBudget: Int
         if let available = ImageProcessingMemory.availableBytes {
             let (outputPixels, pixelOverflow) = width.multipliedReportingOverflow(by: height)
@@ -93,8 +160,17 @@ nonisolated enum StackMemoryPlanner {
     }
 
     static func defaultBudget(for mode: StackMode) -> Int {
+        #if os(macOS)
+        guard let available = ImageProcessingMemory.macAvailableBytes else {
+            Logger(subsystem: "Astrux", category: "StackMemory").error(
+                "Could not read available memory; using the conservative stack budget.")
+            return usesStreaming(mode) ? 32 * 1024 * 1024 : 64 * 1024 * 1024
+        }
+        return MacStackMemorySettings.budget(settings: MacStackMemorySettings.load(), availableBytes: available)
+        #else
         let limit = usesStreaming(mode) ? defaultBudget : 64 * 1024 * 1024
         guard let available = ImageProcessingMemory.availableBytes else { return limit }
         return Int(min(UInt64(limit), available / 8))
+        #endif
     }
 }

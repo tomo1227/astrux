@@ -161,16 +161,14 @@ struct StackPixelCombinerTests {
         let weights = frames.indices.map { Float($0 + 1) / Float(frames.count) }
         let bounds = CGRect(x: 0, y: 0, width: width, height: height)
         let context = CIContext()
-        let bytesPerPixel: Int
+        let oneRow: Int
         if StackMemoryPlanner.usesStreaming(mode) {
-            bytesPerPixel = 2 * 4 * MemoryLayout<Float>.stride
+            oneRow = width * 2 * 4 * MemoryLayout<Float>.stride
         } else {
-            let bytesPerFrame =
-                4 * MemoryLayout<Float>.stride + MemoryLayout<SIMD3<Float>>.stride
-                + 2 * MemoryLayout<Float>.stride
-            bytesPerPixel = frames.count * bytesPerFrame + 4 * MemoryLayout<Float>.stride
+            let rowBytes = width * (frames.count + 1) * 4 * MemoryLayout<Float>.stride
+            let scratchBytes = frames.count * (MemoryLayout<SIMD3<Float>>.stride + 2 * MemoryLayout<Float>.stride)
+            oneRow = rowBytes + scratchBytes
         }
-        let oneRow = width * bytesPerPixel
         let smallPlan = try #require(
             StackMemoryPlanner.plan(
                 width: width, height: height, frameCount: frames.count, mode: mode,
@@ -224,6 +222,65 @@ struct StackPixelCombinerTests {
             StackMemoryPlanner.plan(
                 width: .max, height: 1, frameCount: 2, mode: .mean, budget: .max) == nil)
     }
+
+    @Test func samplePlanAccountsForScratchPerWorkerInsteadOfPerPixel() throws {
+        let width = 7008
+        let frameCount = 5
+        let budget = 64 * 1024 * 1024
+        let plan = try #require(
+            StackMemoryPlanner.plan(
+                width: width, height: 4672, frameCount: frameCount, mode: .median,
+                budget: budget, workerLimit: 2))
+        let rowBytes = width * (frameCount + 1) * 4 * MemoryLayout<Float>.stride
+        let scratchBytes = frameCount * (MemoryLayout<SIMD3<Float>>.stride + 2 * MemoryLayout<Float>.stride)
+        #expect(plan.bytesPerRowPerWorker == rowBytes + scratchBytes)
+        #expect(plan.tileHeight > 22)
+        #expect(plan.workerCount * (plan.tileHeight * rowBytes + scratchBytes) <= budget)
+    }
+
+    #if os(macOS)
+    @Test func macMemoryBudgetUsesPreferencesAndReservesSpace() throws {
+        let suiteName = "AstruxTests.stackMemory.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let gib: UInt64 = 1024 * 1024 * 1024
+        let initial = MacStackMemorySettings.load(defaults: defaults)
+        #expect(initial.mode == .percent)
+        #expect(MacStackMemorySettings.budget(settings: initial, availableBytes: 8 * gib) == Int(4 * gib))
+
+        defaults.set(100, forKey: MacStackMemorySettings.percentKey)
+        let full = MacStackMemorySettings.load(defaults: defaults)
+        #expect(MacStackMemorySettings.budget(settings: full, availableBytes: 8 * gib) == Int(7 * gib))
+        #expect(MacStackMemorySettings.budget(settings: full, availableBytes: 20 * gib) == Int(18 * gib))
+        #expect(MacStackMemorySettings.budget(settings: full, availableBytes: gib / 2) == 0)
+
+        defaults.set(MacStackMemorySettings.Mode.fixed.rawValue, forKey: MacStackMemorySettings.modeKey)
+        defaults.set(2.5, forKey: MacStackMemorySettings.gigabytesKey)
+        let fixed = MacStackMemorySettings.load(defaults: defaults)
+        #expect(fixed.mode == .fixed)
+        #expect(MacStackMemorySettings.budget(settings: fixed, availableBytes: 8 * gib) == Int(5 * gib / 2))
+        #expect(MacStackMemorySettings.budget(settings: fixed, availableBytes: 2 * gib) == Int(gib))
+
+        defaults.set(0, forKey: MacStackMemorySettings.percentKey)
+        #expect(MacStackMemorySettings.load(defaults: defaults).mode == .percent)
+    }
+
+    @Test func macMemoryInputRejectsInvalidTextAndOutOfRangeValues() {
+        #expect(MacStackMemorySettings.parseValue("50", mode: .percent) == 50)
+        #expect(MacStackMemorySettings.parseValue("50x", mode: .percent) == nil)
+        #expect(MacStackMemorySettings.parseValue("101", mode: .percent) == nil)
+        #expect(MacStackMemorySettings.parseValue("2", mode: .fixed) == 2)
+        #expect(MacStackMemorySettings.parseValue("2x", mode: .fixed) == nil)
+        #expect(MacStackMemorySettings.parseValue("0", mode: .fixed) == nil)
+        #expect(MacStackMemorySettings.parseValue("1025", mode: .fixed) == nil)
+    }
+
+    @Test func macMemoryAvailabilityDoesNotExceedPhysicalMemory() throws {
+        let available = try #require(ImageProcessingMemory.macAvailableBytes)
+        #expect(available > 0)
+        #expect(available <= ProcessInfo.processInfo.physicalMemory)
+    }
+    #endif
 
     @Test func cancelledCombineReturnsWithoutAnImage() async {
         let frame = grayImage([0.3], width: 1, height: 1)
@@ -342,6 +399,66 @@ struct StackPixelCombinerTests {
 
         #expect(abs(rgba(result, at: .zero, context: context)[0] - expected) < 0.001)
         #expect(abs(rgba(result, at: CGPoint(x: 1, y: 0), context: context)[0] - 0.55) < 0.001)
+    }
+
+    @Test func selectsOrderStatisticsAndClipsForLargeStacks() throws {
+        let values = (0..<21).map { Float(($0 * 13) % 21) / 100 }
+        let frames = values.map { grayImage([$0], width: 1, height: 1) }
+        let context = CIContext()
+        let bounds = CGRect(x: 0, y: 0, width: 1, height: 1)
+
+        for (mode, percentile, expected) in [
+            (StackMode.median, Float(0.75), Float(0.10)),
+            (.percentile, 0.75, 0.15),
+            (.percentileClipMean, 0.75, 0.10),
+        ] {
+            let result = try #require(
+                StackPixelCombiner.combine(
+                    frames, weights: Array(repeating: 1, count: frames.count), mode: mode,
+                    percentile: Double(percentile), sigma: 2.5, extent: bounds, context: context))
+            #expect(abs(rgba(result, at: .zero, context: context)[0] - expected) < 0.001)
+        }
+
+        let evenValues = (0..<24).map { Float(($0 * 5) % 24) / 100 }
+        let evenFrames = evenValues.map { grayImage([$0], width: 1, height: 1) }
+        for (mode, percentile, expected) in [
+            (StackMode.median, Float(0.75), Float(0.115)),
+            (.percentile, 0.75, 0.1725),
+            (.percentileClipMean, 0.75, 0.11),
+        ] {
+            let result = try #require(
+                StackPixelCombiner.combine(
+                    evenFrames, weights: Array(repeating: 1, count: evenFrames.count), mode: mode,
+                    percentile: Double(percentile), sigma: 2.5, extent: bounds, context: context))
+            #expect(abs(rgba(result, at: .zero, context: context)[0] - expected) < 0.001)
+        }
+
+        let duplicateValues =
+            Array(repeating: Float(0.08), count: 10)
+            + Array(repeating: Float(0.02), count: 10) + [0.9]
+        let duplicateFrames = duplicateValues.map { grayImage([$0], width: 1, height: 1) }
+        let duplicateMedian = try #require(
+            StackPixelCombiner.combine(
+                duplicateFrames, weights: Array(repeating: 1, count: duplicateFrames.count),
+                mode: .median, percentile: 0.5, sigma: 2.5, extent: bounds, context: context))
+        #expect(abs(rgba(duplicateMedian, at: .zero, context: context)[0] - 0.08) < 0.001)
+        let duplicateClipMean = try #require(
+            StackPixelCombiner.combine(
+                duplicateFrames, weights: Array(repeating: 1, count: duplicateFrames.count),
+                mode: .percentileClipMean, percentile: 0.5, sigma: 2.5, extent: bounds,
+                context: context))
+        #expect(abs(rgba(duplicateClipMean, at: .zero, context: context)[0] - 0.08) < 0.001)
+
+        let zeroCenterValues =
+            Array(repeating: Float(-0.1), count: 10)
+            + Array(repeating: Float(0.1), count: 10)
+        let zeroCenterFrames = zeroCenterValues.map { grayImage([$0], width: 1, height: 1) }
+        let zeroCenterClipMean = try #require(
+            StackPixelCombiner.combine(
+                zeroCenterFrames, weights: Array(repeating: 1, count: zeroCenterFrames.count),
+                mode: .percentileClipMean, percentile: 0.5, sigma: 2.5, extent: bounds,
+                context: context))
+        #expect(abs(rgba(zeroCenterClipMean, at: .zero, context: context)[0]) < 0.001)
     }
 
     @Test(arguments: [(StackMode.mean, Float(0.3), Float(0.25)), (.weightedMean, 0.15, 0.275)])

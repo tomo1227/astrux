@@ -1,0 +1,18 @@
+Algorithm,Prepare (s),Stack (s),CPU (s),eak (MiB)
+mean,0.321,7.893,6.553,1486.9
+weightedMean,0.301,7.687,6.630,1486.9
+median,0.308,37.193,38.475,1502.0
+max,0.304,7.704,6.685,1486.6
+min,0.302,7.879,6.778,1487.4
+sum,0.306,7.409,6.401,1485.5
+percentile,0.314,38.385,39.690,1503.7
+sigma,0.339,38.377,44.649,1501.5
+kappaSigmaClipping,0.304,39.111,44.440,1501.5
+percentileClipMean,0.309,39.169,45.198,1501.3
+madClipMean,0.313,39.971,55.740,1501.4
+medianSigmaClipMean,0.314,38.350,51.025,1501.3
+winsorizedSigmaClipMean,0.313,67.068,111.387,1502.1
+linearFitClipMean,0.313,41.378,49.483,1503.5
+generalizedESDMean,0.337,40.496,49.479,1503.8
+minHorizonNoise,0.319,39.692,46.111,1501.5
+maxHorizonAccuracy,0.314,39.159,46.017,1501.4
