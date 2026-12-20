@@ -86,8 +86,8 @@ struct ForegroundProtectionStepView: View {
             .labelsHidden()
             #endif
 
-            Text("ブラシサイズ: \(Int(brushSize * 100))%")
-            ResettableSlider(value: $brushSize, range: 0.01...0.20, defaultValue: ProjectEditorState().brushSize)
+            Text("ブラシサイズ: \(brushSizePercentage)%")
+            ResettableSlider(value: $brushSize, range: 0.003...0.20, defaultValue: ProjectEditorState().brushSize)
 
             Text("ブラシ強さ: \(Int(brushStrength * 100))%")
             ResettableSlider(value: $brushStrength, range: 0.1...1.0, defaultValue: ProjectEditorState().brushStrength)
@@ -132,5 +132,11 @@ struct ForegroundProtectionStepView: View {
         } message: {
             Text("地上として指定した範囲をすべて消去します。")
         }
+    }
+
+    private var brushSizePercentage: String {
+        let percentage = brushSize * 100
+        let precision = percentage < 1 ? 1 : 0
+        return percentage.formatted(.number.precision(.fractionLength(precision)))
     }
 }
