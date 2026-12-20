@@ -180,6 +180,13 @@ struct ContentView: View {
     @State private var sam3InputResolution = SAM3InputResolution.defaultResolution
     @State private var groundDetectionMessage: String?
 
+    private var brushMaskResolution: Int {
+        guard let resolution = GroundBrushMask.resolution(of: groundBrushMask) else {
+            preconditionFailure("Ground brush mask must be a nonempty square")
+        }
+        return resolution
+    }
+
     @State private var manualGroundPoints = Array(repeating: 0.62, count: groundPointCount)
 
     @State private var verticalAdjustment = 0.00
@@ -1725,13 +1732,14 @@ struct ContentView: View {
         let originalMask = groundBrushMask
         let detectionModel = groundDetectionModel
         let inputResolution = sam3InputResolution
+        let outputResolution = detectionModel == .sam3 ? inputResolution.rawValue : Self.brushMaskResolution
         isDetectingGround = true
         groundDetectionMessage = nil
         defer { isDetectingGround = false }
 
         do {
             let result = try await GroundMaskDetector.detect(
-                in: input, resolution: Self.brushMaskResolution, model: detectionModel,
+                in: input, resolution: outputResolution, model: detectionModel,
                 sam3InputResolution: inputResolution)
             guard let current = baseImage, currentStep == 2 else { return }
             #if os(macOS)
@@ -1767,7 +1775,7 @@ struct ContentView: View {
         let point = CGPoint(x: normalizedX, y: normalizedY)
         var mask = groundBrushMask
         GroundBrushMask.paint(
-            &mask, resolution: Self.brushMaskResolution, from: previousBrushLocation ?? point, to: point,
+            &mask, resolution: brushMaskResolution, from: previousBrushLocation ?? point, to: point,
             aspectRatio: imageRect.height / imageRect.width, radius: CGFloat(brushSize),
             strength: brushStrength, erase: brushMode == .erase)
         groundBrushMask = mask
@@ -1810,7 +1818,7 @@ struct ContentView: View {
     }
 
     private func applyBrushMask(_ mask: [UInt8], recordHistory: Bool) {
-        guard mask.count == Self.brushMaskResolution * Self.brushMaskResolution else { return }
+        precondition(GroundBrushMask.resolution(of: mask) != nil, "Ground brush mask must be a nonempty square")
         guard mask != groundBrushMask else { return }
 
         finishBrushStroke()
@@ -1863,7 +1871,7 @@ struct ContentView: View {
     private func refreshBrushOverlayImage() {
         brushOverlayRefreshTask?.cancel()
         let mask = groundBrushMask
-        let resolution = Self.brushMaskResolution
+        let resolution = brushMaskResolution
         brushOverlayRefreshTask = Task { @MainActor in
             let image = await ImageStackProcessor.makeBrushOverlayImage(from: mask, resolution: resolution)
             guard !Task.isCancelled else { return }
@@ -2075,7 +2083,7 @@ struct ContentView: View {
                 },
                 onResetBrush: {
                     let emptyMask = Array(
-                        repeating: UInt8(0), count: Self.brushMaskResolution * Self.brushMaskResolution)
+                        repeating: UInt8(0), count: groundBrushMask.count)
                     applyBrushMask(emptyMask, recordHistory: true)
                 }
             )
@@ -2498,7 +2506,9 @@ struct ContentView: View {
 
         var state = project.editorState
         state.groundBrushMask = GroundBrushMask.upscaleLegacy(state.groundBrushMask, to: Self.brushMaskResolution)
-        state = state.restoredInOriginalOrientation(brushMaskResolution: Self.brushMaskResolution)
+        let savedMaskResolution = GroundBrushMask.resolution(of: state.groundBrushMask)
+        state = state.restoredInOriginalOrientation(
+            brushMaskResolution: savedMaskResolution ?? Self.brushMaskResolution)
 
         if state.hasSavedSession {
             selectedAssetIdentifiers = state.selectedAssetIdentifiers
@@ -2571,11 +2581,10 @@ struct ContentView: View {
             brushSize = state.brushSize
             brushStrength = state.brushStrength
 
-            let expectedMaskCount = Self.brushMaskResolution * Self.brushMaskResolution
             groundBrushMask =
-                state.groundBrushMask.count == expectedMaskCount
+                savedMaskResolution != nil
                 ? state.groundBrushMask
-                : Array(repeating: 0, count: expectedMaskCount)
+                : Array(repeating: 0, count: Self.brushMaskResolution * Self.brushMaskResolution)
             clearBrushHistory()
             manualGroundPoints =
                 state.manualGroundPoints.count == Self.groundPointCount
@@ -3191,6 +3200,7 @@ struct ContentView: View {
         let groundMode = groundStackMode
         let preserveForeground = true
         let brushMask = groundBrushMask
+        let brushResolution = brushMaskResolution
         let selectedBlendPolicy = blendPolicy
         let selectedPercentile = percentileValue
         let selectedSigmaClip = sigmaClipSigma
@@ -3215,7 +3225,7 @@ struct ContentView: View {
                 preserveForeground: preserveForeground,
                 selectedDetectedStars: selectedStars,
                 groundBrushMask: brushMask,
-                brushMaskResolution: Self.brushMaskResolution,
+                brushMaskResolution: brushResolution,
                 starProtection: selectedProtection,
                 progress: { continuation.yield($0) }
             )
@@ -3599,7 +3609,7 @@ struct ContentView: View {
         return .init(
             images: order.map { sourceImages[$0] },
             groundBrushMask: options.freezeGround ? groundBrushMask : [],
-            brushMaskResolution: Self.brushMaskResolution,
+            brushMaskResolution: brushMaskResolution,
             options: options)
     }
 
@@ -3765,7 +3775,7 @@ struct ContentView: View {
 
                 // 回転時もoverviewが消えないようにブラシマスクを画像と同方向へ回す。
                 groundBrushMask = ProjectEditorState.rotatedBrushMask(
-                    groundBrushMask, resolution: Self.brushMaskResolution, clockwise: !shouldRotateBack)
+                    groundBrushMask, resolution: brushMaskResolution, clockwise: !shouldRotateBack)
                 clearBrushHistory()
                 refreshBrushOverlayImage()
             }

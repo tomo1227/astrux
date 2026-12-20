@@ -2,6 +2,12 @@ import CoreGraphics
 import Foundation
 
 nonisolated enum GroundBrushMask {
+    static func resolution(of mask: [UInt8]) -> Int? {
+        let resolution = Int(Double(mask.count).squareRoot())
+        guard resolution > 1, resolution * resolution == mask.count else { return nil }
+        return resolution
+    }
+
     static func upscaleLegacy(_ mask: [UInt8], to resolution: Int) -> [UInt8] {
         let legacyResolution = 128
         guard mask.count == legacyResolution * legacyResolution, resolution > 0 else { return mask }
@@ -10,6 +16,39 @@ nonisolated enum GroundBrushMask {
             let y = (index / resolution) * legacyResolution / resolution
             return mask[y * legacyResolution + x]
         }
+    }
+
+    static func protectDetectedGround(_ mask: [UInt8], resolution: Int) throws -> [UInt8] {
+        precondition(resolution > 0 && mask.count == resolution * resolution)
+        let expansion = min(1, Double(resolution) / 1344)
+        var horizontal = [UInt8](repeating: 0, count: mask.count)
+        for y in 0..<resolution {
+            try Task.checkCancellation()
+            for x in 0..<resolution {
+                var maximum: UInt8 = 0
+                for neighbor in max(0, x - 1)...min(resolution - 1, x + 1) {
+                    maximum = max(maximum, mask[y * resolution + neighbor])
+                }
+                horizontal[y * resolution + x] = UInt8(min(255, Int(maximum) * 2))
+            }
+        }
+
+        var result = [UInt8](repeating: 0, count: mask.count)
+        for y in 0..<resolution {
+            try Task.checkCancellation()
+            for x in 0..<resolution {
+                var maximum: UInt8 = 0
+                for neighbor in max(0, y - 1)...min(resolution - 1, y + 1) {
+                    maximum = max(maximum, horizontal[neighbor * resolution + x])
+                }
+                let index = y * resolution + x
+                guard mask[index] >= 48 else { continue }
+                let original = min(255, Int(mask[index]) * 2)
+                let weight = expansion * Double(mask[index]) / 255
+                result[index] = UInt8((Double(original) + Double(Int(maximum) - original) * weight).rounded())
+            }
+        }
+        return result
     }
 
     static func paint(

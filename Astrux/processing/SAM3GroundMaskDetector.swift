@@ -34,7 +34,9 @@ nonisolated enum SAM3GroundMaskDetector {
 
     #if canImport(CoreAI) && arch(arm64)
     @available(iOS 27, macOS 27, *)
-    static func detect(in image: CIImage, resolution: Int, inputSize: Int, bundle: URL) async throws -> [UInt8] {
+    static func detect(
+        in image: CIImage, resolution: Int, inputSize: Int, bundle: URL, refineBoundaries: Bool = true
+    ) async throws -> [UInt8] {
         let prompt = try JSONDecoder().decode(Prompt.self, from: Data(contentsOf: bundle.appending(path: "sky.json")))
         guard prompt.inputIDs.count == 32, prompt.attentionMask.count == 32,
             prompt.attentionMask.allSatisfy({ $0 == 0 || $0 == 1 })
@@ -52,15 +54,6 @@ nonisolated enum SAM3GroundMaskDetector {
             imageDescriptor.shape == [1, 3, inputSize, inputSize]
         else { throw GroundMaskDetector.Failure.invalidModelOutput }
 
-        let input = try makeInput(from: image, size: inputSize)
-        try Task.checkCancellation()
-        let imageArray = try floatArray(input, descriptor: imageDescriptor)
-        var imageOutputs = try await imageEncoder.run(inputs: ["pixel_values": imageArray])
-        guard let backbone = imageOutputs.remove("backbone_features")?.ndArray else {
-            throw GroundMaskDetector.Failure.invalidModelOutput
-        }
-        try Task.checkCancellation()
-
         var tokens = NDArray(shape: [1, 32], scalarType: .int32)
         do {
             var view = tokens.mutableView(as: Int32.self)
@@ -73,31 +66,52 @@ nonisolated enum SAM3GroundMaskDetector {
             maskDescriptor.shape == [1, 1, 1, 32]
         else { throw GroundMaskDetector.Failure.invalidModelOutput }
         let attentionMask = try floatArray(prompt.attentionMask, descriptor: maskDescriptor)
-        try Task.checkCancellation()
-        var outputs = try await detector.run(
-            inputs: ["backbone_features": backbone, "text_features": text, "attention_mask": attentionMask])
-        guard let logits = outputs.remove("semantic_seg")?.ndArray,
-            logits.shape.count == 4, logits.shape[0] == 1, logits.shape[1] == 1
-        else { throw GroundMaskDetector.Failure.invalidModelOutput }
+        func predict(_ source: CIImage, resolution: Int) async throws -> [UInt8] {
+            try Task.checkCancellation()
+            let input = try makeInput(from: source, size: inputSize)
+            let imageArray = try floatArray(input, descriptor: imageDescriptor)
+            var imageOutputs = try await imageEncoder.run(inputs: ["pixel_values": imageArray])
+            guard let backbone = imageOutputs.remove("backbone_features")?.ndArray else {
+                throw GroundMaskDetector.Failure.invalidModelOutput
+            }
+            try Task.checkCancellation()
+            var outputs = try await detector.run(
+                inputs: ["backbone_features": backbone, "text_features": text, "attention_mask": attentionMask])
+            guard let logits = outputs.remove("semantic_seg")?.ndArray,
+                logits.shape.count == 4, logits.shape[0] == 1, logits.shape[1] == 1
+            else { throw GroundMaskDetector.Failure.invalidModelOutput }
 
-        let width = logits.shape[3]
-        let height = logits.shape[2]
-        switch logits.scalarType {
-        case .float16:
-            let view = logits.view(as: Float16.self)
-            return try groundMask(width: width, height: height, resolution: resolution, padding: Float(padding)) {
-                x, y in
-                Float(view[scalarAt: [0, 0, y, x]])
+            let width = logits.shape[3]
+            let height = logits.shape[2]
+            switch logits.scalarType {
+            case .float16:
+                let view = logits.view(as: Float16.self)
+                return try groundMask(width: width, height: height, resolution: resolution, padding: Float(padding)) {
+                    x, y in
+                    Float(view[scalarAt: [0, 0, y, x]])
+                }
+            case .float32:
+                let view = logits.view(as: Float.self)
+                return try groundMask(width: width, height: height, resolution: resolution, padding: Float(padding)) {
+                    x, y in
+                    view[scalarAt: [0, 0, y, x]]
+                }
+            default:
+                throw GroundMaskDetector.Failure.invalidModelOutput
             }
-        case .float32:
-            let view = logits.view(as: Float.self)
-            return try groundMask(width: width, height: height, resolution: resolution, padding: Float(padding)) {
-                x, y in
-                view[scalarAt: [0, 0, y, x]]
-            }
-        default:
-            throw GroundMaskDetector.Failure.invalidModelOutput
         }
+
+        let original = try await predict(image, resolution: resolution)
+        guard refineBoundaries else { return original }
+        let tiles = boundaryTiles(mask: original, resolution: resolution)
+        var accumulator = RefinementAccumulator(mask: original, resolution: resolution)
+        for tile in tiles {
+            try Task.checkCancellation()
+            let crop = tile.imageRect(in: image.extent, resolution: resolution)
+            let mask = try await predict(image.cropped(to: crop), resolution: inputSize)
+            try accumulator.add(mask, maskResolution: inputSize, tile: tile)
+        }
+        return accumulator.result()
     }
 
     @available(iOS 27, macOS 27, *)
@@ -119,6 +133,124 @@ nonisolated enum SAM3GroundMaskDetector {
         return array
     }
     #endif
+
+    struct RefinementTile {
+        let coreX: Range<Int>
+        let coreY: Range<Int>
+        let cropX: Range<Int>
+        let cropY: Range<Int>
+
+        func imageRect(in extent: CGRect, resolution: Int) -> CGRect {
+            CGRect(
+                x: extent.minX + extent.width * CGFloat(cropX.lowerBound) / CGFloat(resolution),
+                y: extent.minY + extent.height * CGFloat(resolution - cropY.upperBound) / CGFloat(resolution),
+                width: extent.width * CGFloat(cropX.count) / CGFloat(resolution),
+                height: extent.height * CGFloat(cropY.count) / CGFloat(resolution))
+        }
+    }
+
+    static func boundaryTiles(mask: [UInt8], resolution: Int) -> [RefinementTile] {
+        precondition(resolution > 0 && mask.count == resolution * resolution)
+        guard resolution >= 4 else { return [] }
+        let cropSize = (resolution + 1) / 2
+        var tiles: [RefinementTile] = []
+        for row in 0..<4 {
+            for column in 0..<4 {
+                let coreX = (column * resolution / 4)..<((column + 1) * resolution / 4)
+                let coreY = (row * resolution / 4)..<((row + 1) * resolution / 4)
+                let x = min(resolution - cropSize, max(0, (coreX.lowerBound + coreX.upperBound - cropSize) / 2))
+                let y = min(resolution - cropSize, max(0, (coreY.lowerBound + coreY.upperBound - cropSize) / 2))
+                let cropX = x..<(x + cropSize)
+                let cropY = y..<(y + cropSize)
+                var sky = false
+                var ground = false
+                for y in cropY {
+                    for x in cropX {
+                        let value = mask[y * resolution + x]
+                        sky = sky || value < 64
+                        ground = ground || value > 192
+                        if sky && ground { break }
+                    }
+                    if sky && ground { break }
+                }
+                if sky && ground {
+                    tiles.append(RefinementTile(coreX: coreX, coreY: coreY, cropX: cropX, cropY: cropY))
+                }
+            }
+        }
+        return tiles
+    }
+
+    struct RefinementAccumulator {
+        private let original: [UInt8]
+        private let resolution: Int
+        private let groundIntegral: [Int]
+        private var refined: [UInt8]
+
+        init(mask: [UInt8], resolution: Int) {
+            precondition(resolution > 0 && mask.count == resolution * resolution)
+            self.original = mask
+            self.resolution = resolution
+            self.refined = mask
+            let stride = resolution + 1
+            var integral = [Int](repeating: 0, count: stride * stride)
+            for y in 0..<resolution {
+                var rowCount = 0
+                for x in 0..<resolution {
+                    rowCount += mask[y * resolution + x] >= 128 ? 1 : 0
+                    integral[(y + 1) * stride + x + 1] = integral[y * stride + x + 1] + rowCount
+                }
+            }
+            self.groundIntegral = integral
+        }
+
+        mutating func add(_ mask: [UInt8], maskResolution: Int, tile: RefinementTile) throws {
+            precondition(maskResolution > 0 && mask.count == maskResolution * maskResolution)
+            let radius = max(1, resolution / 16)
+            let feather = max(1, resolution / 32)
+            let stride = resolution + 1
+            for y in tile.coreY {
+                try Task.checkCancellation()
+                for x in tile.coreX {
+                    let x0 = max(0, x - radius)
+                    let x1 = min(resolution, x + radius + 1)
+                    let y0 = max(0, y - radius)
+                    let y1 = min(resolution, y + radius + 1)
+                    let ground =
+                        groundIntegral[y1 * stride + x1] - groundIntegral[y0 * stride + x1]
+                        - groundIntegral[y1 * stride + x0] + groundIntegral[y0 * stride + x0]
+                    let area = (x1 - x0) * (y1 - y0)
+                    guard ground > 0 && ground < area else { continue }
+                    let sampleX = min(
+                        maskResolution - 1,
+                        (2 * (x - tile.cropX.lowerBound) + 1) * maskResolution / (2 * tile.cropX.count))
+                    let sampleY = min(
+                        maskResolution - 1,
+                        (2 * (y - tile.cropY.lowerBound) + 1) * maskResolution / (2 * tile.cropY.count))
+                    var weight = min(1, 5 * Double(min(ground, area - ground)) / Double(area))
+                    if tile.coreX.lowerBound > 0 {
+                        weight = min(weight, (Double(x - tile.coreX.lowerBound) + 0.5) / Double(feather))
+                    }
+                    if tile.coreX.upperBound < resolution {
+                        weight = min(weight, (Double(tile.coreX.upperBound - x) - 0.5) / Double(feather))
+                    }
+                    if tile.coreY.lowerBound > 0 {
+                        weight = min(weight, (Double(y - tile.coreY.lowerBound) + 0.5) / Double(feather))
+                    }
+                    if tile.coreY.upperBound < resolution {
+                        weight = min(weight, (Double(tile.coreY.upperBound - y) - 0.5) / Double(feather))
+                    }
+                    let index = y * resolution + x
+                    refined[index] = UInt8(
+                        (Double(original[index]) * (1 - weight) + Double(mask[sampleY * maskResolution + sampleX])
+                            * weight)
+                            .rounded())
+                }
+            }
+        }
+
+        func result() -> [UInt8] { refined }
+    }
 
     static func groundMask(
         width: Int, height: Int, resolution: Int, padding: Float = 0, logit: (Int, Int) -> Float
