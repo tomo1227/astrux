@@ -157,6 +157,7 @@ struct ContentView: View {
     @State private var isDetectingStars = false
     @State private var starDetectionMaxDimension = 1536.0
     @State private var starDetectionPercentage: Double?
+    @State private var alignmentStarCountPreset: AlignmentStarCountPreset = .standard
     @State private var starTapSelectionMode: StarTapSelectionMode = .deselect
     @State private var starTapSelectionRadius = ProjectEditorState.defaultStarTapSelectionRadius
     @State private var lastDetectedStarMaxDimension: Double?
@@ -325,6 +326,10 @@ struct ContentView: View {
 
     private var selectedDetectedStarCount: Int {
         detectedStars.filter(\.isSelected).count
+    }
+
+    private var alignmentStarCountLimit: Int {
+        alignmentStarCountPreset.resolvedCount
     }
 
     private var defaultStarDetectionMaxDimension: Double {
@@ -709,6 +714,7 @@ struct ContentView: View {
             .onChange(of: showStarOverview) { _, _ in persistProjectState() }
             .onChange(of: starDetectionMaxDimension) { _, _ in scheduleProjectStatePersistence() }
             .onChange(of: starDetectionPercentage) { _, _ in scheduleProjectStatePersistence() }
+            .onChange(of: alignmentStarCountPreset) { _, _ in persistProjectState() }
             .onChange(of: starTapSelectionMode) { _, _ in persistProjectState() }
             .onChange(of: starTapSelectionRadius) { _, _ in
                 scheduleProjectStatePersistence()
@@ -2038,12 +2044,14 @@ struct ContentView: View {
                     get: { currentStarDetectionPercentage },
                     set: { starDetectionPercentage = $0 }),
                 defaultStarDetectionPercentage: defaultStarDetectionPercentage,
+                alignmentStarCountPreset: $alignmentStarCountPreset,
                 starTapSelectionMode: $starTapSelectionMode,
                 starTapSelectionRadius: $starTapSelectionRadius,
                 lastDetectedStarMaxDimension: lastDetectedStarMaxDimension,
                 showStarOverview: $showStarOverview,
                 isDetectingStars: isDetectingStars,
                 detectedCount: detectedStars.count,
+                selectedCount: selectedDetectedStarCount,
                 canUndoSelection: !starSelectionUndoHistory.isEmpty,
                 canRedoSelection: !starSelectionRedoHistory.isEmpty,
                 onRedetect: {
@@ -2523,6 +2531,7 @@ struct ContentView: View {
             savedDenoising = state.savedDenoising
             savedSharpening = state.savedSharpening
             detectedStars = state.detectedStars
+            alignmentStarCountPreset = state.alignmentStarCountPreset ?? .standard
             lastDetectedStarMaxDimension = state.lastDetectedStarMaxDimension
             starTapSelectionMode = state.starTapSelectionMode
             starTapSelectionRadius = state.restoredStarTapSelectionRadius
@@ -2620,6 +2629,7 @@ struct ContentView: View {
             showStarOverview = true
             starDetectionMaxDimension = defaultStarDetectionMaxDimension
             starDetectionPercentage = nil
+            alignmentStarCountPreset = .standard
             starTapSelectionMode = .deselect
             starTapSelectionRadius = ProjectEditorState.defaultStarTapSelectionRadius
             detectedStars = []
@@ -2736,6 +2746,7 @@ struct ContentView: View {
             state.sourceImageNames = importedImageNames
         }
         state.detectedStars = detectedStars
+        state.alignmentStarCountPreset = alignmentStarCountPreset
         if starDetectionPercentage != nil, let size = baseImagePixelSize {
             state.starDetectionSensitivity = Double(
                 StarDetectProcessor.maxDimension(
@@ -3207,8 +3218,8 @@ struct ContentView: View {
         let selectedWeightedBoost = weightedStarBoost
         let selectedFeather = featherRadius
         let selectedExposure = exposureCompensation
-        let selectedStars = detectedStars.filter(\.isSelected)
-
+        let selectedAlignmentStarCount = alignmentStarCountLimit
+        let selectedDetectedStars = detectedStars
         let (updates, continuation) = AsyncStream<ImageStackProcessor.Progress>.makeStream()
         let task = Task.detached(priority: .userInitiated) {
             defer { continuation.finish() }
@@ -3223,10 +3234,11 @@ struct ContentView: View {
                 featherRadius: selectedFeather,
                 exposureCompensation: selectedExposure,
                 preserveForeground: preserveForeground,
-                selectedDetectedStars: selectedStars,
+                detectedStars: selectedDetectedStars,
                 groundBrushMask: brushMask,
                 brushMaskResolution: brushResolution,
                 starProtection: selectedProtection,
+                alignmentStarCount: selectedAlignmentStarCount,
                 progress: { continuation.yield($0) }
             )
         }

@@ -44,6 +44,7 @@ nonisolated struct StarRegistration {
     private let patterns: [Triangle]
     private let grid: [Cell: [Int]]
     private let tolerance: Float
+    static let maximumStarCount = AlignmentStarCountPreset.maximumStarCount
     private static let allowedScale: ClosedRange<Float> = 0.92...1.08
     private static let maxRotation = Float.pi / 6
 
@@ -121,7 +122,7 @@ nonisolated struct StarRegistration {
     }
 
     private static func points(_ stars: [StarPoint]) -> [Point] {
-        stars.prefix(80).compactMap { star in
+        stars.prefix(maximumStarCount).compactMap { star in
             guard star.x.isFinite, star.y.isFinite else { return nil }
             return Point(star.x, star.y)
         }

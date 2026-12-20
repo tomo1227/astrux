@@ -476,7 +476,7 @@ struct StackPixelCombinerTests {
                 from: [], skyMode: .mean, groundMode: .median, blendPolicy: .alphaBlend,
                 percentile: 0.5, sigmaClipSigma: 2, weightedStarBoost: 1,
                 featherRadius: 0.01, exposureCompensation: 0, preserveForeground: false,
-                selectedDetectedStars: [], groundBrushMask: [], brushMaskResolution: 0
+                detectedStars: [], groundBrushMask: [], brushMaskResolution: 0
             ) { _ in
                 withUnsafeCurrentTask { $0?.cancel() }
             }
@@ -1017,12 +1017,65 @@ struct StackRegistrationTests {
         let reference = starField()
         let context = CIContext()
         let image = StackImage(cgImage: try #require(context.createCGImage(reference, from: reference.extent)))
+        let selectedStars = stars.map { point in
+            return DetectedStarState(
+                x: Double(point.0) / 128, y: Double(128 - point.1) / 128,
+                brightness: 1, isSelected: true)
+        }
         let preview = try await ImageStackProcessor.makeAlignmentPreview(
-            from: [image, image], groundBrushMask: Array(repeating: 255, count: 64), brushMaskResolution: 8
+            from: [image, image], groundBrushMask: Array(repeating: 255, count: 64),
+            brushMaskResolution: 8, detectedStars: selectedStars
         )
         #expect(preview.referenceStarCount == 0)
         #expect(preview.estimates.count == 1)
         #expect(preview.estimates.allSatisfy { $0 == nil })
+    }
+
+    @Test func alignmentUsesSelectedBaseImageStarsAsReferenceCandidates() async throws {
+        let reference = starField()
+        let movingReference = starField(including: Array(stars.prefix(6)))
+        let context = CIContext()
+        let images = try [reference, movedSky(movingReference)].map {
+            StackImage(cgImage: try #require(context.createCGImage($0, from: reference.extent)))
+        }
+        let selectedStars = stars.enumerated().map { entry in
+            let point = entry.element
+            return DetectedStarState(
+                x: Double(point.0) / 128, y: Double(128 - point.1) / 128,
+                brightness: entry.offset < 6 ? 1 : 0.1, isSelected: true)
+        }
+
+        let preview = try await ImageStackProcessor.makeAlignmentPreview(
+            from: images, groundBrushMask: [], brushMaskResolution: 8,
+            detectedStars: selectedStars, alignmentStarCount: 6
+        )
+
+        #expect(preview.referenceStarCount == 6)
+        let estimate = try #require(preview.estimates.first ?? nil)
+        #expect(estimate.matches.count == 6)
+        for match in estimate.matches {
+            #expect(
+                selectedStars.contains { star in
+                    let selected = CGPoint(x: star.x * 128, y: 128 - star.y * 128)
+                    return hypot(match.reference.x - selected.x, match.reference.y - selected.y) < 3
+                })
+        }
+
+        let deselected = selectedStars.map { star in
+            DetectedStarState(
+                id: star.id, x: star.x, y: star.y, brightness: star.brightness, isSelected: false)
+        }
+        let withoutSelectedStars = try await ImageStackProcessor.makeAlignmentPreview(
+            from: images, groundBrushMask: [], brushMaskResolution: 8, detectedStars: deselected
+        )
+        #expect(withoutSelectedStars.referenceStarCount == 0)
+        #expect(withoutSelectedStars.estimates.allSatisfy { $0 == nil })
+
+        let manySelections = (0..<400).flatMap { _ in selectedStars }
+        let boundedPreview = try await ImageStackProcessor.makeAlignmentPreview(
+            from: images, groundBrushMask: [], brushMaskResolution: 8, detectedStars: manySelections
+        )
+        #expect(boundedPreview.referenceStarCount <= 300)
     }
 
     @Test func excludesUnregisteredFramesWhenAutomaticSelectionIsNotConfigured() throws {
@@ -1466,13 +1519,14 @@ struct StackRegistrationTests {
     }
     #endif
 
-    private func starField(gradient: Float = 0) -> CIImage {
+    private func starField(gradient: Float = 0, including includedStars: [(Int, Int)]? = nil) -> CIImage {
         let side = 128
+        let pointSources = includedStars ?? stars
         let values = (0..<(side * side)).map { index -> Float in
             let x = index % side
             let y = side - 1 - index / side
             return 0.05 + Float(y) * gradient
-                + stars.reduce(Float.zero) { result, star in
+                + pointSources.reduce(Float.zero) { result, star in
                     let dx = x - star.0
                     let dy = y - star.1
                     return result + 0.8 * exp(-Float(dx * dx + dy * dy) / 5)
@@ -1497,7 +1551,7 @@ struct StackRegistrationTests {
         try ImageStackProcessor.buildStackedImage(
             from: images, skyMode: skyMode, groundMode: groundMode, blendPolicy: policy, percentile: 0.75,
             sigmaClipSigma: 2.5, weightedStarBoost: 1, featherRadius: 0.02, exposureCompensation: 0,
-            preserveForeground: !groundMask.isEmpty, selectedDetectedStars: [],
+            preserveForeground: !groundMask.isEmpty, detectedStars: [],
             groundBrushMask: groundMask, brushMaskResolution: 8, starProtection: protection, progress: progress
         )
     }

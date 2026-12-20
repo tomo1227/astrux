@@ -79,10 +79,11 @@ nonisolated struct ImageStackProcessor {
         featherRadius: Double,
         exposureCompensation: Double,
         preserveForeground: Bool,
-        selectedDetectedStars: [DetectedStarState],
+        detectedStars: [DetectedStarState],
         groundBrushMask: [UInt8],
         brushMaskResolution: Int,
         starProtection savedProtection: StarProtection = StarProtection(),
+        alignmentStarCount: Int = AlignmentStarCountPreset.maximumStarCount,
         progress: @Sendable (Progress) -> Void = { _ in }
     ) throws -> (image: StackImage, linearImage: LinearStackImage, includedFrameCount: Int)? {
         progress(.aligning(fraction: 0))
@@ -110,7 +111,8 @@ nonisolated struct ImageStackProcessor {
         guard
             let aligned = protectedSky(
                 preparedImages, skyMask: sourceSkyMask, context: context, extent: sourceExtent,
-                sampling: sampling, options: starProtection,
+                sampling: sampling, options: starProtection, detectedStars: detectedStars,
+                alignmentStarCount: alignmentStarCount,
                 progress: { progress(.aligning(fraction: $0 * 0.8)) })
         else { return nil }
         try Task.checkCancellation()
@@ -284,11 +286,14 @@ nonisolated struct ImageStackProcessor {
     private static func protectedSky(
         _ images: [CIImage], skyMask: CIImage?, context: CIContext, extent: CGRect,
         sampling: StarProtection.Sampling, options: StarProtection,
+        detectedStars: [DetectedStarState] = [],
+        alignmentStarCount: Int = AlignmentStarCountPreset.maximumStarCount,
         progress: (Double) -> Void = { _ in }
     ) -> ProtectedSky? {
         guard let reference = images.first,
             let registration = registerImages(
                 reference: reference, moving: images.dropFirst(), skyMask: skyMask, context: context, extent: extent,
+                detectedStars: detectedStars, alignmentStarCount: alignmentStarCount,
                 progress: progress)
         else { return nil }
         let estimates = [nil] + registration.estimates
@@ -415,7 +420,9 @@ nonisolated struct ImageStackProcessor {
     }
 
     @concurrent static func makeAlignmentPreview(
-        from images: [StackImage], groundBrushMask: [UInt8], brushMaskResolution: Int
+        from images: [StackImage], groundBrushMask: [UInt8], brushMaskResolution: Int,
+        detectedStars: [DetectedStarState] = [],
+        alignmentStarCount: Int = AlignmentStarCountPreset.maximumStarCount
     ) async throws -> AlignmentPreview {
         try Task.checkCancellation()
         guard
@@ -430,7 +437,8 @@ nonisolated struct ImageStackProcessor {
         let skyMask = groundMask.map { invertMask($0, extent: extent) }
         guard
             let registration = registerImages(
-                reference: reference, moving: prepared.dropFirst(), skyMask: skyMask, context: context, extent: extent
+                reference: reference, moving: prepared.dropFirst(), skyMask: skyMask, context: context, extent: extent,
+                detectedStars: detectedStars, alignmentStarCount: alignmentStarCount
             )
         else { throw CancellationError() }
         try Task.checkCancellation()
@@ -492,10 +500,70 @@ nonisolated struct ImageStackProcessor {
         return seeds
     }
 
+    private static func isVisibleInSkyMask(
+        _ star: StarPoint, maskPixels: [UInt8]?, scale: CGFloat, bounds: CGRect
+    ) -> Bool {
+        guard let maskPixels else { return true }
+        let x = Int(CGFloat(star.x) * scale - bounds.minX)
+        let y = Int(bounds.maxY - CGFloat(star.y) * scale)
+        let width = Int(bounds.width)
+        let height = Int(bounds.height)
+        guard x >= 0, x < width, y >= 0, y < height else { return false }
+        return maskPixels[(y * width + x) * 4] >= 128
+    }
+
+    private static func selectedReferenceCandidates(
+        from detectedStars: [DetectedStarState], extent: CGRect, maskPixels: [UInt8]?,
+        scale: CGFloat, bounds: CGRect, maximumPerCell: Int, maximumCount: Int
+    ) -> [StarPoint] {
+        let selected = detectedStars.filter(\.isSelected)
+        let candidates = selected.map { star in
+            let x = extent.minX + CGFloat(min(max(star.x, 0), 1)) * extent.width
+            let y = extent.maxY - CGFloat(min(max(star.y, 0), 1)) * extent.height
+            return StarPoint(x: Float(x), y: Float(y), brightness: Float(star.brightness))
+        }
+        .filter { isVisibleInSkyMask($0, maskPixels: maskPixels, scale: scale, bounds: bounds) }
+        .sorted { $0.brightness > $1.brightness }
+        return spatiallyDistributedStars(
+            candidates, across: extent, maximumPerCell: maximumPerCell, maximumCount: maximumCount)
+    }
+
+    private static func referenceCentroidSeeds(
+        _ reference: CIImage, stars: [StarPoint], usesSelectedStars: Bool, skyMask: CIImage?, extent: CGRect,
+        fineScale: CGFloat, maximumPerCell: Int, maximumCount: Int, context: CIContext
+    ) -> [CGPoint] {
+        if usesSelectedStars {
+            return stars.map { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) }
+        }
+        let fineShrink = CGAffineTransform(scaleX: fineScale, y: fineScale)
+        let fineBounds = extent.applying(fineShrink).integral
+        let fineMask = skyMask.map {
+            detectionPixels($0.transformed(by: fineShrink), bounds: fineBounds, context: context)
+        }
+        return detectStars(
+            in: reference.transformed(by: fineShrink), maskPixels: fineMask, scale: fineScale,
+            bounds: fineBounds, context: context,
+            spreadAcross: extent, maximumPerCell: maximumPerCell, maximumCount: maximumCount
+        ).map { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) }
+    }
+
+    private static func refinedReferenceStars(
+        _ candidates: [StarPoint], centroids: [CGPoint], usesSelectedStars: Bool
+    ) -> [StarPoint] {
+        guard usesSelectedStars else { return candidates }
+        return centroids.map { StarPoint(x: Float($0.x), y: Float($0.y), brightness: 1) }
+    }
+
     private static func registerImages(
         reference: CIImage, moving: ArraySlice<CIImage>, skyMask: CIImage?, context: CIContext, extent: CGRect,
+        detectedStars: [DetectedStarState] = [],
+        alignmentStarCount: Int = AlignmentStarCountPreset.maximumStarCount,
         progress: (Double) -> Void = { _ in }
     ) -> (referenceStarCount: Int, estimates: [StarAlignment?])? {
+        let starLimit = min(
+            max(alignmentStarCount, AlignmentStarCountPreset.minimumStarCount),
+            AlignmentStarCountPreset.maximumStarCount)
+        let maximumPerCell = max(6, (starLimit + 23) / 24)
         let shrink = registrationScale(for: extent)
         let scale = shrink.a
         let bounds = extent.applying(shrink).integral
@@ -505,36 +573,39 @@ nonisolated struct ImageStackProcessor {
         func stars(in image: CIImage) -> [StarPoint] {
             detectStars(
                 in: image.transformed(by: shrink), maskPixels: maskPixels, scale: scale, bounds: bounds,
-                context: context)
+                context: context, spreadAcross: extent, maximumPerCell: maximumPerCell,
+                maximumCount: starLimit)
         }
-        let referenceStars = stars(in: reference)
+        let usesSelectedStars = !detectedStars.isEmpty
+        let referenceCandidates =
+            usesSelectedStars
+            ? selectedReferenceCandidates(
+                from: detectedStars, extent: extent, maskPixels: maskPixels, scale: scale, bounds: bounds,
+                maximumPerCell: maximumPerCell, maximumCount: starLimit)
+            : stars(in: reference)
         guard !Task.isCancelled else { return nil }
         progress(0.1)
-        guard referenceStars.count >= 6 else {
-            return (referenceStars.count, Array(repeating: nil, count: moving.count))
+        guard referenceCandidates.count >= 6 else {
+            return (referenceCandidates.count, Array(repeating: nil, count: moving.count))
         }
-        let registration = StarRegistration(reference: referenceStars, tolerance: Float(2 / scale))
-        let radius = min(32, max(4, 4 / scale))
         let fineScale = min(1, 2048 / max(extent.width, extent.height))
-        let fineShrink = CGAffineTransform(scaleX: fineScale, y: fineScale)
-        let fineBounds = extent.applying(fineShrink).integral
-        let fineMask = skyMask.map {
-            detectionPixels($0.transformed(by: fineShrink), bounds: fineBounds, context: context)
-        }
-        let fineStars = detectStars(
-            in: reference.transformed(by: fineShrink), maskPixels: fineMask, scale: fineScale,
-            bounds: fineBounds, context: context,
-            spreadAcross: extent
-        )
+        let centroidSeeds = referenceCentroidSeeds(
+            reference, stars: referenceCandidates, usesSelectedStars: usesSelectedStars,
+            skyMask: skyMask, extent: extent, fineScale: fineScale, maximumPerCell: maximumPerCell,
+            maximumCount: starLimit, context: context)
         let referenceCentroids = StarCentroid.measure(
-            in: reference, near: fineStars.map { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) },
-            searchRadius: max(3, 1.5 / fineScale), context: context
+            in: reference, near: centroidSeeds,
+            searchRadius: usesSelectedStars ? max(4, 4 / fineScale) : max(3, 1.5 / fineScale), context: context
         ).compactMap { $0 }
         guard !Task.isCancelled else { return nil }
         progress(0.2)
         guard referenceCentroids.count >= 6 else {
             return (referenceCentroids.count, Array(repeating: nil, count: moving.count))
         }
+        let referenceStars = refinedReferenceStars(
+            referenceCandidates, centroids: referenceCentroids, usesSelectedStars: usesSelectedStars)
+        let registration = StarRegistration(reference: referenceStars, tolerance: Float(2 / scale))
+        let radius = min(32, max(4, 4 / scale))
         var estimates: [StarAlignment?] = []
         estimates.reserveCapacity(moving.count)
         var previousStars = referenceStars
@@ -645,7 +716,7 @@ nonisolated struct ImageStackProcessor {
 
     private static func detectStars(
         in image: CIImage, maskPixels: [UInt8]?, scale: CGFloat, bounds: CGRect, context: CIContext,
-        spreadAcross extent: CGRect? = nil
+        spreadAcross extent: CGRect? = nil, maximumPerCell: Int = 6, maximumCount: Int? = nil
     ) -> [StarPoint] {
         let gray = CIFilter.colorControls()
         gray.inputImage = image
@@ -729,16 +800,25 @@ nonisolated struct ImageStackProcessor {
         }
 
         let sorted = stars.sorted { $0.brightness > $1.brightness }
-        guard let extent else { return Array(sorted.prefix(80)) }
+        guard let extent else { return Array(sorted.prefix(maximumCount ?? 80)) }
+        return spatiallyDistributedStars(
+            sorted, across: extent, maximumPerCell: maximumPerCell, maximumCount: maximumCount)
+    }
+
+    private static func spatiallyDistributedStars(
+        _ sortedStars: [StarPoint], across extent: CGRect, maximumPerCell: Int = 6, maximumCount: Int? = nil
+    ) -> [StarPoint] {
         var perCell = [Int](repeating: 0, count: 24)
-        return sorted.filter { star in
+        let distributed = sortedStars.filter { star in
             let x = min(5, max(0, Int(6 * (CGFloat(star.x) - extent.minX) / extent.width)))
             let y = min(3, max(0, Int(4 * (CGFloat(star.y) - extent.minY) / extent.height)))
             let i = y * 6 + x
-            guard perCell[i] < 6 else { return false }
+            guard perCell[i] < maximumPerCell else { return false }
             perCell[i] += 1
             return true
         }
+        guard let maximumCount else { return distributed }
+        return Array(distributed.prefix(maximumCount))
     }
 
     private static func detectionPixels(_ image: CIImage, bounds: CGRect, context: CIContext) -> [UInt8] {
