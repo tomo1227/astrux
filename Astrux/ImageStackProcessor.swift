@@ -111,10 +111,10 @@ nonisolated struct ImageStackProcessor {
             let aligned = protectedSky(
                 preparedImages, skyMask: sourceSkyMask, context: context, extent: sourceExtent,
                 sampling: sampling, options: starProtection,
-                progress: { progress(.aligning(fraction: $0)) })
+                progress: { progress(.aligning(fraction: $0 * 0.8)) })
         else { return nil }
         try Task.checkCancellation()
-        progress(.aligning(fraction: 1))
+        progress(.aligning(fraction: 0.9))
 
         guard
             let sky = StackBackgroundNormalizer.normalize(
@@ -123,6 +123,7 @@ nonisolated struct ImageStackProcessor {
             )
         else { return nil }
         try Task.checkCancellation()
+        progress(.aligning(fraction: 0.95))
 
         let ground: (images: [CIImage], weights: [Float])?
         if let groundMask {
@@ -138,6 +139,8 @@ nonisolated struct ImageStackProcessor {
         } else {
             ground = nil
         }
+        try Task.checkCancellation()
+        progress(.aligning(fraction: 0.98))
         let (softenedSkyMask, finalBlend) = horizonBlend(
             skyMask: skyMask, horizon: starProtection.horizon, policy: blendPolicy,
             featherRadius: featherRadius, scale: scale, extent: targetExtent)
@@ -161,6 +164,8 @@ nonisolated struct ImageStackProcessor {
         #else
         let stripHeightLimit: Int? = nil
         #endif
+        try Task.checkCancellation()
+        progress(.aligning(fraction: 1))
         progress(.combining(fraction: 0, skyFrameCount: aligned.images.count))
         let rendered = StackPixelCombiner.renderImage(
             extent: targetExtent,

@@ -1155,6 +1155,18 @@ struct StackRegistrationTests {
         }
         #expect(alignmentFractions == alignmentFractions.sorted())
         #expect(alignmentFractions.last == 1)
+        #expect(alignmentFractions.filter { $0 == 1 }.count == 1)
+        let firstCombiningIndex = try #require(
+            progress.firstIndex {
+                if case .combining = $0 { return true }
+                return false
+            })
+        #expect(firstCombiningIndex > 0)
+        if firstCombiningIndex > 0, case .aligning(let fraction) = progress[firstCombiningIndex - 1] {
+            #expect(fraction == 1)
+        } else {
+            Issue.record("Alignment should complete immediately before combining")
+        }
         let fractions = progress.compactMap { update -> Double? in
             guard case .combining(let fraction, let count) = update else { return nil }
             #expect(count == 2)
@@ -1164,6 +1176,28 @@ struct StackRegistrationTests {
         #expect(fractions.first == 0)
         #expect(fractions.last == 1)
         #expect(fractions == fractions.sorted())
+    }
+
+    @Test func doesNotCompleteAlignmentWhenFrameSelectionFails() async throws {
+        let sky = starField()
+        let context = CIContext()
+        let images = try [sky, movedSky(sky)].map { frame in
+            StackImage(cgImage: try #require(context.createCGImage(frame, from: sky.extent)))
+        }
+        var protection = StarProtection()
+        protection.excludedFrames = [1]
+        let (updates, continuation) = AsyncStream<ImageStackProcessor.Progress>.makeStream()
+        let result = try stack(images, groundMask: [], protection: protection, progress: { continuation.yield($0) })
+        continuation.finish()
+
+        #expect(result == nil)
+        for await update in updates {
+            if case .aligning(let fraction) = update {
+                #expect(fraction < 1)
+            } else {
+                Issue.record("Combining should not begin when frame selection fails")
+            }
+        }
     }
 
     @Test(arguments: [
