@@ -425,6 +425,9 @@ struct ProjectEditorState: Codable {
     var stretchMethod: StretchMethod?
     var stretchParameters: StretchParameters?
     var hasAppliedStretch: Bool?
+    var pixelMathMode: Bool?
+    var pixelMathSettings: PixelMathSettings?
+    var appliedPixelMath: AppliedPixelMath?
     var displayAutoStretch: Bool?
     var sourceImageNames: [String] = []
     var hasAppliedSingleRotation: Bool?

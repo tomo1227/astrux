@@ -136,6 +136,29 @@ struct ProjectEditorStateTests {
     }
 
     @MainActor
+    @Test func preservesPixelMathDraftAndAppliedSettings() throws {
+        var state = ProjectEditorState()
+        let legacy = try JSONDecoder().decode(ProjectEditorState.self, from: JSONEncoder().encode(state))
+        #expect(legacy.pixelMathMode == nil)
+        #expect(legacy.pixelMathSettings == nil)
+        #expect(legacy.appliedPixelMath == nil)
+        var applied = PixelMathSettings()
+        applied.expression = "($T + I1) * factor"
+        applied.parameters = "factor=0.5"
+        applied.imageIndices = [1]
+        applied.rescale = true
+        var draft = applied
+        draft.expression = "$T"
+        state.pixelMathMode = true
+        state.pixelMathSettings = draft
+        state.appliedPixelMath = AppliedPixelMath(settings: applied, sourceNames: ["first", "second"])
+        let restored = try JSONDecoder().decode(ProjectEditorState.self, from: JSONEncoder().encode(state))
+        #expect(restored.pixelMathMode == true)
+        #expect(restored.pixelMathSettings == draft)
+        #expect(restored.appliedPixelMath == state.appliedPixelMath)
+    }
+
+    @MainActor
     struct ProjectStoreTests {
         @Test func persistsProjectsAndSettingsUsingAstruxKeys() throws {
             let suite = UUID().uuidString

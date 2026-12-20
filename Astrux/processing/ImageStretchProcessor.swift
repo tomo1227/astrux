@@ -419,7 +419,7 @@ nonisolated enum ImageStretchProcessor {
         return outputImage
     }
 
-    private static func makeDisplayImage(_ image: CIImage, extent: CGRect) throws -> StackImage {
+    static func makeDisplayImage(_ image: CIImage, extent: CGRect) throws -> StackImage {
         guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
             let cgImage = CIContext(options: [.cacheIntermediates: false])
                 .createCGImage(image, from: extent, format: .RGBA8, colorSpace: colorSpace)

@@ -37,6 +37,9 @@ iPhone・iPad・Macで星景写真を位置合わせスタックするアプリ�
   - Richardson–Lucy、Wiener、空間変動PSF、Split Bregmanによる汎用PSF復元
 - ノイズ除去（補正結果、または補正しない場合はスタック後に適用）
   - Non-local Means、WaveletまたはBM3Dによる固定強度の輝度ノイズ除去
+- Pixel Math
+  - Stretch工程でLinearスタックと取り込み済み元写真を数式で合成し、補正・書き出しに使用
+  - 元写真の自動位置合わせやリサイズは行わない
 - 鮮鋭化
   - 補正・ノイズ除去結果、またはスタックにアンシャープマスクや多重解像度方式を適用
   - BlurXTerminator・Cosmic Clarity Sharpenは外部アプリとのTIFF受け渡し
