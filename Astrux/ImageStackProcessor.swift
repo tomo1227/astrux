@@ -229,7 +229,9 @@ nonisolated struct ImageStackProcessor {
         #if os(macOS)
         return (StackImage(cgImage: rendered.image), linearImage, aligned.images.count)
         #else
-        return (StackImage(cgImage: rendered.image, scale: first.scale, orientation: .up), linearImage, aligned.images.count)
+        return (
+            StackImage(cgImage: rendered.image, scale: first.scale, orientation: .up), linearImage, aligned.images.count
+        )
         #endif
     }
 
@@ -305,14 +307,16 @@ nonisolated struct ImageStackProcessor {
                 options.horizon == .accuracy && skyMask != nil
                 ? maskSky(images[index], using: skyMask, extent: extent) : images[index]
             guard let source else { return nil }
-            guard let aligned = StackResampler.warp(
-                source, alignment: estimates[index], extent: extent,
-                sampling: sampling, reduceDistortion: options.reduceDistortion)
+            guard
+                let aligned = StackResampler.warp(
+                    source, alignment: estimates[index], extent: extent,
+                    sampling: sampling, reduceDistortion: options.reduceDistortion)
             else { return nil }
             guard let skyMask, options.horizon == .standard else { return aligned }
-            guard let alignedSkyMask = StackResampler.warp(
-                skyMask, alignment: estimates[index], extent: extent,
-                sampling: .automatic, reduceDistortion: options.reduceDistortion)
+            guard
+                let alignedSkyMask = StackResampler.warp(
+                    skyMask, alignment: estimates[index], extent: extent,
+                    sampling: .automatic, reduceDistortion: options.reduceDistortion)
             else { return nil }
             let targetExtent = extent.applying(CGAffineTransform(scaleX: scale, y: scale))
             // Fade only near the unmasked sky so the moving foreground does not bleed into it.
@@ -473,6 +477,21 @@ nonisolated struct ImageStackProcessor {
         return CGAffineTransform(scaleX: scale, y: scale)
     }
 
+    private static func alignmentSeeds(
+        sequential: CGAffineTransform?, adjacentPairs: [StarAlignment.Match]?,
+        direct: CGAffineTransform?, directPairs: [StarAlignment.Match]?
+    ) -> [(transform: CGAffineTransform, correspondences: [StarAlignment.Match]?)] {
+        var seeds: [(transform: CGAffineTransform, correspondences: [StarAlignment.Match]?)] = []
+        if let sequential {
+            seeds.append((sequential, adjacentPairs))
+        }
+        if let direct {
+            seeds.append((direct, directPairs))
+        }
+        seeds.append((.identity, nil))
+        return seeds
+    }
+
     private static func registerImages(
         reference: CIImage, moving: ArraySlice<CIImage>, skyMask: CIImage?, context: CIContext, extent: CGRect,
         progress: (Double) -> Void = { _ in }
@@ -574,14 +593,8 @@ nonisolated struct ImageStackProcessor {
             let directPairs = directEstimate?.matches.map {
                 StarAlignment.Match(reference: $0.reference, moving: $0.moving)
             }
-            var seeds: [(transform: CGAffineTransform, correspondences: [StarAlignment.Match]?)] = []
-            if let sequentialSeed {
-                seeds.append((sequentialSeed, adjacentPairs))
-            }
-            if let directSeed {
-                seeds.append((directSeed, directPairs))
-            }
-            seeds.append((.identity, nil))
+            let seeds = alignmentSeeds(
+                sequential: sequentialSeed, adjacentPairs: adjacentPairs, direct: directSeed, directPairs: directPairs)
             var estimate: StarAlignment?
             for candidate in seeds {
                 let seed = candidate.transform

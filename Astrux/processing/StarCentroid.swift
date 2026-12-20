@@ -97,7 +97,8 @@ nonisolated enum StarCentroid {
         for peak in peaks {
             let signal = peak.value - background
             let threshold = max(4 * mad, 0.12 * signal)
-            let nearestPeakDistance = peaks.lazy
+            let nearestPeakDistance =
+                peaks.lazy
                 .filter { hypot(CGFloat($0.x - peak.x), CGFloat($0.y - peak.y)) > 2.5 }
                 .map { hypot(CGFloat($0.x - peak.x), CGFloat($0.y - peak.y)) }
                 .min() ?? .infinity
