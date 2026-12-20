@@ -700,6 +700,13 @@ nonisolated struct ImageStackProcessor {
             let directPairs = directEstimate?.matches.map {
                 StarAlignment.Match(reference: $0.reference, moving: $0.moving)
             }
+            let adjacentPairs = adjacentEstimate?.matches.map {
+                StarAlignment.Match(
+                    reference: previousAlignment?.project($0.reference)
+                        ?? $0.reference.applying(previousToReference),
+                    moving: $0.moving
+                )
+            }
             let seeds = alignmentSeeds(
                 sequential: sequentialSeed, direct: directSeed, directPairs: directPairs)
             var estimate: StarAlignment?
@@ -719,6 +726,11 @@ nonisolated struct ImageStackProcessor {
                 {
                     if isBetter(refined, than: estimate) { estimate = refined }
                 }
+            }
+            if estimate == nil, let adjacentPairs, let sequentialSeed {
+                estimate = StarAlignment.refine(
+                    adjacentPairs, coarse: sequentialSeed, extent: extent, searchRadius: radius,
+                    solver: alignmentSolver)
             }
             estimates.append(estimate)
             if let estimate {

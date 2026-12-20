@@ -1121,6 +1121,30 @@ struct StackRegistrationTests {
         }
     }
 
+    @Test func stacksThirtyFramesWhenTheBaseStarsDisappearAfterTheFirstFrame() throws {
+        let relayStars = [
+            (10, 12), (44, 13), (87, 12), (118, 25),
+            (11, 52), (51, 56), (113, 65), (32, 103),
+        ]
+        let reference = starField()
+        let context = CIContext()
+        let baseImage = StackImage(cgImage: try #require(context.createCGImage(reference, from: reference.extent)))
+        let movingImages = try (1...29).map { index in
+            let field = starField(including: index == 1 ? stars + relayStars : relayStars)
+            let transform = CGAffineTransform(translationX: CGFloat(index) * 0.25, y: CGFloat(index) * -0.2)
+            return StackImage(
+                cgImage: try #require(
+                    context.createCGImage(
+                        field.transformed(by: transform).cropped(to: reference.extent), from: reference.extent))
+            )
+        }
+        let images = [baseImage] + movingImages
+
+        let result = try #require(try stack(images, groundMask: []))
+
+        #expect(result.includedFrameCount == 30)
+    }
+
     @Test func previewDoesNotUseStarsCoveredByTheGroundMask() async throws {
         let reference = starField()
         let context = CIContext()
