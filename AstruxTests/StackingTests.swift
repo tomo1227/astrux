@@ -972,6 +972,28 @@ struct StackRegistrationTests {
         #expect(hypot(projected.x - expected.x, projected.y - expected.y) < 0.02)
     }
 
+    @Test(arguments: AlignmentLeastSquaresSolver.allCases)
+    func solvesProjectiveAlignmentWithSelectedLeastSquaresSolver(solver: AlignmentLeastSquaresSolver) throws {
+        let extent = CGRect(x: 0, y: 0, width: 256, height: 256)
+        func target(_ point: CGPoint) -> CGPoint {
+            let x = point.x - extent.midX
+            let y = point.y - extent.midY
+            let w = 1 + 0.00035 * x - 0.0002 * y
+            return CGPoint(x: extent.midX + (x + 0.025 * y) / w, y: extent.midY + y / w)
+        }
+        let matches = (0..<25).map { index in
+            let point = CGPoint(x: 30 + 46 * (index % 5), y: 30 + 46 * (index / 5))
+            return StarAlignment.Match(reference: target(point), moving: point)
+        }
+        let result = try #require(
+            StarAlignment.refine(matches, coarse: .identity, extent: extent, searchRadius: 8, solver: solver))
+        #expect(result.model == .projective)
+        let point = CGPoint(x: 220, y: 115)
+        let expected = target(point)
+        let projected = result.project(point)
+        #expect(hypot(projected.x - expected.x, projected.y - expected.y) < 0.02)
+    }
+
     @Test func rejectsAPreciseFitConfinedToOneSmallPartOfTheFrame() {
         let pairs = stars.map { x, y in
             let point = CGPoint(x: x, y: y)
@@ -983,6 +1005,64 @@ struct StackRegistrationTests {
                 pairs, coarse: .identity, extent: CGRect(x: 0, y: 0, width: 1024, height: 1024), searchRadius: 4
             ) == nil
         )
+    }
+
+    @Test func rejectsMatchesWhenEitherImageHasAConcentratedStarField() {
+        let extent = CGRect(x: 0, y: 0, width: 1000, height: 1000)
+        let expanded = CGAffineTransform(a: 10, b: 0, c: 0, d: 10, tx: -4500, ty: -4500)
+        let pairs = (0..<25).map { index in
+            let point = CGPoint(x: 480 + 10 * (index % 5), y: 480 + 10 * (index / 5))
+            return StarAlignment.Match(reference: point.applying(expanded), moving: point)
+        }
+        #expect(StarAlignment.refine(pairs, coarse: expanded, extent: extent, searchRadius: 8) == nil)
+        let reversed = pairs.map { StarAlignment.Match(reference: $0.moving, moving: $0.reference) }
+        #expect(StarAlignment.refine(reversed, coarse: expanded.inverted(), extent: extent, searchRadius: 8) == nil)
+    }
+
+    @Test(arguments: [false, true])
+    func rejectsProjectiveSamplesWithNearlyCollinearPointsOnEitherSide(degenerateReference: Bool) {
+        let extent = CGRect(x: 0, y: 0, width: 1000, height: 1000)
+        let spread = [
+            CGPoint(x: 100, y: 100), CGPoint(x: 900, y: 100),
+            CGPoint(x: 100, y: 900), CGPoint(x: 900, y: 900), CGPoint(x: 500, y: 500),
+        ]
+        let nearlyCollinear = [
+            CGPoint(x: 100, y: 500), CGPoint(x: 300, y: 500.001),
+            CGPoint(x: 600, y: 499.999), CGPoint(x: 900, y: 500),
+            CGPoint(x: 400, y: 900),
+        ]
+        let good = spread.map { StarAlignment.Match(reference: $0, moving: $0) }
+        let bad = zip(spread, nearlyCollinear).map { point, linePoint in
+            StarAlignment.Match(
+                reference: degenerateReference ? linePoint : point,
+                moving: degenerateReference ? point : linePoint)
+        }
+        #expect(StarAlignment.projectiveSampleIsWellConditioned(good, extent: extent))
+        #expect(!StarAlignment.projectiveSampleIsWellConditioned(bad, extent: extent))
+    }
+
+    @Test func rejectsRankDeficientProjectiveSystems() {
+        func rows(_ points: [CGPoint]) -> [[Double]] {
+            points.flatMap { point -> [[Double]] in
+                let x = Double(point.x)
+                let y = Double(point.y)
+                return [
+                    [x, y, 1, 0, 0, 0, -x * x, -x * y],
+                    [0, 0, 0, x, y, 1, -y * x, -y * y],
+                ]
+            }
+        }
+        let spread = [
+            CGPoint(x: -0.8, y: -0.8), CGPoint(x: 0.8, y: -0.8),
+            CGPoint(x: -0.8, y: 0.8), CGPoint(x: 0.8, y: 0.8), CGPoint(x: 0, y: 0),
+        ]
+        let nearlyCollinear = [
+            CGPoint(x: -0.8, y: 0), CGPoint(x: -0.4, y: 0.0000001),
+            CGPoint(x: 0.4, y: -0.0000001), CGPoint(x: 0.8, y: 0),
+            CGPoint(x: 0.1, y: 0.8),
+        ]
+        #expect(StarAlignment.projectiveSystemIsWellConditioned(rows(spread)))
+        #expect(!StarAlignment.projectiveSystemIsWellConditioned(rows(nearlyCollinear)))
     }
 
     @Test func findsDistributedFitEvenWhenALocalFalseMatchHasLessError() throws {

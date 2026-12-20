@@ -167,8 +167,10 @@ nonisolated struct StarAlignment: Sendable {
                 let i = Int((state >> 32) % UInt64(matches.count))
                 if !indices.contains(i) { indices.append(i) }
             }
+            let sample = indices.map { matches[$0] }
+            if model == .projective && !projectiveSampleIsWellConditioned(sample, extent: extent) { continue }
             if let candidate = solve(
-                model, matches: indices.map { matches[$0] }, coarse: coarse, extent: extent, solver: solver)
+                model, matches: sample, coarse: coarse, extent: extent, solver: solver)
             {
                 consider(candidate)
             }
@@ -192,8 +194,28 @@ nonisolated struct StarAlignment: Sendable {
     }
 
     private static func spatiallyDistributed(_ matches: [Match], extent: CGRect) -> Bool {
-        let count = Double(matches.count)
-        let points = matches.map { $0.reference }
+        spatialVariance(matches.map(\.reference), extent: extent).minimum >= 0.0025
+            && spatialVariance(matches.map(\.moving), extent: extent).minimum >= 0.0025
+    }
+
+    static func projectiveSampleIsWellConditioned(_ matches: [Match], extent: CGRect) -> Bool {
+        guard matches.count == 5 else { return false }
+        for excluded in matches.indices {
+            let remaining = matches.indices.filter { $0 != excluded }
+            for points in [
+                remaining.map { matches[$0].reference },
+                remaining.map { matches[$0].moving },
+            ] {
+                let variance = spatialVariance(points, extent: extent)
+                // Require a minimum 1% spread across the narrower axis.
+                guard variance.maximum > 0, variance.minimum >= 0.0001 * variance.maximum else { return false }
+            }
+        }
+        return true
+    }
+
+    private static func spatialVariance(_ points: [CGPoint], extent: CGRect) -> (minimum: Double, maximum: Double) {
+        let count = Double(points.count)
         let mx = points.reduce(0.0) { $0 + $1.x } / count
         let my = points.reduce(0.0) { $0 + $1.y } / count
         var xx = 0.0
@@ -206,8 +228,8 @@ nonisolated struct StarAlignment: Sendable {
             yy += y * y
             xy += x * y
         }
-        // Reject compact or nearly collinear sets even when the fitted residual is small.
-        return (xx + yy - hypot(xx - yy, 2 * xy)) / (2 * count) >= 0.0025
+        let difference = hypot(xx - yy, 2 * xy)
+        return ((xx + yy - difference) / (2 * count), (xx + yy + difference) / (2 * count))
     }
 
     private static func fit(
@@ -268,6 +290,7 @@ nonisolated struct StarAlignment: Sendable {
                 add([0, 0, 0, x, y, 1, -v * x, -v * y], target: v - y)
             }
         }
+        if model == .projective && !projectiveSystemIsWellConditioned(rows) { return nil }
         guard let p = solveLeastSquares(rows, targets: targets, using: solver) else { return nil }
         let coefficients: [Double] =
             switch model {
@@ -277,6 +300,34 @@ nonisolated struct StarAlignment: Sendable {
             }
         guard coefficients.allSatisfy(\.isFinite) else { return nil }
         return Mapping(coarse: coarse, center: center, scale: scale, coefficients: coefficients)
+    }
+
+    static func projectiveSystemIsWellConditioned(_ rows: [[Double]]) -> Bool {
+        guard rows.count >= 8, rows.allSatisfy({ $0.count == 8 }) else { return false }
+        var columns = (0..<8).map { column in rows.map { $0[column] } }
+        let largestNorm = columns.map { $0.reduce(0.0) { $0 + $1 * $1 } }.max() ?? 0
+        guard largestNorm.isFinite, largestNorm > 0 else { return false }
+        for index in columns.indices {
+            var pivot = index
+            var pivotNorm = 0.0
+            for candidate in index..<columns.count {
+                let norm = columns[candidate].reduce(0.0) { $0 + $1 * $1 }
+                if norm > pivotNorm {
+                    pivot = candidate
+                    pivotNorm = norm
+                }
+            }
+            // Norms are squared; reject pivots below 1e-4 of the largest column norm.
+            guard pivotNorm.isFinite, pivotNorm >= largestNorm * 1e-8 else { return false }
+            columns.swapAt(index, pivot)
+            let norm = sqrt(pivotNorm)
+            for row in rows.indices { columns[index][row] /= norm }
+            for column in (index + 1)..<columns.count {
+                let projection = zip(columns[index], columns[column]).reduce(0.0) { $0 + $1.0 * $1.1 }
+                for row in rows.indices { columns[column][row] -= projection * columns[index][row] }
+            }
+        }
+        return true
     }
 
     private static func solveLeastSquares(
