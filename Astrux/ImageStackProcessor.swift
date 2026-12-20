@@ -105,7 +105,8 @@ nonisolated struct ImageStackProcessor {
         let sourceSkyMask = sourceGroundMask.map { invertMask($0, extent: sourceExtent) }
         let groundMask = sourceGroundMask.map { $0.transformed(by: upscale).cropped(to: targetExtent) }
         let skyMask = groundMask.map { invertMask($0, extent: targetExtent) }
-        let fractionalCoverage = scale > 1
+        let maskedSkyCoverage = scale == 1 && sourceSkyMask != nil && starProtection.horizon == .standard
+        let fractionalCoverage = scale > 1 || maskedSkyCoverage
         guard
             let aligned = protectedSky(
                 preparedImages, skyMask: sourceSkyMask, context: context, extent: sourceExtent,
@@ -149,7 +150,8 @@ nonisolated struct ImageStackProcessor {
         let width = Int(targetExtent.width)
         let height = Int(targetExtent.height)
         let skyStripHeight = StackMemoryPlanner.workingStripHeight(
-            width: width, height: height, frameCount: sky.images.count, mode: effectiveSkyMode)
+            width: width, height: height, frameCount: sky.images.count, mode: effectiveSkyMode,
+            preserveCoverage: maskedSkyCoverage)
         let groundStripHeight = ground.flatMap {
             StackMemoryPlanner.workingStripHeight(
                 width: width, height: height, frameCount: $0.images.count, mode: groundMode)
@@ -173,7 +175,7 @@ nonisolated struct ImageStackProcessor {
                         let combined = StackPixelCombiner.combine(
                             sky.images, weights: skyWeights, mode: effectiveSkyMode, percentile: percentile,
                             sigma: sigmaClipSigma, extent: bounds, context: context,
-                            fractionalCoverage: fractionalCoverage)
+                            fractionalCoverage: fractionalCoverage, preserveCoverage: maskedSkyCoverage)
                     else { return nil }
                     return aligned.fallback.map { combined.composited(over: $0.cropped(to: bounds)) } ?? combined
                 }
@@ -182,7 +184,20 @@ nonisolated struct ImageStackProcessor {
                 let hard =
                     finalBlend == .luminanceGuidedBlend
                     ? StackPixelCombiner.maskExtrema(skyMask, bounds: bounds, context: context) : soft
-                if soft?.min == 1, hard?.min == 1 { return combineSky() }
+                var stackedSky: CIImage?
+                if soft?.min == 1, hard?.min == 1 {
+                    guard let combined = combineSky() else { return nil }
+                    guard maskedSkyCoverage else { return combined }
+                    let alpha = CIFilter.colorMatrix()
+                    alpha.inputImage = combined
+                    alpha.rVector = CIVector(x: 0, y: 0, z: 0, w: 1)
+                    if let image = alpha.outputImage,
+                        StackPixelCombiner.maskExtrema(image, bounds: bounds, context: context)?.min == 1
+                    {
+                        return combined
+                    }
+                    stackedSky = combined
+                }
                 guard
                     let groundImage = StackPixelCombiner.combine(
                         ground.images, weights: ground.weights, mode: groundMode, percentile: percentile,
@@ -193,9 +208,9 @@ nonisolated struct ImageStackProcessor {
                     return finalBlend == .exposureMerge
                         ? adjustGroundExposure(groundImage, compensation: exposureCompensation) : groundImage
                 }
-                guard let stackedSky = combineSky() else { return nil }
+                guard let skyImage = stackedSky ?? combineSky() else { return nil }
                 return blendSkyAndGround(
-                    sky: stackedSky, ground: groundImage, skyMask: skyMask, softenedSkyMask: softenedSkyMask,
+                    sky: skyImage, ground: groundImage, skyMask: skyMask, softenedSkyMask: softenedSkyMask,
                     policy: finalBlend, exposureCompensation: exposureCompensation, extent: bounds
                 )
             }
@@ -294,7 +309,20 @@ nonisolated struct ImageStackProcessor {
                 skyMask, alignment: estimates[index], extent: extent,
                 sampling: .automatic, reduceDistortion: options.reduceDistortion)
             else { return nil }
-            return maskSky(aligned, using: alignedSkyMask, extent: extent)
+            let targetExtent = extent.applying(CGAffineTransform(scaleX: scale, y: scale))
+            // Fade only near the unmasked sky so the moving foreground does not bleed into it.
+            let mask = CIFilter.colorMatrix()
+            mask.inputImage = alignedSkyMask
+            mask.rVector = CIVector(x: 20, y: 0, z: 0, w: 0)
+            mask.gVector = CIVector(x: 0, y: 20, z: 0, w: 0)
+            mask.bVector = CIVector(x: 0, y: 0, z: 20, w: 0)
+            mask.biasVector = CIVector(x: -19, y: -19, z: -19, w: 0)
+            guard let adjustedMask = mask.outputImage else { return nil }
+            let clamp = CIFilter.colorClamp()
+            clamp.inputImage = adjustedMask
+            guard let clampedMask = clamp.outputImage else { return nil }
+            let targetMask = clampedMask.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+            return maskSky(aligned, using: targetMask, extent: targetExtent)
         }
         guard warped.count == selection.count else { return nil }
         let firstIndex = selection[0].0

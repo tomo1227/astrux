@@ -83,6 +83,7 @@ nonisolated enum StackMemoryPlanner {
         height: Int,
         frameCount: Int,
         mode: StackMode,
+        preserveCoverage: Bool = false,
         budget requestedBudget: Int? = nil,
         workerLimit: Int? = nil
     ) -> Plan? {
@@ -95,7 +96,7 @@ nonisolated enum StackMemoryPlanner {
         let bytesPerPixel: Int
         let scratchBytes: Int
         if usesStreaming(mode) {
-            bytesPerPixel = 2 * 4 * MemoryLayout<Float>.stride
+            bytesPerPixel = (2 * 4 + (preserveCoverage ? 1 : 0)) * MemoryLayout<Float>.stride
             scratchBytes = 0
         } else {
             let bytesPerFrame = 4 * MemoryLayout<Float>.stride
@@ -165,11 +166,14 @@ nonisolated enum StackMemoryPlanner {
     }
 
     static func workingStripHeight(
-        width: Int, height: Int, frameCount: Int, mode: StackMode, budget requestedBudget: Int? = nil
+        width: Int, height: Int, frameCount: Int, mode: StackMode, preserveCoverage: Bool = false,
+        budget requestedBudget: Int? = nil
     ) -> Int? {
         let budget = requestedBudget ?? defaultBudget(for: mode, frameCount: frameCount)
         guard
-            let plan = plan(width: width, height: height, frameCount: frameCount, mode: mode, budget: budget)
+            let plan = plan(
+                width: width, height: height, frameCount: frameCount, mode: mode,
+                preserveCoverage: preserveCoverage, budget: budget)
         else { return nil }
         return min(height, budget / plan.bytesPerRowPerWorker)
     }
