@@ -7,8 +7,24 @@ nonisolated struct StackFrameQuality {
     let snr: Float
     let concentration: Float
     let count: Int
+    let alignmentP90: Float?
 
-    static func measure(_ image: CIImage, at stars: [CGPoint], context: CIContext) -> Self? {
+    init(
+        fwhm: Float, hfd: Float, roundness: Float, snr: Float, concentration: Float, count: Int,
+        alignmentP90: Float? = nil
+    ) {
+        self.fwhm = fwhm
+        self.hfd = hfd
+        self.roundness = roundness
+        self.snr = snr
+        self.concentration = concentration
+        self.count = count
+        self.alignmentP90 = alignmentP90
+    }
+
+    static func measure(
+        _ image: CIImage, at stars: [CGPoint], context: CIContext, alignmentP90: Float? = nil
+    ) -> Self? {
         let measurements = stars.prefix(64).compactMap { profile(in: image, at: $0, context: context) }
         guard measurements.count >= 3 else { return nil }
         func median(_ key: KeyPath<Profile, Float>) -> Float {
@@ -16,7 +32,8 @@ nonisolated struct StackFrameQuality {
         }
         return Self(
             fwhm: median(\.fwhm), hfd: median(\.hfd), roundness: median(\.roundness),
-            snr: median(\.snr), concentration: median(\.concentration), count: measurements.count)
+            snr: median(\.snr), concentration: median(\.concentration), count: measurements.count,
+            alignmentP90: alignmentP90)
     }
 
     private struct Profile {
@@ -110,6 +127,8 @@ nonisolated struct StackFrameQuality {
         case .eccentricity: 1 - sqrt(max(0, 1 - roundness * roundness))
         case .hfd: 1 / hfd
         case .quality: Float(count) / hfd
+        case .alignment:
+            alignmentP90.map { $0.isFinite ? 1 / max($0, 0.1) : 0 } ?? 0
         case .rank, .custom: 0
         }
     }

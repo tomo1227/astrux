@@ -110,6 +110,24 @@ struct StarProtectionTests {
         #expect(frames[1].weight(.psfSignal) > frames[0].weight(.psfSignal))
     }
 
+    @Test func selectsFramesByAlignmentP90OnlyWhenRequested() {
+        let frames = [
+            StackFrameQuality(
+                fwhm: 2, hfd: 2, roundness: 0.8, snr: 8, concentration: 4, count: 6, alignmentP90: 2.4),
+            StackFrameQuality(
+                fwhm: 2, hfd: 2, roundness: 0.8, snr: 8, concentration: 4, count: 6, alignmentP90: 0.4),
+            StackFrameQuality(
+                fwhm: 2, hfd: 2, roundness: 0.8, snr: 8, concentration: 4, count: 6, alignmentP90: 1.1),
+        ]
+        let defaultOptions = StarProtection()
+        #expect(StackFrameQuality.select(frames, using: defaultOptions) == [0, 1, 2])
+
+        var options = defaultOptions
+        options.metrics = [.alignment]
+        options.keepPercent = 50
+        #expect(StackFrameQuality.select(frames, using: options) == [1, 2])
+    }
+
     @Test(arguments: [
         StarProtection.Sampling.bicubic, .lanczos3, .lanczos4, .drizzle2, .drizzle3,
     ])
@@ -808,6 +826,25 @@ struct StackRegistrationTests {
         #expect(batched == expected)
     }
 
+    @Test func tracksTheNearestStarInsteadOfABrighterNeighbor() throws {
+        let side = 100
+        let target = CGPoint(x: 42.2, y: 45.7)
+        let brighterNeighbor = CGPoint(x: 50.2, y: 45.7)
+        let values = (0..<(side * side)).map { index -> Float in
+            let x = Double(index % side) + 0.5
+            let y = Double(side - index / side) - 0.5
+            let targetDistance = pow(x - target.x, 2) + pow(y - target.y, 2)
+            let neighborDistance = pow(x - brighterNeighbor.x, 2) + pow(y - brighterNeighbor.y, 2)
+            return 0.04 + 0.25 * Float(exp(-targetDistance / 5)) + 0.85 * Float(exp(-neighborDistance / 5))
+        }
+        let image = grayImage(values, width: side, height: side)
+        let measured = try #require(
+            StarCentroid.measure(in: image, near: CGPoint(x: 40, y: 46), searchRadius: 12, context: CIContext())
+        )
+
+        #expect(hypot(measured.x - target.x, measured.y - target.y) < 0.5)
+    }
+
     @Test(arguments: [StarAlignment.Model.similarity, .affine, .projective])
     func choosesTheSimplestSupportedGeometry(model: StarAlignment.Model) throws {
         let extent = CGRect(x: 0, y: 0, width: 256, height: 256)
@@ -942,6 +979,19 @@ struct StackRegistrationTests {
         #expect(preview.estimates.allSatisfy { $0 == nil })
     }
 
+    @Test func excludesUnregisteredFramesWhenAutomaticSelectionIsNotConfigured() throws {
+        let reference = starField()
+        let blank = CIImage(color: .black).cropped(to: reference.extent)
+        let context = CIContext()
+        let images = try [reference, blank, movedSky(reference)].map {
+            StackImage(cgImage: try #require(context.createCGImage($0, from: reference.extent)))
+        }
+
+        let result = try #require(try stack(images, groundMask: []))
+
+        #expect(result.includedFrameCount == 2)
+    }
+
     @Test(arguments: [BlendPolicy.hardMask, .luminanceGuidedBlend])
     func keepsTheForegroundFixedWhileStackingTheSky(policy: BlendPolicy) throws {
         let sky = starField()
@@ -955,12 +1005,29 @@ struct StackRegistrationTests {
         let groundMask = Array(repeating: UInt8(0), count: 56) + Array(repeating: UInt8(255), count: 8)
         let result = try #require(try stack(images, groundMask: groundMask, policy: policy))
 
-        #expect(result.alignedFrameCount == 2)
+        #expect(result.includedFrameCount == 2)
         let output = try #require(ciImage(result.image))
         #expect(rgba(output, at: CGPoint(x: 70, y: 6), context: context)[0] > 0.85)
         #expect(rgba(output, at: CGPoint(x: 69, y: 6), context: context)[0] < 0.1)
         #expect(rgba(output, at: CGPoint(x: 19, y: 29), context: context)[0] > 0.70)
         #expect(rgba(output, at: CGPoint(x: 21, y: 78), context: context)[0] < 0.1)
+    }
+
+    @Test func keepsGroundBoundaryOutOfTheAlignedSkyStack() throws {
+        let sky = starField()
+        let foreground = grayImage(Array(repeating: 0.8, count: 128 * 16), width: 128, height: 16)
+        let context = CIContext()
+        let frames = [sky, movedSky(sky)].map { foreground.composited(over: $0) }
+        let images = try frames.map { frame in
+            StackImage(cgImage: try #require(context.createCGImage(frame, from: sky.extent)))
+        }
+        let groundMask = Array(repeating: UInt8(0), count: 56) + Array(repeating: UInt8(255), count: 8)
+        let result = try #require(try stack(images, groundMask: groundMask))
+        let output = try #require(ciImage(result.image))
+        let boundary = rgba(output, at: CGPoint(x: 64, y: 18), context: context)
+
+        #expect(boundary[0] < 0.1)
+        #expect(boundary[3] > 0.99)
     }
 
     @Test func horizonStackPoliciesOverrideTheSavedHorizonTreatment() throws {
@@ -1027,7 +1094,7 @@ struct StackRegistrationTests {
             #expect(count == 2)
             return fraction
         }
-        #expect(result.alignedFrameCount == 2)
+        #expect(result.includedFrameCount == 2)
         #expect(fractions.first == 0)
         #expect(fractions.last == 1)
         #expect(fractions == fractions.sorted())
@@ -1057,7 +1124,7 @@ struct StackRegistrationTests {
         let result = try #require(try stack(images, groundMask: mask, skyMode: skyMode, protection: protection))
         let output = try #require(ciImage(result.image))
 
-        #expect(result.alignedFrameCount == 2)
+        #expect(result.includedFrameCount == 2)
         #expect(output.extent.size == CGSize(width: 128 * factor, height: 128 * factor))
         #expect(rgba(output, at: CGPoint(x: 71 * factor + 1, y: 7 * factor + 1), context: context)[0] > 0.25)
         #expect(rgba(output, at: CGPoint(x: 19 * factor + 1, y: 29 * factor + 1), context: context)[0] > 0.55)
@@ -1131,7 +1198,7 @@ struct StackRegistrationTests {
         let start = clock.now
         let result = try #require(try stack(images, groundMask: mask, policy: .featherBlend, groundMode: .median))
         print("Full-size stack: \(start.duration(to: clock.now))")
-        #expect(result.alignedFrameCount == 5)
+        #expect(result.includedFrameCount == 5)
         #expect(result.image.cgImage.width == images[0].cgImage.width)
         #expect(result.image.cgImage.height == images[0].cgImage.height)
 
@@ -1227,7 +1294,7 @@ struct StackRegistrationTests {
             return StackImage(cgImage: thumbnail)
         }
         let result = try #require(try stack(images, groundMask: []))
-        #expect(result.alignedFrameCount >= 4)
+        #expect(result.includedFrameCount >= 4)
         #expect(result.image.cgImage.width == images[0].cgImage.width)
         #expect(result.image.cgImage.height == images[0].cgImage.height)
     }
@@ -1268,13 +1335,13 @@ struct StackRegistrationTests {
         }
         let combined = progress.compactMap { update -> Double? in
             guard case .combining(let fraction, let count) = update else { return nil }
-            #expect(count == result.alignedFrameCount)
+            #expect(count == result.includedFrameCount)
             return fraction
         }
         #expect(combined.first == 0)
         #expect(combined == combined.sorted())
         #expect(combined.last == 1)
-        #expect(result.alignedFrameCount >= 2)
+        #expect(result.includedFrameCount >= 2)
         #expect(result.image.cgImage.width == images[0].cgImage.width * scale)
         #expect(result.image.cgImage.height == images[0].cgImage.height * scale)
     }
@@ -1307,7 +1374,7 @@ struct StackRegistrationTests {
         skyMode: StackMode = .mean, groundMode: StackMode = .mean,
         protection: StarProtection = StarProtection(),
         progress: @Sendable (ImageStackProcessor.Progress) -> Void = { _ in }
-    ) throws -> (image: StackImage, linearImage: LinearStackImage, alignedFrameCount: Int)? {
+    ) throws -> (image: StackImage, linearImage: LinearStackImage, includedFrameCount: Int)? {
         try ImageStackProcessor.buildStackedImage(
             from: images, skyMode: skyMode, groundMode: groundMode, blendPolicy: policy, percentile: 0.75,
             sigmaClipSigma: 2.5, weightedStarBoost: 1, featherRadius: 0.02, exposureCompensation: 0,

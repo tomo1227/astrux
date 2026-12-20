@@ -49,16 +49,16 @@ struct AlignmentPreviewView: View {
     private func results(_ preview: AlignmentPreview) -> some View {
         let included = preview.estimates.compactMap { $0 }.count
         return VStack(alignment: .leading, spacing: 12) {
-            Text("基準: \(frameNumbers[0])枚目 · 採用: \(included)/\(preview.estimates.count)枚（基準を除く）")
+            Text("基準: \(frameNumbers[0])枚目 · 位置合わせ成功: \(included)/\(preview.estimates.count)枚（基準を除く）")
                 .font(.subheadline.weight(.medium))
 
             Picker("比較する写真", selection: $selectedFrame) {
                 ForEach(preview.estimates.indices, id: \.self) { index in
                     let number = frameNumbers[index + 1]
                     if preview.estimates[index] != nil {
-                        Text("\(number)枚目（採用）").tag(index)
+                        Text("\(number)枚目（位置合わせ済み）").tag(index)
                     } else {
-                        Text("\(number)枚目（除外）").tag(index)
+                        Text("\(number)枚目（位置合わせなし）").tag(index)
                     }
                 }
             }
@@ -92,12 +92,12 @@ struct AlignmentPreviewView: View {
                 }
             } else {
                 ContentUnavailableView {
-                    Label("空のスタックから除外", systemImage: "exclamationmark.triangle")
+                    Label("位置合わせなし", systemImage: "exclamationmark.triangle")
                 } description: {
                     if preview.referenceStarCount < 6 {
                         Text("基準写真で星を十分に検出できませんでした。基準写真や地上マスクを見直してください。")
                     } else {
-                        Text("基準写真と十分な精度で星を揃えられませんでした。共通の星が写っているか確認してください。")
+                        Text("基準写真と星を揃えられなかった写真は、スタック対象から除外されます。")
                     }
                 }
             }

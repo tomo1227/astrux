@@ -3237,7 +3237,8 @@ struct ContentView: View {
         case .success(.some(let result)):
             canCancelProcessing = false
             replaceStack(with: result.image, linearImage: result.linearImage)
-            statusMessage = "スタック完了: 空 \(result.alignedFrameCount)/\(images.count)枚 (ベース: \(baseImageIndex + 1)枚目)"
+            statusMessage =
+                "スタック完了: 空 \(result.includedFrameCount)/\(images.count)枚 (ベース: \(baseImageIndex + 1)枚目)"
             stackProgress = .saving
             await persistStackedImage(result.image, linearImage: result.linearImage)
             scheduleStretchPreview()
