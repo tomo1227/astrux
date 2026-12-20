@@ -891,6 +891,23 @@ struct StackRegistrationTests {
         #expect(hypot(measured.x - target.x, measured.y - target.y) < 0.5)
     }
 
+    @Test(arguments: [(3, 19), (4, 34), (5, 57)])
+    func adaptsRansacTrialsToInlierRatio(_ trial: (sampleCount: Int, expected: Int)) {
+        let sampleCount = trial.sampleCount
+        #expect(
+            StarAlignment.ransacIterationLimit(inlierCount: 60, matchCount: 100, sampleCount: sampleCount)
+                == trial.expected)
+        #expect(StarAlignment.ransacIterationLimit(inlierCount: 80, matchCount: 100, sampleCount: sampleCount) == 16)
+        #expect(StarAlignment.ransacIterationLimit(inlierCount: 100, matchCount: 100, sampleCount: sampleCount) == 16)
+        #expect(StarAlignment.ransacIterationLimit(inlierCount: 0, matchCount: 100, sampleCount: sampleCount) == 256)
+        #expect(StarAlignment.ransacIterationLimit(inlierCount: 1, matchCount: 100, sampleCount: sampleCount) == 256)
+    }
+
+    @Test func ransacTrialLimitHandlesLowInlierRates() {
+        #expect(StarAlignment.ransacIterationLimit(inlierCount: 50, matchCount: 100, sampleCount: 5) == 146)
+        #expect(StarAlignment.ransacIterationLimit(inlierCount: 30, matchCount: 100, sampleCount: 5) == 256)
+    }
+
     @Test(arguments: [StarAlignment.Model.similarity, .affine, .projective])
     func choosesTheSimplestSupportedGeometry(model: StarAlignment.Model) throws {
         let extent = CGRect(x: 0, y: 0, width: 256, height: 256)

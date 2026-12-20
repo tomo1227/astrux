@@ -118,6 +118,8 @@ nonisolated struct StarAlignment: Sendable {
         minimumSupport: Int, solver: AlignmentLeastSquaresSolver
     ) -> (Mapping, [Match])? {
         let radius = 2.0
+        let sampleCount = model.parameterCount / 2 + 1
+        var iterationLimit = 256
         var best: (count: Int, error: Double, mapping: Mapping, inliers: [Match])?
         func consider(_ candidate: Mapping) {
             guard candidate.isClose(to: coarse, within: extent, distance: maxCorrection) else { return }
@@ -147,16 +149,18 @@ nonisolated struct StarAlignment: Sendable {
                 return
             }
             best = (inliers.count, sum, refined, refinedInliers)
+            iterationLimit = ransacIterationLimit(
+                inlierCount: refinedInliers.count, matchCount: matches.count, sampleCount: sampleCount)
         }
         if let (initial, _) = fit(model, matches: matches, coarse: coarse, extent: extent, solver: solver) {
             consider(initial)
         }
         // Fixed seed keeps repeated stacks and previews reproducible.
         var state: UInt64 = 0x96c3_8520_9ffa_341b
-        let sampleCount = model.parameterCount / 2 + 1
-        for _ in 0..<256 {
+        var iteration = 0
+        while iteration < iterationLimit {
             guard !Task.isCancelled else { return nil }
-            if best?.count == matches.count { break }
+            iteration += 1
             var indices: [Int] = []
             while indices.count < sampleCount {
                 state = state &* 6_364_136_223_846_793_005 &+ 1
@@ -173,6 +177,18 @@ nonisolated struct StarAlignment: Sendable {
             return nil
         }
         return (best.mapping, best.inliers)
+    }
+
+    static func ransacIterationLimit(inlierCount: Int, matchCount: Int, sampleCount: Int) -> Int {
+        precondition(matchCount > 0 && (0...matchCount).contains(inlierCount) && sampleCount > 0)
+        let minimum = 16
+        let maximum = 256
+        let inlierRatio = Double(inlierCount) / Double(matchCount)
+        let successPerTrial = pow(inlierRatio, Double(sampleCount))
+        if successPerTrial == 0 { return maximum }
+        if successPerTrial == 1 { return minimum }
+        let required = ceil(log(0.01) / log1p(-successPerTrial))
+        return Int(min(Double(maximum), max(Double(minimum), required)))
     }
 
     private static func spatiallyDistributed(_ matches: [Match], extent: CGRect) -> Bool {
