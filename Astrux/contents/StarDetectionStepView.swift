@@ -4,6 +4,7 @@ struct StarDetectionStepView: View {
     @Binding var starDetectionPercentage: Double
     let defaultStarDetectionPercentage: Double
     @Binding var alignmentStarCountPreset: AlignmentStarCountPreset
+    @Binding var alignmentLeastSquaresSolver: AlignmentLeastSquaresSolver
     @Binding var starTapSelectionMode: StarTapSelectionMode
     @Binding var starTapSelectionRadius: Double
     let lastDetectedStarMaxDimension: Double?
@@ -43,6 +44,13 @@ struct StarDetectionStepView: View {
             Picker("位置合わせ品質", selection: $alignmentStarCountPreset) {
                 ForEach(AlignmentStarCountPreset.allCases) { preset in
                     Text(preset.displayName).tag(preset)
+                }
+            }
+            .pickerStyle(.menu)
+
+            Picker("Least Squares Solver", selection: $alignmentLeastSquaresSolver) {
+                ForEach(AlignmentLeastSquaresSolver.allCases) { solver in
+                    Text(solver.displayName).tag(solver)
                 }
             }
             .pickerStyle(.menu)

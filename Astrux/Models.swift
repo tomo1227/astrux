@@ -430,6 +430,22 @@ nonisolated enum AlignmentStarCountPreset: String, Codable, CaseIterable, Identi
     }
 }
 
+nonisolated enum AlignmentLeastSquaresSolver: String, Codable, CaseIterable, Identifiable, Sendable {
+    case qr
+    case svd
+    case normalEquations
+
+    var id: Self { self }
+
+    var displayName: String {
+        switch self {
+        case .qr: "QR Decomposition"
+        case .svd: "SVD"
+        case .normalEquations: "Normal Equations"
+        }
+    }
+}
+
 struct ProjectEditorState: Codable {
     #if os(macOS)
     static let starTapSelectionRadiusRange: ClosedRange<Double> = 4...96
@@ -460,6 +476,7 @@ struct ProjectEditorState: Codable {
     var hasAppliedSingleRotation: Bool?
     var detectedStars: [DetectedStarState] = []
     var alignmentStarCountPreset: AlignmentStarCountPreset?
+    var alignmentLeastSquaresSolver: AlignmentLeastSquaresSolver?
     // 現在は --max-dimension 相当の値を保存する。
     var starDetectionSensitivity: Double = 1536
     var starDetectionPercentage: Double?

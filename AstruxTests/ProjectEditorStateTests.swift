@@ -63,15 +63,19 @@ struct ProjectEditorStateTests {
     @Test func preservesAlignmentStarCountSettingsAndReadsMissingValues() throws {
         var state = ProjectEditorState()
         state.alignmentStarCountPreset = .highQuality
+        state.alignmentLeastSquaresSolver = .svd
         let data = try JSONEncoder().encode(state)
         let restored = try JSONDecoder().decode(ProjectEditorState.self, from: data)
         #expect(restored.alignmentStarCountPreset == .highQuality)
+        #expect(restored.alignmentLeastSquaresSolver == .svd)
 
         var legacyJSON = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
         legacyJSON.removeValue(forKey: "alignmentStarCountPreset")
+        legacyJSON.removeValue(forKey: "alignmentLeastSquaresSolver")
         let legacyData = try JSONSerialization.data(withJSONObject: legacyJSON)
         let legacy = try JSONDecoder().decode(ProjectEditorState.self, from: legacyData)
         #expect(legacy.alignmentStarCountPreset == nil)
+        #expect(legacy.alignmentLeastSquaresSolver == nil)
     }
 
     #if os(macOS)

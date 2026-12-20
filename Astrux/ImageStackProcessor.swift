@@ -84,6 +84,7 @@ nonisolated struct ImageStackProcessor {
         brushMaskResolution: Int,
         starProtection savedProtection: StarProtection = StarProtection(),
         alignmentStarCount: Int = AlignmentStarCountPreset.maximumStarCount,
+        alignmentSolver: AlignmentLeastSquaresSolver = .qr,
         progress: @Sendable (Progress) -> Void = { _ in }
     ) throws -> (image: StackImage, linearImage: LinearStackImage, includedFrameCount: Int)? {
         progress(.aligning(fraction: 0))
@@ -112,7 +113,7 @@ nonisolated struct ImageStackProcessor {
             let aligned = protectedSky(
                 preparedImages, skyMask: sourceSkyMask, context: context, extent: sourceExtent,
                 sampling: sampling, options: starProtection, detectedStars: detectedStars,
-                alignmentStarCount: alignmentStarCount,
+                alignmentStarCount: alignmentStarCount, alignmentSolver: alignmentSolver,
                 progress: { progress(.aligning(fraction: $0 * 0.8)) })
         else { return nil }
         try Task.checkCancellation()
@@ -265,7 +266,7 @@ nonisolated struct ImageStackProcessor {
 
     static func restorationFrames(
         from images: [StackImage], groundBrushMask: [UInt8], brushMaskResolution: Int,
-        options: StarProtection
+        options: StarProtection, alignmentSolver: AlignmentLeastSquaresSolver = .qr
     ) -> [CIImage]? {
         guard
             let prepared = prepareAlignment(
@@ -276,7 +277,7 @@ nonisolated struct ImageStackProcessor {
         guard
             let aligned = protectedSky(
                 prepared.images, skyMask: skyMask, context: context, extent: prepared.extent,
-                sampling: .automatic, options: options),
+                sampling: .automatic, options: options, alignmentSolver: alignmentSolver),
             let normalized = StackBackgroundNormalizer.normalize(
                 aligned.images, mask: skyMask, extent: prepared.extent, context: context)
         else { return nil }
@@ -288,12 +289,14 @@ nonisolated struct ImageStackProcessor {
         sampling: StarProtection.Sampling, options: StarProtection,
         detectedStars: [DetectedStarState] = [],
         alignmentStarCount: Int = AlignmentStarCountPreset.maximumStarCount,
+        alignmentSolver: AlignmentLeastSquaresSolver = .qr,
         progress: (Double) -> Void = { _ in }
     ) -> ProtectedSky? {
         guard let reference = images.first,
             let registration = registerImages(
                 reference: reference, moving: images.dropFirst(), skyMask: skyMask, context: context, extent: extent,
                 detectedStars: detectedStars, alignmentStarCount: alignmentStarCount,
+                alignmentSolver: alignmentSolver,
                 progress: progress)
         else { return nil }
         let estimates = [nil] + registration.estimates
@@ -393,12 +396,16 @@ nonisolated struct ImageStackProcessor {
         return zip(selected, weights).map { ($0.0.0, max(0.001, $0.1 / maximum)) }
     }
 
-    static func alignImages(_ images: [CIImage], skyMask: CIImage? = nil, context: CIContext, extent: CGRect)
+    static func alignImages(
+        _ images: [CIImage], skyMask: CIImage? = nil, context: CIContext, extent: CGRect,
+        alignmentSolver: AlignmentLeastSquaresSolver = .qr
+    )
         -> [CIImage]
     {
         guard let reference = images.first,
             let registration = registerImages(
-                reference: reference, moving: images.dropFirst(), skyMask: skyMask, context: context, extent: extent
+                reference: reference, moving: images.dropFirst(), skyMask: skyMask, context: context, extent: extent,
+                alignmentSolver: alignmentSolver
             )
         else { return [] }
         return [reference]
@@ -422,7 +429,8 @@ nonisolated struct ImageStackProcessor {
     @concurrent static func makeAlignmentPreview(
         from images: [StackImage], groundBrushMask: [UInt8], brushMaskResolution: Int,
         detectedStars: [DetectedStarState] = [],
-        alignmentStarCount: Int = AlignmentStarCountPreset.maximumStarCount
+        alignmentStarCount: Int = AlignmentStarCountPreset.maximumStarCount,
+        alignmentSolver: AlignmentLeastSquaresSolver = .qr
     ) async throws -> AlignmentPreview {
         try Task.checkCancellation()
         guard
@@ -438,7 +446,8 @@ nonisolated struct ImageStackProcessor {
         guard
             let registration = registerImages(
                 reference: reference, moving: prepared.dropFirst(), skyMask: skyMask, context: context, extent: extent,
-                detectedStars: detectedStars, alignmentStarCount: alignmentStarCount
+                detectedStars: detectedStars, alignmentStarCount: alignmentStarCount,
+                alignmentSolver: alignmentSolver
             )
         else { throw CancellationError() }
         try Task.checkCancellation()
@@ -501,7 +510,7 @@ nonisolated struct ImageStackProcessor {
 
     private static func refineAlignment(
         in image: CIImage, referenceCentroids: [CGPoint], seed: CGAffineTransform,
-        extent: CGRect, searchRadius: CGFloat, context: CIContext
+        extent: CGRect, searchRadius: CGFloat, context: CIContext, alignmentSolver: AlignmentLeastSquaresSolver
     ) -> StarAlignment? {
         let inverse = seed.inverted()
         var sourceSearchRadius = searchRadius
@@ -523,7 +532,8 @@ nonisolated struct ImageStackProcessor {
                 pairs.append(.init(reference: target, moving: source))
             }
             if let refined = StarAlignment.refine(
-                pairs, coarse: seed, extent: extent, searchRadius: sourceSearchRadius)
+                pairs, coarse: seed, extent: extent, searchRadius: sourceSearchRadius,
+                solver: alignmentSolver)
             {
                 return refined
             }
@@ -590,6 +600,7 @@ nonisolated struct ImageStackProcessor {
         reference: CIImage, moving: ArraySlice<CIImage>, skyMask: CIImage?, context: CIContext, extent: CGRect,
         detectedStars: [DetectedStarState] = [],
         alignmentStarCount: Int = AlignmentStarCountPreset.maximumStarCount,
+        alignmentSolver: AlignmentLeastSquaresSolver = .qr,
         progress: (Double) -> Void = { _ in }
     ) -> (referenceStarCount: Int, estimates: [StarAlignment?])? {
         let starLimit = min(
@@ -695,14 +706,16 @@ nonisolated struct ImageStackProcessor {
             for candidate in seeds {
                 if let refined = refineAlignment(
                     in: image, referenceCentroids: referenceCentroids, seed: candidate.transform,
-                    extent: extent, searchRadius: radius, context: context),
+                    extent: extent, searchRadius: radius, context: context,
+                    alignmentSolver: alignmentSolver),
                     isBetter(refined, than: estimate)
                 {
                     estimate = refined
                 }
                 if let correspondences = candidate.correspondences,
                     let refined = StarAlignment.refine(
-                        correspondences, coarse: candidate.transform, extent: extent, searchRadius: radius)
+                        correspondences, coarse: candidate.transform, extent: extent, searchRadius: radius,
+                        solver: alignmentSolver)
                 {
                     if isBetter(refined, than: estimate) { estimate = refined }
                 }

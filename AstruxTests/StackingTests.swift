@@ -933,6 +933,28 @@ struct StackRegistrationTests {
         #expect(hypot(measured.x - expected.x, measured.y - expected.y) < 0.15)
     }
 
+    @Test(arguments: AlignmentLeastSquaresSolver.allCases)
+    func solvesAlignmentWithSelectedLeastSquaresSolver(solver: AlignmentLeastSquaresSolver) throws {
+        let extent = CGRect(x: 0, y: 0, width: 256, height: 256)
+        let moving = (0..<25).map { index -> CGPoint in
+            let row = index / 5
+            let column = index % 5
+            return CGPoint(x: 24 + column * 48 + row, y: 28 + row * 46 + column)
+        }
+        let matches = moving.map { point in
+            StarAlignment.Match(
+                reference: CGPoint(x: point.x + 0.025 * (point.y - 128) + 2, y: point.y - 1.5),
+                moving: point)
+        }
+
+        let alignment = try #require(
+            StarAlignment.refine(
+                matches, coarse: .identity, extent: extent, searchRadius: 8, solver: solver))
+        let expected = CGPoint(x: 219 + 0.025 * (112 - 128) + 2, y: 112 - 1.5)
+        let projected = alignment.project(CGPoint(x: 219, y: 112))
+        #expect(hypot(projected.x - expected.x, projected.y - expected.y) < 0.02)
+    }
+
     @Test func rejectsAPreciseFitConfinedToOneSmallPartOfTheFrame() {
         let pairs = stars.map { x, y in
             let point = CGPoint(x: x, y: y)

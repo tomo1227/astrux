@@ -158,6 +158,7 @@ struct ContentView: View {
     @State private var starDetectionMaxDimension = 1536.0
     @State private var starDetectionPercentage: Double?
     @State private var alignmentStarCountPreset: AlignmentStarCountPreset = .standard
+    @State private var alignmentLeastSquaresSolver: AlignmentLeastSquaresSolver = .qr
     @State private var starTapSelectionMode: StarTapSelectionMode = .deselect
     @State private var starTapSelectionRadius = ProjectEditorState.defaultStarTapSelectionRadius
     @State private var lastDetectedStarMaxDimension: Double?
@@ -715,6 +716,7 @@ struct ContentView: View {
             .onChange(of: starDetectionMaxDimension) { _, _ in scheduleProjectStatePersistence() }
             .onChange(of: starDetectionPercentage) { _, _ in scheduleProjectStatePersistence() }
             .onChange(of: alignmentStarCountPreset) { _, _ in persistProjectState() }
+            .onChange(of: alignmentLeastSquaresSolver) { _, _ in persistProjectState() }
             .onChange(of: starTapSelectionMode) { _, _ in persistProjectState() }
             .onChange(of: starTapSelectionRadius) { _, _ in
                 scheduleProjectStatePersistence()
@@ -2045,6 +2047,7 @@ struct ContentView: View {
                     set: { starDetectionPercentage = $0 }),
                 defaultStarDetectionPercentage: defaultStarDetectionPercentage,
                 alignmentStarCountPreset: $alignmentStarCountPreset,
+                alignmentLeastSquaresSolver: $alignmentLeastSquaresSolver,
                 starTapSelectionMode: $starTapSelectionMode,
                 starTapSelectionRadius: $starTapSelectionRadius,
                 lastDetectedStarMaxDimension: lastDetectedStarMaxDimension,
@@ -2532,6 +2535,7 @@ struct ContentView: View {
             savedSharpening = state.savedSharpening
             detectedStars = state.detectedStars
             alignmentStarCountPreset = state.alignmentStarCountPreset ?? .standard
+            alignmentLeastSquaresSolver = state.alignmentLeastSquaresSolver ?? .qr
             lastDetectedStarMaxDimension = state.lastDetectedStarMaxDimension
             starTapSelectionMode = state.starTapSelectionMode
             starTapSelectionRadius = state.restoredStarTapSelectionRadius
@@ -2630,6 +2634,7 @@ struct ContentView: View {
             starDetectionMaxDimension = defaultStarDetectionMaxDimension
             starDetectionPercentage = nil
             alignmentStarCountPreset = .standard
+            alignmentLeastSquaresSolver = .qr
             starTapSelectionMode = .deselect
             starTapSelectionRadius = ProjectEditorState.defaultStarTapSelectionRadius
             detectedStars = []
@@ -2747,6 +2752,7 @@ struct ContentView: View {
         }
         state.detectedStars = detectedStars
         state.alignmentStarCountPreset = alignmentStarCountPreset
+        state.alignmentLeastSquaresSolver = alignmentLeastSquaresSolver
         if starDetectionPercentage != nil, let size = baseImagePixelSize {
             state.starDetectionSensitivity = Double(
                 StarDetectProcessor.maxDimension(
@@ -3219,6 +3225,7 @@ struct ContentView: View {
         let selectedFeather = featherRadius
         let selectedExposure = exposureCompensation
         let selectedAlignmentStarCount = alignmentStarCountLimit
+        let selectedAlignmentLeastSquaresSolver = alignmentLeastSquaresSolver
         let selectedDetectedStars = detectedStars
         let (updates, continuation) = AsyncStream<ImageStackProcessor.Progress>.makeStream()
         let task = Task.detached(priority: .userInitiated) {
@@ -3239,6 +3246,7 @@ struct ContentView: View {
                 brushMaskResolution: brushResolution,
                 starProtection: selectedProtection,
                 alignmentStarCount: selectedAlignmentStarCount,
+                alignmentSolver: selectedAlignmentLeastSquaresSolver,
                 progress: { continuation.yield($0) }
             )
         }
