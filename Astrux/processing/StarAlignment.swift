@@ -96,7 +96,7 @@ nonisolated struct StarAlignment: Sendable {
             guard errors.count == inliers.count else { continue }
             let sorted = errors.sorted()
             let p90 = sorted[Int(ceil(0.9 * Double(sorted.count))) - 1]
-            guard p90 <= 1 else { continue }
+            guard p90.isFinite else { continue }
             if let best, inliers.count < best.matches.count + 3 {
                 guard inliers.count >= best.matches.count,
                     p90 <= min(0.8 * best.validationP90, best.validationP90 - 0.15)
@@ -115,7 +115,7 @@ nonisolated struct StarAlignment: Sendable {
         _ model: Model, matches: [Match], coarse: CGAffineTransform, extent: CGRect, maxCorrection: CGFloat,
         minimumSupport: Int
     ) -> (Mapping, [Match])? {
-        let radius = 1.0
+        let radius = 2.0
         var best: (count: Int, error: Double, mapping: Mapping, inliers: [Match])?
         func consider(_ candidate: Mapping) {
             guard candidate.isClose(to: coarse, within: extent, distance: maxCorrection) else { return }
@@ -134,11 +134,15 @@ nonisolated struct StarAlignment: Sendable {
             {
                 return
             }
-            guard inliers.count >= minimumSupport, spatiallyDistributed(inliers, extent: extent),
-                let (refined, refinedInliers) = fit(model, matches: inliers, coarse: coarse, extent: extent),
-                refinedInliers.count >= minimumSupport, spatiallyDistributed(refinedInliers, extent: extent),
+            guard inliers.count >= minimumSupport, spatiallyDistributed(inliers, extent: extent) else { return }
+            guard let (refined, refinedInliers) = fit(model, matches: inliers, coarse: coarse, extent: extent) else {
+                return
+            }
+            guard refinedInliers.count >= minimumSupport, spatiallyDistributed(refinedInliers, extent: extent),
                 refined.isClose(to: coarse, within: extent, distance: maxCorrection)
-            else { return }
+            else {
+                return
+            }
             best = (inliers.count, sum, refined, refinedInliers)
         }
         if let (initial, _) = fit(model, matches: matches, coarse: coarse, extent: extent) {
@@ -160,7 +164,9 @@ nonisolated struct StarAlignment: Sendable {
                 consider(candidate)
             }
         }
-        guard let best else { return nil }
+        guard let best else {
+            return nil
+        }
         return (best.mapping, best.inliers)
     }
 

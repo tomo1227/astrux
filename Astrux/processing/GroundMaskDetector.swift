@@ -53,11 +53,9 @@ nonisolated enum GroundMaskDetector {
             if #available(iOS 27, macOS 27, *),
                 let bundle = sam3InputResolution.bundleURL
             {
-                return (
-                    try await SAM3GroundMaskDetector.detect(
-                        in: image, resolution: resolution, inputSize: sam3InputResolution.rawValue, bundle: bundle),
-                    .sam3
-                )
+                let mask = try await SAM3GroundMaskDetector.detect(
+                    in: image, resolution: resolution, inputSize: sam3InputResolution.rawValue, bundle: bundle)
+                return (try GroundBrushMask.protectDetectedGround(mask, resolution: resolution), .sam3)
             }
             #endif
             throw Failure.missingModel
@@ -70,7 +68,8 @@ nonisolated enum GroundMaskDetector {
                 forResource: name, withExtension: "aimodel", subdirectory: "SkyWaterModels.bundle")
         {
             do {
-                return (try await predictCoreAI(input, url: url, resolution: resolution), .coreAI)
+                let mask = try await predictCoreAI(input, url: url, resolution: resolution)
+                return (try GroundBrushMask.protectDetectedGround(mask, resolution: resolution), .coreAI)
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
@@ -95,14 +94,13 @@ nonisolated enum GroundMaskDetector {
         guard let logits = prediction.featureValue(for: "logits")?.multiArrayValue,
             logits.shape.map(\.intValue) == outputShape, logits.dataType == .float32
         else { throw Failure.invalidModelOutput }
-        return (
-            try logits.withUnsafeBufferPointer(ofType: Float.self) { buffer in
-                let strides = logits.strides.map(\.intValue)
-                return try groundMask(width: size, height: size, resolution: resolution) { c, x, y in
-                    buffer[c * strides[1] + y * strides[2] + x * strides[3]]
-                }
-            }, .coreML
-        )
+        let mask = try logits.withUnsafeBufferPointer(ofType: Float.self) { buffer in
+            let strides = logits.strides.map(\.intValue)
+            return try groundMask(width: size, height: size, resolution: resolution) { c, x, y in
+                buffer[c * strides[1] + y * strides[2] + x * strides[3]]
+            }
+        }
+        return (try GroundBrushMask.protectDetectedGround(mask, resolution: resolution), .coreML)
     }
 
     #if canImport(CoreAI)

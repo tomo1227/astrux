@@ -3,7 +3,7 @@ import CoreImage
 
 nonisolated enum StarCentroid {
     private static let linearRGB = CGColorSpace(name: CGColorSpace.extendedLinearSRGB)
-    private static let aperture = 14
+    private static let aperture = 7
 
     static func measure(
         in image: CIImage, near seed: CGPoint, searchRadius: CGFloat, context: CIContext
@@ -74,50 +74,74 @@ nonisolated enum StarCentroid {
             let i = y * side + x
             return (4 * light[i] + light[i - 1] + light[i + 1] + light[i - side] + light[i + side]) / 8
         }
-        var peak = (x: half, y: half, value: -Float.infinity)
         let search = Int(ceil(searchRadius))
+        var peaks: [(x: Int, y: Int, value: Float, distance: CGFloat)] = []
         for y in (half - search)...(half + search) {
             for x in (half - search)...(half + search) {
                 let distance = hypot(CGFloat(x - half), CGFloat(y - half))
                 guard distance <= searchRadius else { continue }
                 let value = smoothed(x, y)
-                if value > peak.value { peak = (x, y, value) }
+                guard value - background > max(0.001, 8 * mad) else { continue }
+                let isLocalMaximum = (-1...1).allSatisfy { oy in
+                    (-1...1).allSatisfy { ox in
+                        ox == 0 && oy == 0 || smoothed(x + ox, y + oy) <= value
+                    }
+                }
+                guard isLocalMaximum else { continue }
+                peaks.append((x, y, value, distance))
             }
         }
-        let signal = peak.value - background
-        guard signal > max(0.001, 8 * mad) else { return nil }
-        let threshold = max(4 * mad, 0.12 * signal)
+        peaks.sort {
+            $0.distance == $1.distance ? $0.value > $1.value : $0.distance < $1.distance
+        }
+        for peak in peaks {
+            let signal = peak.value - background
+            let threshold = max(4 * mad, 0.12 * signal)
+            let nearestPeakDistance =
+                peaks.lazy
+                .filter { hypot(CGFloat($0.x - peak.x), CGFloat($0.y - peak.y)) > 2.5 }
+                .map { hypot(CGFloat($0.x - peak.x), CGFloat($0.y - peak.y)) }
+                .min() ?? .infinity
+            let coreRadius = min(
+                CGFloat(aperture),
+                nearestPeakDistance.isFinite ? max(3, nearestPeakDistance * 0.45) : CGFloat(aperture)
+            )
 
-        // Use the connected core, not unrelated bright pixels elsewhere in the cutout.
-        let start = peak.y * side + peak.x
-        guard light[start] - background > threshold else { return nil }
-        var visited = [Bool](repeating: false, count: light.count)
-        var core = [start]
-        visited[start] = true
-        var head = 0
-        var sum = Double.zero
-        var xSum = Double.zero
-        var ySum = Double.zero
-        while head < core.count {
-            let i = core[head]
-            head += 1
-            let (x, y) = (i % side, i / side)
-            let distanceSquared = (x - peak.x) * (x - peak.x) + (y - peak.y) * (y - peak.y)
-            guard distanceSquared < aperture * aperture,
-                rgba[y * rowFloats + columnOffset + 4 * x + 3] > 0.99
-            else { return nil }
-            let weight = Double(light[i] - background - threshold)
-            sum += weight
-            xSum += Double(x) * weight
-            ySum += Double(y) * weight
-            for neighbor in [i - 1, i + 1, i - side, i + side] where !visited[neighbor] {
-                visited[neighbor] = true
-                if light[neighbor] - background > threshold { core.append(neighbor) }
+            // Use the connected core, not unrelated bright pixels elsewhere in the cutout.
+            let start = peak.y * side + peak.x
+            guard light[start] - background > threshold else { continue }
+            var visited = [Bool](repeating: false, count: light.count)
+            var core = [start]
+            visited[start] = true
+            var head = 0
+            var sum = Double.zero
+            var xSum = Double.zero
+            var ySum = Double.zero
+            var validCore = true
+            while head < core.count {
+                let i = core[head]
+                head += 1
+                let (x, y) = (i % side, i / side)
+                let distanceSquared = (x - peak.x) * (x - peak.x) + (y - peak.y) * (y - peak.y)
+                if CGFloat(distanceSquared) >= coreRadius * coreRadius { continue }
+                guard rgba[y * rowFloats + columnOffset + 4 * x + 3] > 0.99 else {
+                    validCore = false
+                    break
+                }
+                let weight = Double(light[i] - background - threshold)
+                sum += weight
+                xSum += Double(x) * weight
+                ySum += Double(y) * weight
+                for neighbor in [i - 1, i + 1, i - side, i + side] where !visited[neighbor] {
+                    visited[neighbor] = true
+                    if light[neighbor] - background > threshold { core.append(neighbor) }
+                }
             }
+            guard validCore, core.count >= 4, sum > 0 else { continue }
+            let center = CGPoint(x: bounds.minX + xSum / sum + 0.5, y: bounds.maxY - ySum / sum - 0.5)
+            guard hypot(center.x - seed.x, center.y - seed.y) <= searchRadius + 1 else { continue }
+            return center
         }
-        guard core.count >= 4, sum > 0 else { return nil }
-        let center = CGPoint(x: bounds.minX + xSum / sum + 0.5, y: bounds.maxY - ySum / sum - 0.5)
-        guard hypot(center.x - seed.x, center.y - seed.y) <= searchRadius + 1 else { return nil }
-        return center
+        return nil
     }
 }

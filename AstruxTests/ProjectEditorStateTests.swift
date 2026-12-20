@@ -156,6 +156,23 @@ struct ProjectEditorStateTests {
             #expect(reloaded.projects.map(\.id) == [project.id])
             #expect(reloaded.appSettings.defaultProjectNamePrefix == "Astrux")
         }
+
+        @Test func persistsHighResolutionGroundMask() throws {
+            let suite = UUID().uuidString
+            let defaults = try #require(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+
+            var project = StackProject.makeDefault(name: "High-resolution mask")
+            let resolution = SAM3InputResolution.full.rawValue
+            project.editorState.groundBrushMask = [UInt8](repeating: 255, count: resolution * resolution)
+            let store = ProjectStore(defaults: defaults)
+            store.projects = [project]
+
+            let reloaded = ProjectStore(defaults: defaults)
+            let mask = try #require(reloaded.projects.first?.editorState.groundBrushMask)
+            #expect(mask == project.editorState.groundBrushMask)
+            #expect(GroundBrushMask.resolution(of: mask) == resolution)
+        }
     }
 
     @MainActor

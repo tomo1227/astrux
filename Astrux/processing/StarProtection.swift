@@ -9,6 +9,7 @@ nonisolated struct StarProtection: Codable, Sendable, Equatable {
         case eccentricity = "離心率"
         case hfd = "HFD"
         case quality = "Quality（星数 / HFD）"
+        case alignment = "位置合わせ精度（P90）"
         case rank = "Rank（SNR・FWHM・星数）"
         case custom = "カスタム評価式"
 
@@ -68,5 +69,6 @@ nonisolated struct StarProtection: Codable, Sendable, Equatable {
     var horizon: Horizon = .standard
     var freezeGround = true
 
-    var needsQuality: Bool { (!metrics.isEmpty && keepPercent < 100) || weighting != .none }
+    var performsAutomaticSelection: Bool { !metrics.isEmpty && keepPercent < 100 }
+    var needsQuality: Bool { performsAutomaticSelection || weighting != .none }
 }

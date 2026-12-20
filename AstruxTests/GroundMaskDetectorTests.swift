@@ -4,6 +4,7 @@ import Testing
 
 @testable import Astrux
 
+@Suite(.serialized)
 struct GroundMaskDetectorTests {
     @Test func brushConnectsDistantSamplesAndErasesContinuously() {
         let resolution = 101
@@ -49,6 +50,114 @@ struct GroundMaskDetectorTests {
         #expect(restored.groundBrushMask[383 * 384] == 255)
         #expect(restored.groundBrushMask[383] == 90)
         #expect(restored.groundBrushMask[0] == 0)
+    }
+
+    @MainActor
+    @Test(arguments: [336, 384, 672, 1008])
+    func masksRetainResolutionAcrossEditingAndProjectRestore(resolution: Int) throws {
+        var mask = [UInt8](repeating: 0, count: resolution * resolution)
+        let point = CGPoint(x: 0, y: 0)
+        GroundBrushMask.paint(
+            &mask, resolution: resolution, from: point, to: point,
+            aspectRatio: 1, radius: 0.02, strength: 1, erase: false)
+        #expect(mask[0] == 255)
+        #expect(GroundBrushMask.resolution(of: mask) == resolution)
+
+        var state = ProjectEditorState()
+        state.hasAppliedSingleRotation = true
+        state.groundBrushMask = mask
+        let data = try JSONEncoder().encode(state)
+        let decoded = try JSONDecoder().decode(ProjectEditorState.self, from: data)
+        let savedResolution = try #require(GroundBrushMask.resolution(of: decoded.groundBrushMask))
+        let restored = decoded.restoredInOriginalOrientation(brushMaskResolution: savedResolution)
+        #expect(restored.groundBrushMask.count == resolution * resolution)
+        #expect(restored.groundBrushMask[(resolution - 1) * resolution] == 255)
+        #expect(restored.groundBrushMask[0] == 0)
+        #expect(
+            ImageStackProcessor.makeGroundMask(
+                extent: CGRect(x: 0, y: 0, width: 64, height: 64),
+                groundBrushMask: restored.groundBrushMask, brushMaskResolution: savedResolution) != nil)
+    }
+
+    @Test func maskResolutionRejectsNonSquareMasks() {
+        #expect(GroundBrushMask.resolution(of: []) == nil)
+        #expect(GroundBrushMask.resolution(of: [0]) == nil)
+        #expect(GroundBrushMask.resolution(of: [0, 0, 0]) == nil)
+    }
+
+    @Test(arguments: [336, 672, 1008])
+    func automaticMaskProtectsGroundWithoutFillingSkyGaps(resolution: Int) throws {
+        let center = resolution / 2
+        var mask = [UInt8](repeating: 0, count: resolution * resolution)
+        mask[center * resolution + center] = 128
+        mask[center * resolution + center + 1] = 16
+        mask[center * resolution + center + 5] = 32
+
+        let protected = try GroundBrushMask.protectDetectedGround(mask, resolution: resolution)
+        #expect(protected[center * resolution + center] == 255)
+        #expect(protected[(center - 1) * resolution + center - 1] == 0)
+        #expect(protected[(center + 1) * resolution + center + 1] == 0)
+        #expect(protected[center * resolution + center + 1] == 0)
+        #expect(protected[center * resolution + center + 2] == 0)
+        #expect(protected[center * resolution + center + 5] == 0)
+        #expect(protected[0] == 0)
+    }
+
+    @Test func automaticMaskPreservesEmptyAndFullMasks() throws {
+        for value: UInt8 in [0, 255] {
+            let mask = [UInt8](repeating: value, count: 16)
+            #expect(try GroundBrushMask.protectDetectedGround(mask, resolution: 4) == mask)
+        }
+    }
+
+    @Test func automaticMaskRemovesFaintHazeWithoutRemovingStrongerGround() throws {
+        let mask: [UInt8] = [
+            0, 1, 8, 9,
+            47, 16, 48, 127,
+            0, 8, 128, 255,
+            0, 0, 0, 0,
+        ]
+        let protected = try GroundBrushMask.protectDetectedGround(mask, resolution: 4)
+        #expect(protected[0] == 0)
+        #expect(protected[1] == 0)
+        #expect(protected[2] == 0)
+        #expect(protected[3] == 0)
+        #expect(protected[4] == 0)
+        #expect(protected[5] == 0)
+        #expect(protected[6] >= 96)
+        #expect(protected[10] == 255)
+        #expect(protected[11] == 255)
+    }
+
+    @Test func automaticMaskRemovesWeakValuesEvenNextToGround() throws {
+        let resolution = 32
+        var mask = [UInt8](repeating: 0, count: resolution * resolution)
+        for y in 2..<6 {
+            for x in 2..<6 {
+                mask[y * resolution + x] = 47
+            }
+        }
+        mask[20 * resolution + 20] = 48
+        mask[20 * resolution + 21] = 47
+        mask[20 * resolution + 22] = 16
+        mask[20 * resolution + 23] = 0
+        let protected = try GroundBrushMask.protectDetectedGround(mask, resolution: resolution)
+        #expect(protected[3 * resolution + 3] == 0)
+        #expect(protected[20 * resolution + 20] >= 96)
+        #expect(protected[20 * resolution + 21] == 0)
+        #expect(protected[20 * resolution + 22] == 0)
+        #expect(protected[20 * resolution + 23] == 0)
+    }
+
+    @Test func automaticMaskDoesNotExpandIntoSkyAtImageCorners() throws {
+        let resolution = 336
+        var mask = [UInt8](repeating: 0, count: resolution * resolution)
+        mask[0] = 128
+        let protected = try GroundBrushMask.protectDetectedGround(mask, resolution: resolution)
+        #expect(protected[0] == 255)
+        #expect(protected[resolution + 1] == 0)
+        #expect(protected[2] == 0)
+        #expect(protected[2 * resolution] == 0)
     }
 
     @Test func stackingInterpolatesMaskBoundaries() throws {
@@ -150,6 +259,65 @@ struct GroundMaskDetectorTests {
         }
     }
 
+    @Test func sam3RefinesBoundaryWithoutChangingUniformRegions() throws {
+        let resolution = 32
+        let original = (0..<(resolution * resolution)).map { index in
+            UInt8(index / resolution < 16 ? 0 : 255)
+        }
+        let tiles = SAM3GroundMaskDetector.boundaryTiles(mask: original, resolution: resolution)
+        let top = try #require(tiles.first { $0.coreX.lowerBound == 8 && $0.coreY.lowerBound == 8 })
+        let bottom = try #require(tiles.first { $0.coreX.lowerBound == 8 && $0.coreY.lowerBound == 16 })
+        var accumulator = SAM3GroundMaskDetector.RefinementAccumulator(mask: original, resolution: resolution)
+        try accumulator.add([UInt8](repeating: 255, count: 16 * 16), maskResolution: 16, tile: top)
+        try accumulator.add([UInt8](repeating: 0, count: 16 * 16), maskResolution: 16, tile: bottom)
+        let result = accumulator.result()
+        #expect(result[14 * resolution + 12] == 255)
+        #expect(result[17 * resolution + 12] == 0)
+        #expect(result[15 * resolution + 12] == 128)
+        #expect(result[16 * resolution + 12] == 128)
+        #expect(result[12 * resolution + 12] == 0)
+        #expect(result[20 * resolution + 12] == 255)
+        let crop = top.imageRect(in: CGRect(x: 10, y: 20, width: 320, height: 160), resolution: resolution)
+        #expect(crop == CGRect(x: 50, y: 80, width: 160, height: 80))
+    }
+
+    @Test func sam3DoesNotRefineUniformMasks() {
+        for value: UInt8 in [0, 255] {
+            #expect(
+                SAM3GroundMaskDetector.boundaryTiles(mask: [UInt8](repeating: value, count: 64), resolution: 8).isEmpty)
+        }
+    }
+
+    @Test func sam3RefinedTileMapsImageCoordinatesWithoutFlipping() throws {
+        let resolution = 32
+        let original = (0..<(resolution * resolution)).map { index in
+            UInt8(index / resolution < 16 ? 0 : 255)
+        }
+        let tile = try #require(
+            SAM3GroundMaskDetector.boundaryTiles(mask: original, resolution: resolution)
+                .first { $0.coreX.lowerBound == 8 && $0.coreY.lowerBound == 8 })
+        let detailed = (0..<256).map { UInt8($0) }
+        var accumulator = SAM3GroundMaskDetector.RefinementAccumulator(mask: original, resolution: resolution)
+        try accumulator.add(detailed, maskResolution: 16, tile: tile)
+        let result = accumulator.result()
+        #expect(result[14 * resolution + 12] == detailed[10 * 16 + 8])
+        #expect(result[14 * resolution + 13] == detailed[10 * 16 + 9])
+    }
+
+    @Test func sam3DoesNotTurnIsolatedNoiseIntoLargeSkyArtifact() throws {
+        let resolution = 64
+        var original = [UInt8](repeating: 0, count: resolution * resolution)
+        original[0] = 255
+        let tile = try #require(
+            SAM3GroundMaskDetector.boundaryTiles(mask: original, resolution: resolution)
+                .first { $0.coreX.lowerBound == 0 && $0.coreY.lowerBound == 0 })
+        var accumulator = SAM3GroundMaskDetector.RefinementAccumulator(mask: original, resolution: resolution)
+        try accumulator.add([UInt8](repeating: 255, count: 32 * 32), maskResolution: 32, tile: tile)
+        let result = accumulator.result()
+        #expect(result[2 * resolution + 2] < 32)
+        #expect(result[8 * resolution + 8] == 0)
+    }
+
     #if os(macOS)
     @Test(arguments: GroundDetectionModel.allCases.filter { $0.unavailabilityReason == nil })
     func bundledModelSeparatesSkyAndGroundInNightPhoto(model: GroundDetectionModel) async throws {
@@ -183,17 +351,18 @@ struct GroundMaskDetectorTests {
         #expect(result.mask.contains { $0 > 0 && $0 < 255 })
     }
 
-    @Test(arguments: SAM3InputResolution.allCases.filter { $0.bundleURL != nil })
+    @Test(.serialized, arguments: SAM3InputResolution.allCases.filter { $0.bundleURL != nil })
     func sam3ModelUsesSelectedInputResolution(size: SAM3InputResolution) async throws {
         guard GroundDetectionModel.sam3.unavailabilityReason == nil else { return }
         let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let image = try #require(CIImage(contentsOf: root.appending(path: "testdata/stack/img1.jpg")))
+        let resolution = size.rawValue
         let result = try await GroundMaskDetector.detect(
-            in: image, resolution: 128, model: .sam3, sam3InputResolution: size)
+            in: image, resolution: resolution, model: .sam3, sam3InputResolution: size)
         #expect(result.engine == .sam3)
-        try #require(result.mask.count == 128 * 128)
-        #expect(result.mask[16 * 128 + 64] < 64)
-        #expect(result.mask[116 * 128 + 64] > 192)
+        try #require(result.mask.count == resolution * resolution)
+        #expect(result.mask[(resolution / 8) * resolution + resolution / 2] < 64)
+        #expect(result.mask[(resolution * 29 / 32) * resolution + resolution / 2] > 192)
     }
 
     @Test func sam3RejectsMissingSelectedResolution() async throws {
@@ -207,6 +376,23 @@ struct GroundMaskDetectorTests {
     }
 
     #if canImport(CoreAI) && arch(arm64)
+    @available(macOS 27, *)
+    @Test func sam3DetectionProtectsTheModelBoundary() async throws {
+        guard let bundle = SAM3InputResolution.small.bundleURL else { return }
+        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let image = try #require(CIImage(contentsOf: root.appending(path: "testdata/stack/img1.jpg")))
+        let resolution = SAM3InputResolution.small.rawValue
+        let rawMask = try await SAM3GroundMaskDetector.detect(
+            in: image, resolution: resolution, inputSize: resolution, bundle: bundle, refineBoundaries: false)
+        let result = try await GroundMaskDetector.detect(
+            in: image, resolution: resolution, model: .sam3, sam3InputResolution: .small)
+        let previous = try GroundBrushMask.protectDetectedGround(rawMask, resolution: resolution)
+        #expect(result.mask.count == previous.count)
+        #expect(result.mask != previous)
+        #expect(result.mask[resolution / 2] < 32)
+        #expect(result.mask[(resolution - 1) * resolution + resolution / 2] > 223)
+    }
+
     @available(macOS 27, *)
     @Test func sam3RejectsModelWithWrongInputResolution() async throws {
         guard let bundle = SAM3InputResolution.small.bundleURL else { return }

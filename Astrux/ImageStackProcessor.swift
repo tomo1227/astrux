@@ -84,7 +84,7 @@ nonisolated struct ImageStackProcessor {
         brushMaskResolution: Int,
         starProtection savedProtection: StarProtection = StarProtection(),
         progress: @Sendable (Progress) -> Void = { _ in }
-    ) throws -> (image: StackImage, linearImage: LinearStackImage, alignedFrameCount: Int)? {
+    ) throws -> (image: StackImage, linearImage: LinearStackImage, includedFrameCount: Int)? {
         progress(.aligning(fraction: 0))
         try Task.checkCancellation()
         var starProtection = savedProtection
@@ -105,15 +105,16 @@ nonisolated struct ImageStackProcessor {
         let sourceSkyMask = sourceGroundMask.map { invertMask($0, extent: sourceExtent) }
         let groundMask = sourceGroundMask.map { $0.transformed(by: upscale).cropped(to: targetExtent) }
         let skyMask = groundMask.map { invertMask($0, extent: targetExtent) }
-        let fractionalCoverage = scale > 1
+        let maskedSkyCoverage = scale == 1 && sourceSkyMask != nil && starProtection.horizon == .standard
+        let fractionalCoverage = scale > 1 || maskedSkyCoverage
         guard
             let aligned = protectedSky(
                 preparedImages, skyMask: sourceSkyMask, context: context, extent: sourceExtent,
                 sampling: sampling, options: starProtection,
-                progress: { progress(.aligning(fraction: $0)) })
+                progress: { progress(.aligning(fraction: $0 * 0.8)) })
         else { return nil }
         try Task.checkCancellation()
-        progress(.aligning(fraction: 1))
+        progress(.aligning(fraction: 0.9))
 
         guard
             let sky = StackBackgroundNormalizer.normalize(
@@ -122,6 +123,7 @@ nonisolated struct ImageStackProcessor {
             )
         else { return nil }
         try Task.checkCancellation()
+        progress(.aligning(fraction: 0.95))
 
         let ground: (images: [CIImage], weights: [Float])?
         if let groundMask {
@@ -137,6 +139,8 @@ nonisolated struct ImageStackProcessor {
         } else {
             ground = nil
         }
+        try Task.checkCancellation()
+        progress(.aligning(fraction: 0.98))
         let (softenedSkyMask, finalBlend) = horizonBlend(
             skyMask: skyMask, horizon: starProtection.horizon, policy: blendPolicy,
             featherRadius: featherRadius, scale: scale, extent: targetExtent)
@@ -149,7 +153,8 @@ nonisolated struct ImageStackProcessor {
         let width = Int(targetExtent.width)
         let height = Int(targetExtent.height)
         let skyStripHeight = StackMemoryPlanner.workingStripHeight(
-            width: width, height: height, frameCount: sky.images.count, mode: effectiveSkyMode)
+            width: width, height: height, frameCount: sky.images.count, mode: effectiveSkyMode,
+            preserveCoverage: maskedSkyCoverage)
         let groundStripHeight = ground.flatMap {
             StackMemoryPlanner.workingStripHeight(
                 width: width, height: height, frameCount: $0.images.count, mode: groundMode)
@@ -159,6 +164,8 @@ nonisolated struct ImageStackProcessor {
         #else
         let stripHeightLimit: Int? = nil
         #endif
+        try Task.checkCancellation()
+        progress(.aligning(fraction: 1))
         progress(.combining(fraction: 0, skyFrameCount: aligned.images.count))
         let rendered = StackPixelCombiner.renderImage(
             extent: targetExtent,
@@ -173,7 +180,7 @@ nonisolated struct ImageStackProcessor {
                         let combined = StackPixelCombiner.combine(
                             sky.images, weights: skyWeights, mode: effectiveSkyMode, percentile: percentile,
                             sigma: sigmaClipSigma, extent: bounds, context: context,
-                            fractionalCoverage: fractionalCoverage)
+                            fractionalCoverage: fractionalCoverage, preserveCoverage: maskedSkyCoverage)
                     else { return nil }
                     return aligned.fallback.map { combined.composited(over: $0.cropped(to: bounds)) } ?? combined
                 }
@@ -182,7 +189,20 @@ nonisolated struct ImageStackProcessor {
                 let hard =
                     finalBlend == .luminanceGuidedBlend
                     ? StackPixelCombiner.maskExtrema(skyMask, bounds: bounds, context: context) : soft
-                if soft?.min == 1, hard?.min == 1 { return combineSky() }
+                var stackedSky: CIImage?
+                if soft?.min == 1, hard?.min == 1 {
+                    guard let combined = combineSky() else { return nil }
+                    guard maskedSkyCoverage else { return combined }
+                    let alpha = CIFilter.colorMatrix()
+                    alpha.inputImage = combined
+                    alpha.rVector = CIVector(x: 0, y: 0, z: 0, w: 1)
+                    if let image = alpha.outputImage,
+                        StackPixelCombiner.maskExtrema(image, bounds: bounds, context: context)?.min == 1
+                    {
+                        return combined
+                    }
+                    stackedSky = combined
+                }
                 guard
                     let groundImage = StackPixelCombiner.combine(
                         ground.images, weights: ground.weights, mode: groundMode, percentile: percentile,
@@ -193,9 +213,9 @@ nonisolated struct ImageStackProcessor {
                     return finalBlend == .exposureMerge
                         ? adjustGroundExposure(groundImage, compensation: exposureCompensation) : groundImage
                 }
-                guard let stackedSky = combineSky() else { return nil }
+                guard let skyImage = stackedSky ?? combineSky() else { return nil }
                 return blendSkyAndGround(
-                    sky: stackedSky, ground: groundImage, skyMask: skyMask, softenedSkyMask: softenedSkyMask,
+                    sky: skyImage, ground: groundImage, skyMask: skyMask, softenedSkyMask: softenedSkyMask,
                     policy: finalBlend, exposureCompensation: exposureCompensation, extent: bounds
                 )
             }
@@ -273,32 +293,57 @@ nonisolated struct ImageStackProcessor {
         else { return nil }
         let estimates = [nil] + registration.estimates
         let indices = images.indices.filter { index in
-            !options.excludedFrames.contains(index) && (index == 0 || estimates[index] != nil)
+            !options.excludedFrames.contains(index)
+                && (index == 0 || estimates[index] != nil)
         }
         guard
             let selection = selectSkyFrames(
                 images, estimates: estimates, eligible: indices,
                 options: options, context: context), selection.count >= 2
         else { return nil }
+        let scale = sampling.scale
         let warped = selection.compactMap { index, _ -> CIImage? in
             let source =
                 options.horizon == .accuracy && skyMask != nil
                 ? maskSky(images[index], using: skyMask, extent: extent) : images[index]
             guard let source else { return nil }
-            return StackResampler.warp(
-                source, alignment: estimates[index], extent: extent,
-                sampling: sampling, reduceDistortion: options.reduceDistortion)
+            guard
+                let aligned = StackResampler.warp(
+                    source, alignment: estimates[index], extent: extent,
+                    sampling: sampling, reduceDistortion: options.reduceDistortion)
+            else { return nil }
+            guard let skyMask, options.horizon == .standard else { return aligned }
+            guard
+                let alignedSkyMask = StackResampler.warp(
+                    skyMask, alignment: estimates[index], extent: extent,
+                    sampling: .automatic, reduceDistortion: options.reduceDistortion)
+            else { return nil }
+            let targetExtent = extent.applying(CGAffineTransform(scaleX: scale, y: scale))
+            // Fade only near the unmasked sky so the moving foreground does not bleed into it.
+            let mask = CIFilter.colorMatrix()
+            mask.inputImage = alignedSkyMask
+            mask.rVector = CIVector(x: 20, y: 0, z: 0, w: 0)
+            mask.gVector = CIVector(x: 0, y: 20, z: 0, w: 0)
+            mask.bVector = CIVector(x: 0, y: 0, z: 20, w: 0)
+            mask.biasVector = CIVector(x: -19, y: -19, z: -19, w: 0)
+            guard let adjustedMask = mask.outputImage else { return nil }
+            let clamp = CIFilter.colorClamp()
+            clamp.inputImage = adjustedMask
+            guard let clampedMask = clamp.outputImage else { return nil }
+            let targetMask = clampedMask.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+            return maskSky(aligned, using: targetMask, extent: targetExtent)
         }
         guard warped.count == selection.count else { return nil }
-        let scale = sampling.scale
         let firstIndex = selection[0].0
         let fallback =
-            options.horizon == .accuracy && skyMask != nil || scale > 1
+            scale > 1
             ? StackResampler.warp(
                 images[firstIndex], alignment: estimates[firstIndex], extent: extent,
                 sampling: .automatic, reduceDistortion: false
             )?.transformed(by: CGAffineTransform(scaleX: scale, y: scale)) : nil
-        return ProtectedSky(images: warped, weights: selection.map(\.1), fallback: fallback)
+        return ProtectedSky(
+            images: warped, weights: selection.map(\.1), fallback: fallback
+        )
     }
 
     private static func maskSky(_ image: CIImage, using mask: CIImage?, extent: CGRect) -> CIImage? {
@@ -317,9 +362,24 @@ nonisolated struct ImageStackProcessor {
         let referenceStars =
             estimates.compactMap { $0 }.max { $0.matches.count < $1.matches.count }?
             .matches.map(\.reference) ?? []
+        let alignmentErrors = estimates.compactMap { $0?.validationP90 }.sorted()
+        let referenceAlignmentError = alignmentErrors.isEmpty ? nil : alignmentErrors[alignmentErrors.count / 2]
         let measured = eligible.compactMap { index -> (Int, StackFrameQuality)? in
             let stars = estimates[index]?.matches.map(\.moving) ?? referenceStars
-            return StackFrameQuality.measure(images[index], at: stars, context: context).map { (index, $0) }
+            let alignmentP90 =
+                estimates[index]?.validationP90 ?? (index == 0 ? referenceAlignmentError : nil)
+            return StackFrameQuality.measure(
+                images[index], at: stars, context: context, alignmentP90: alignmentP90.map { Float($0) }
+            ).map { (index, $0) }
+        }
+        guard options.performsAutomaticSelection else {
+            let measuredByIndex = Dictionary(uniqueKeysWithValues: measured)
+            let weights = measured.map { $0.1.weight(options.weighting) }
+            let maximum = weights.max() ?? 1
+            return eligible.map { index in
+                let weight = measuredByIndex[index]?.weight(options.weighting) ?? maximum
+                return (index, max(0.001, weight / maximum))
+            }
         }
         guard measured.count >= 2 else { return nil }
         let selected = StackFrameQuality.select(measured.map(\.1), using: options).map { measured[$0] }
@@ -417,6 +477,21 @@ nonisolated struct ImageStackProcessor {
         return CGAffineTransform(scaleX: scale, y: scale)
     }
 
+    private static func alignmentSeeds(
+        sequential: CGAffineTransform?, adjacentPairs: [StarAlignment.Match]?,
+        direct: CGAffineTransform?, directPairs: [StarAlignment.Match]?
+    ) -> [(transform: CGAffineTransform, correspondences: [StarAlignment.Match]?)] {
+        var seeds: [(transform: CGAffineTransform, correspondences: [StarAlignment.Match]?)] = []
+        if let sequential {
+            seeds.append((sequential, adjacentPairs))
+        }
+        if let direct {
+            seeds.append((direct, directPairs))
+        }
+        seeds.append((.identity, nil))
+        return seeds
+    }
+
     private static func registerImages(
         reference: CIImage, moving: ArraySlice<CIImage>, skyMask: CIImage?, context: CIContext, extent: CGRect,
         progress: (Double) -> Void = { _ in }
@@ -439,7 +514,7 @@ nonisolated struct ImageStackProcessor {
             return (referenceStars.count, Array(repeating: nil, count: moving.count))
         }
         let registration = StarRegistration(reference: referenceStars, tolerance: Float(2 / scale))
-        let radius = min(16, max(4, 2 / scale))
+        let radius = min(32, max(4, 4 / scale))
         let fineScale = min(1, 2048 / max(extent.width, extent.height))
         let fineShrink = CGAffineTransform(scaleX: fineScale, y: fineScale)
         let fineBounds = extent.applying(fineShrink).integral
@@ -462,28 +537,106 @@ nonisolated struct ImageStackProcessor {
         }
         var estimates: [StarAlignment?] = []
         estimates.reserveCapacity(moving.count)
+        var previousStars = referenceStars
+        var previousToReference = CGAffineTransform.identity
+        var previousAlignment: StarAlignment?
+
+        func affineApproximation(project: (CGPoint) -> CGPoint) -> CGAffineTransform {
+            let center = CGPoint(x: extent.midX, y: extent.midY)
+            let origin = project(center)
+            let x = project(CGPoint(x: center.x + 1, y: center.y))
+            let y = project(CGPoint(x: center.x, y: center.y + 1))
+            let a = x.x - origin.x
+            let b = x.y - origin.y
+            let c = y.x - origin.x
+            let d = y.y - origin.y
+            return CGAffineTransform(
+                a: a, b: b, c: c, d: d,
+                tx: origin.x - a * center.x - c * center.y,
+                ty: origin.y - b * center.x - d * center.y
+            )
+        }
+
+        func affineApproximation(of alignment: StarAlignment) -> CGAffineTransform {
+            affineApproximation(project: alignment.project)
+        }
+
+        func isBetter(_ candidate: StarAlignment, than current: StarAlignment?) -> Bool {
+            guard let current else { return true }
+            return candidate.validationP90 < current.validationP90
+                || (candidate.validationP90 == current.validationP90
+                    && candidate.matches.count > current.matches.count)
+        }
+
         for (index, image) in moving.enumerated() {
             guard !Task.isCancelled else { return nil }
-            // With a fixed camera, the same coordinates are a useful seed even when triangle matching fails.
-            let seed = registration.estimate(moving: stars(in: image))?.matrix ?? .identity
-            let inverse = seed.inverted()
-            let sources = StarCentroid.measure(
-                in: image, near: referenceCentroids.map { $0.applying(inverse) },
-                searchRadius: radius, context: context
-            )
-            var pairs: [StarAlignment.Match] = []
-            for (target, source) in zip(referenceCentroids, sources) {
-                guard !Task.isCancelled else { return nil }
-                guard
-                    let source,
-                    !pairs.contains(where: {
-                        hypot($0.reference.x - target.x, $0.reference.y - target.y) < 1
-                            || hypot($0.moving.x - source.x, $0.moving.y - source.y) < 1
-                    })
-                else { continue }
-                pairs.append(.init(reference: target, moving: source))
+            let movingStars = stars(in: image)
+            let adjacentEstimate = StarRegistration(reference: previousStars, tolerance: Float(2 / scale))
+                .estimate(moving: movingStars)
+            let sequentialSeed = adjacentEstimate.map { adjacent in
+                if let previousAlignment {
+                    return affineApproximation {
+                        previousAlignment.project($0.applying(adjacent.matrix))
+                    }
+                }
+                return adjacent.matrix.concatenating(previousToReference)
             }
-            estimates.append(StarAlignment.refine(pairs, coarse: seed, extent: extent, searchRadius: radius))
+            let directEstimate = registration.estimate(moving: movingStars)
+            let directSeed = directEstimate?.matrix
+            let adjacentPairs = adjacentEstimate?.matches.map {
+                StarAlignment.Match(
+                    reference: previousAlignment?.project($0.reference)
+                        ?? $0.reference.applying(previousToReference),
+                    moving: $0.moving
+                )
+            }
+            let directPairs = directEstimate?.matches.map {
+                StarAlignment.Match(reference: $0.reference, moving: $0.moving)
+            }
+            let seeds = alignmentSeeds(
+                sequential: sequentialSeed, adjacentPairs: adjacentPairs, direct: directSeed, directPairs: directPairs)
+            var estimate: StarAlignment?
+            for candidate in seeds {
+                let seed = candidate.transform
+                let inverse = seed.inverted()
+                let sources = StarCentroid.measure(
+                    in: image, near: referenceCentroids.map { $0.applying(inverse) },
+                    searchRadius: radius, context: context
+                )
+                var pairs: [StarAlignment.Match] = []
+                for (target, source) in zip(referenceCentroids, sources) {
+                    guard !Task.isCancelled else { return nil }
+                    guard
+                        let source,
+                        !pairs.contains(where: {
+                            hypot($0.reference.x - target.x, $0.reference.y - target.y) < 1
+                                || hypot($0.moving.x - source.x, $0.moving.y - source.y) < 1
+                        })
+                    else { continue }
+                    pairs.append(.init(reference: target, moving: source))
+                }
+                if let refined = StarAlignment.refine(pairs, coarse: seed, extent: extent, searchRadius: radius) {
+                    if isBetter(refined, than: estimate) { estimate = refined }
+                }
+                if let correspondences = candidate.correspondences,
+                    let refined = StarAlignment.refine(
+                        correspondences, coarse: seed, extent: extent, searchRadius: radius)
+                {
+                    if isBetter(refined, than: estimate) { estimate = refined }
+                }
+            }
+            estimates.append(estimate)
+            if let estimate {
+                previousToReference = affineApproximation(of: estimate)
+                previousAlignment = estimate
+            } else if let sequentialSeed {
+                previousToReference = sequentialSeed
+                previousAlignment = nil
+            } else if let directSeed {
+                previousToReference = directSeed
+                previousAlignment = nil
+            }
+            previousStars = movingStars
             progress(0.2 + 0.8 * Double(index + 1) / Double(moving.count))
         }
         guard !Task.isCancelled else { return nil }
@@ -692,24 +845,25 @@ nonisolated struct ImageStackProcessor {
         exposureCompensation: Double,
         extent: CGRect
     ) -> CIImage {
+        let opaqueSky = sky.composited(over: ground).cropped(to: extent)
         switch policy {
         case .hardMask, .alphaBlend, .featherBlend:
             let blend = CIFilter.blendWithMask()
-            blend.inputImage = sky
+            blend.inputImage = opaqueSky
             blend.backgroundImage = ground
             blend.maskImage = softenedSkyMask
-            return (blend.outputImage ?? sky).cropped(to: extent)
+            return (blend.outputImage ?? opaqueSky).cropped(to: extent)
 
         case .exposureMerge:
             let blend = CIFilter.blendWithMask()
-            blend.inputImage = sky
+            blend.inputImage = opaqueSky
             blend.backgroundImage = adjustGroundExposure(ground, compensation: exposureCompensation)
             blend.maskImage = softenedSkyMask
-            return (blend.outputImage ?? sky).cropped(to: extent)
+            return (blend.outputImage ?? opaqueSky).cropped(to: extent)
 
         case .luminanceGuidedBlend:
             let grayscale = CIFilter.colorControls()
-            grayscale.inputImage = sky
+            grayscale.inputImage = opaqueSky
             grayscale.saturation = 0
 
             let boosted = CIFilter.gammaAdjust()
@@ -725,10 +879,10 @@ nonisolated struct ImageStackProcessor {
             let finalMask = (guide.outputImage ?? skyMask).cropped(to: extent)
 
             let blend = CIFilter.blendWithMask()
-            blend.inputImage = sky
+            blend.inputImage = opaqueSky
             blend.backgroundImage = ground
             blend.maskImage = finalMask
-            return (blend.outputImage ?? sky).cropped(to: extent)
+            return (blend.outputImage ?? opaqueSky).cropped(to: extent)
         }
 
     }

@@ -106,7 +106,7 @@ nonisolated enum StackPixelCombiner {
 
     static func combine(
         _ images: [CIImage], weights: [Float], mode: StackMode, percentile: Double, sigma: Double,
-        extent: CGRect, context: CIContext, fractionalCoverage: Bool = false,
+        extent: CGRect, context: CIContext, fractionalCoverage: Bool = false, preserveCoverage: Bool = false,
         memoryBudget: Int? = nil, workerLimit: Int? = nil
     ) -> CIImage? {
         let usesFrameWeights = mode == .weightedMean || mode == .drizzleIntegration
@@ -114,7 +114,8 @@ nonisolated enum StackPixelCombiner {
             !extent.isEmpty, !extent.isInfinite, extent == extent.integral,
             percentile.isFinite, sigma.isFinite,
             !usesFrameWeights || weights.allSatisfy({ $0.isFinite && $0 > 0 }),
-            mode != .drizzleIntegration || fractionalCoverage
+            mode != .drizzleIntegration || fractionalCoverage,
+            !preserveCoverage || fractionalCoverage
         else { return nil }
 
         let width = Int(extent.width)
@@ -128,7 +129,7 @@ nonisolated enum StackPixelCombiner {
         guard
             let plan = StackMemoryPlanner.plan(
                 width: width, height: height, frameCount: images.count, mode: mode,
-                budget: budget, workerLimit: workerLimit)
+                preserveCoverage: preserveCoverage, budget: budget, workerLimit: workerLimit)
         else { return nil }
         let stripSize = plan.tileHeight * stride
         let inputCount = streaming ? stripSize : stripSize * images.count
@@ -146,6 +147,7 @@ nonisolated enum StackPixelCombiner {
             ) { worker, workerCount in
                 var inputs = [Float](repeating: 0, count: inputCount)
                 var tileOutput = [Float](repeating: 0, count: stripSize)
+                var coverage = [Float](repeating: 0, count: streaming && preserveCoverage ? stripSize / 4 : 0)
                 var samples = [SIMD3<Float>](repeating: .zero, count: streaming ? 0 : images.count)
                 var channel = [Float](repeating: 0, count: streaming ? 0 : images.count)
                 var scratch = [Float](repeating: 0, count: streaming ? 0 : images.count)
@@ -162,8 +164,8 @@ nonisolated enum StackPixelCombiner {
                             combineStreamingStrip(
                                 images, weights: weights, mode: mode, bounds: bounds, context: context,
                                 stride: stride, componentCount: rows * stride, minimumAlpha: minimumAlpha,
-                                fractionalCoverage: fractionalCoverage, cancellation: cancellation,
-                                input: &inputs, output: &tileOutput
+                                fractionalCoverage: fractionalCoverage, preserveCoverage: preserveCoverage,
+                                cancellation: cancellation, input: &inputs, output: &tileOutput, coverage: &coverage
                             )
                         else { return false }
                     } else {
@@ -186,21 +188,24 @@ nonisolated enum StackPixelCombiner {
                             for column in Swift.stride(from: 0, to: stride, by: 4) {
                                 let offset = row * stride + column
                                 var count = 0
+                                var maximumCoverage: Float = 0
                                 for index in images.indices {
                                     let i = index * stripSize + offset
                                     let alpha = inputs[i + 3]
                                     guard alpha >= minimumAlpha, let rgb = sampleRGB(inputs, at: i, alpha: alpha)
                                     else { continue }
                                     samples[count] = rgb
+                                    maximumCoverage = max(maximumCoverage, min(alpha, 1))
                                     count += 1
                                 }
                                 let rgb = combineSamples(
                                     samples, count: count, channel: &channel, scratch: &scratch,
                                     mode: mode, percentile: p, sigma: k, esdCritical: critical)
-                                tileOutput[offset] = rgb.x
-                                tileOutput[offset + 1] = rgb.y
-                                tileOutput[offset + 2] = rgb.z
-                                tileOutput[offset + 3] = count > 0 ? 1 : 0
+                                let alpha = preserveCoverage ? maximumCoverage : (count > 0 ? 1 : 0)
+                                tileOutput[offset] = rgb.x * alpha
+                                tileOutput[offset + 1] = rgb.y * alpha
+                                tileOutput[offset + 2] = rgb.z * alpha
+                                tileOutput[offset + 3] = alpha
                             }
                         }
                     }
@@ -231,11 +236,12 @@ nonisolated enum StackPixelCombiner {
 
     private static func combineStreamingStrip(
         _ images: [CIImage], weights: [Float], mode: StackMode, bounds: CGRect, context: CIContext,
-        stride: Int, componentCount: Int, minimumAlpha: Float, fractionalCoverage: Bool,
+        stride: Int, componentCount: Int, minimumAlpha: Float, fractionalCoverage: Bool, preserveCoverage: Bool,
         cancellation: StackProcessingScheduler.CancellationState,
-        input: inout [Float], output: inout [Float]
+        input: inout [Float], output: inout [Float], coverage: inout [Float]
     ) -> Bool {
         for offset in 0..<componentCount { output[offset] = 0 }
+        for index in coverage.indices { coverage[index] = 0 }
         let isMean = mode == .mean || mode == .weightedMean || mode == .drizzleIntegration
         for index in images.indices {
             guard !cancellation.isCancelled else { return false }
@@ -252,6 +258,7 @@ nonisolated enum StackPixelCombiner {
                     guard alpha >= minimumAlpha, let rgb = sampleRGB(input, at: offset, alpha: alpha) else {
                         continue
                     }
+                    if preserveCoverage { coverage[offset / 4] = max(coverage[offset / 4], min(alpha, 1)) }
                     if isMean {
                         let frameWeight =
                             mode == .weightedMean || mode == .drizzleIntegration ? weights[index] : 1
@@ -279,14 +286,16 @@ nonisolated enum StackPixelCombiner {
                 }
             }
         }
-        if isMean {
+        if isMean || preserveCoverage {
             for offset in Swift.stride(from: 0, to: componentCount, by: 4) {
                 let totalWeight = output[offset + 3]
                 if totalWeight > 0 {
-                    output[offset] /= totalWeight
-                    output[offset + 1] /= totalWeight
-                    output[offset + 2] /= totalWeight
-                    output[offset + 3] = 1
+                    let alpha = preserveCoverage ? coverage[offset / 4] : 1
+                    let factor = isMean ? alpha / totalWeight : alpha
+                    output[offset] *= factor
+                    output[offset + 1] *= factor
+                    output[offset + 2] *= factor
+                    output[offset + 3] = alpha
                 }
             }
         }
