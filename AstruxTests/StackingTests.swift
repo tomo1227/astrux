@@ -1013,6 +1013,75 @@ struct StackRegistrationTests {
         #expect(abs(CGFloat(estimate.rmsError) - plottedRMS) < 0.001)
     }
 
+    @Test func rejectedFramesDoNotBecomeSequentialAlignmentReferences() async throws {
+        let reference = starField()
+        let blank = grayImage(Array(repeating: 0.05, count: 128 * 128), width: 128, height: 128)
+        let unrelated = starField(including: [
+            (12, 12), (40, 15), (85, 12), (112, 18),
+            (12, 48), (43, 61), (83, 52), (113, 65),
+        ])
+        let context = CIContext()
+        let images = try [reference, blank, unrelated, unrelated].map {
+            StackImage(cgImage: try #require(context.createCGImage($0, from: reference.extent)))
+        }
+
+        let preview = try await ImageStackProcessor.makeAlignmentPreview(
+            from: images, groundBrushMask: [], brushMaskResolution: 8
+        )
+
+        #expect(preview.estimates.count == 3)
+        #expect(preview.estimates.allSatisfy { $0 == nil })
+    }
+
+    @Test func alignmentRemainsAnchoredToTheBaseAcrossThirtyFrames() async throws {
+        let alignmentStars = (0..<36).map { index -> (Int, Int) in
+            let row = index / 6
+            let column = index % 6
+            return (12 + column * 18 + (row * 3 + column * 5) % 5, 12 + row * 17 + (column * 7 + row * 2) % 5)
+        }
+        let reference = grayImage(
+            (0..<(128 * 128)).map { index in
+                let x = index % 128
+                let y = 127 - index / 128
+                return 0.05
+                    + alignmentStars.reduce(Float.zero) { value, star in
+                        let dx = x - star.0
+                        let dy = y - star.1
+                        return value + 0.8 * exp(-Float(dx * dx + dy * dy) / 5)
+                    }
+            },
+            width: 128,
+            height: 128
+        )
+        let context = CIContext()
+        let translations = (1...30).map { index in
+            CGAffineTransform(translationX: CGFloat(index) * 0.3, y: CGFloat(index) * -0.2)
+        }
+        let images = try
+            ([reference]
+            + translations.map {
+                reference.transformed(by: $0).cropped(to: reference.extent)
+            }).map {
+                StackImage(cgImage: try #require(context.createCGImage($0, from: reference.extent)))
+            }
+
+        let preview = try await ImageStackProcessor.makeAlignmentPreview(
+            from: images, groundBrushMask: [], brushMaskResolution: 8,
+            alignmentStarCount: AlignmentStarCountPreset.fast.resolvedCount
+        )
+
+        try #require(preview.estimates.count == translations.count)
+        for (index, estimate) in preview.estimates.enumerated() {
+            let alignment = try #require(estimate, "Frame \(index + 2) should align")
+            for (x, y) in alignmentStars {
+                let basePoint = CGPoint(x: x, y: y)
+                let framePoint = basePoint.applying(translations[index])
+                let projected = alignment.project(framePoint)
+                #expect(hypot(projected.x - basePoint.x, projected.y - basePoint.y) < 0.5)
+            }
+        }
+    }
+
     @Test func previewDoesNotUseStarsCoveredByTheGroundMask() async throws {
         let reference = starField()
         let context = CIContext()

@@ -486,18 +486,50 @@ nonisolated struct ImageStackProcessor {
     }
 
     private static func alignmentSeeds(
-        sequential: CGAffineTransform?, adjacentPairs: [StarAlignment.Match]?,
-        direct: CGAffineTransform?, directPairs: [StarAlignment.Match]?
+        sequential: CGAffineTransform?, direct: CGAffineTransform?, directPairs: [StarAlignment.Match]?
     ) -> [(transform: CGAffineTransform, correspondences: [StarAlignment.Match]?)] {
         var seeds: [(transform: CGAffineTransform, correspondences: [StarAlignment.Match]?)] = []
         if let sequential {
-            seeds.append((sequential, adjacentPairs))
+            seeds.append((sequential, nil))
         }
         if let direct {
             seeds.append((direct, directPairs))
         }
         seeds.append((.identity, nil))
         return seeds
+    }
+
+    private static func refineAlignment(
+        in image: CIImage, referenceCentroids: [CGPoint], seed: CGAffineTransform,
+        extent: CGRect, searchRadius: CGFloat, context: CIContext
+    ) -> StarAlignment? {
+        let inverse = seed.inverted()
+        var sourceSearchRadius = searchRadius
+        while true {
+            let sources = StarCentroid.measure(
+                in: image, near: referenceCentroids.map { $0.applying(inverse) },
+                searchRadius: sourceSearchRadius, context: context
+            )
+            var pairs: [StarAlignment.Match] = []
+            for (target, source) in zip(referenceCentroids, sources) {
+                guard !Task.isCancelled else { return nil }
+                guard
+                    let source,
+                    !pairs.contains(where: {
+                        hypot($0.reference.x - target.x, $0.reference.y - target.y) < 1
+                            || hypot($0.moving.x - source.x, $0.moving.y - source.y) < 1
+                    })
+                else { continue }
+                pairs.append(.init(reference: target, moving: source))
+            }
+            if let refined = StarAlignment.refine(
+                pairs, coarse: seed, extent: extent, searchRadius: sourceSearchRadius)
+            {
+                return refined
+            }
+            guard sourceSearchRadius < 32 else { return nil }
+            sourceSearchRadius = min(32, max(sourceSearchRadius * 2, sourceSearchRadius + 1))
+        }
     }
 
     private static func isVisibleInSkyMask(
@@ -654,44 +686,23 @@ nonisolated struct ImageStackProcessor {
             }
             let directEstimate = registration.estimate(moving: movingStars)
             let directSeed = directEstimate?.matrix
-            let adjacentPairs = adjacentEstimate?.matches.map {
-                StarAlignment.Match(
-                    reference: previousAlignment?.project($0.reference)
-                        ?? $0.reference.applying(previousToReference),
-                    moving: $0.moving
-                )
-            }
             let directPairs = directEstimate?.matches.map {
                 StarAlignment.Match(reference: $0.reference, moving: $0.moving)
             }
             let seeds = alignmentSeeds(
-                sequential: sequentialSeed, adjacentPairs: adjacentPairs, direct: directSeed, directPairs: directPairs)
+                sequential: sequentialSeed, direct: directSeed, directPairs: directPairs)
             var estimate: StarAlignment?
             for candidate in seeds {
-                let seed = candidate.transform
-                let inverse = seed.inverted()
-                let sources = StarCentroid.measure(
-                    in: image, near: referenceCentroids.map { $0.applying(inverse) },
-                    searchRadius: radius, context: context
-                )
-                var pairs: [StarAlignment.Match] = []
-                for (target, source) in zip(referenceCentroids, sources) {
-                    guard !Task.isCancelled else { return nil }
-                    guard
-                        let source,
-                        !pairs.contains(where: {
-                            hypot($0.reference.x - target.x, $0.reference.y - target.y) < 1
-                                || hypot($0.moving.x - source.x, $0.moving.y - source.y) < 1
-                        })
-                    else { continue }
-                    pairs.append(.init(reference: target, moving: source))
-                }
-                if let refined = StarAlignment.refine(pairs, coarse: seed, extent: extent, searchRadius: radius) {
-                    if isBetter(refined, than: estimate) { estimate = refined }
+                if let refined = refineAlignment(
+                    in: image, referenceCentroids: referenceCentroids, seed: candidate.transform,
+                    extent: extent, searchRadius: radius, context: context),
+                    isBetter(refined, than: estimate)
+                {
+                    estimate = refined
                 }
                 if let correspondences = candidate.correspondences,
                     let refined = StarAlignment.refine(
-                        correspondences, coarse: seed, extent: extent, searchRadius: radius)
+                        correspondences, coarse: candidate.transform, extent: extent, searchRadius: radius)
                 {
                     if isBetter(refined, than: estimate) { estimate = refined }
                 }
@@ -700,14 +711,8 @@ nonisolated struct ImageStackProcessor {
             if let estimate {
                 previousToReference = affineApproximation(of: estimate)
                 previousAlignment = estimate
-            } else if let sequentialSeed {
-                previousToReference = sequentialSeed
-                previousAlignment = nil
-            } else if let directSeed {
-                previousToReference = directSeed
-                previousAlignment = nil
+                previousStars = movingStars
             }
-            previousStars = movingStars
             progress(0.2 + 0.8 * Double(index + 1) / Double(moving.count))
         }
         guard !Task.isCancelled else { return nil }
