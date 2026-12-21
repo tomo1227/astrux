@@ -8,6 +8,7 @@ import CoreGraphics
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import Foundation
+import simd
 
 #if !os(macOS)
 import UIKit
@@ -542,6 +543,92 @@ nonisolated struct ImageStackProcessor {
         }
     }
 
+    private static func uniqueCentroidMatches(
+        _ references: [CGPoint?], _ sources: [CGPoint?]
+    ) -> [StarAlignment.Match] {
+        var matches: [StarAlignment.Match] = []
+        for (reference, source) in zip(references, sources) {
+            guard let reference, let source,
+                !matches.contains(where: {
+                    hypot($0.reference.x - reference.x, $0.reference.y - reference.y) < 1
+                        || hypot($0.moving.x - source.x, $0.moving.y - source.y) < 1
+                })
+            else { continue }
+            matches.append(.init(reference: reference, moving: source))
+        }
+        return matches
+    }
+
+    private static func needsGlobalRefinement(_ estimate: StarAlignment?, usesCoarse: Bool) -> Bool {
+        guard let estimate else { return true }
+        return usesCoarse || estimate.validationP90 > 1
+    }
+
+    private static func makeRegionalRegistrations(
+        referenceStars: [StarPoint], extent: CGRect, tolerance: Float
+    ) -> [StarRegistration] {
+        (0..<4).compactMap { region in
+            let regionalStars = referenceStars.filter {
+                let x = CGFloat($0.x) < extent.midX ? 0 : 1
+                let y = CGFloat($0.y) < extent.midY ? 0 : 1
+                return x + 2 * y == region
+            }
+            guard regionalStars.count >= 6 else { return nil }
+            return StarRegistration(reference: regionalStars, tolerance: tolerance)
+        }
+    }
+
+    private static func refinePredictedAlignment(
+        moving: CIImage, referenceCentroids: [CGPoint], homography: simd_double3x3, coarse: CGAffineTransform,
+        extent: CGRect, searchRadius: CGFloat, context: CIContext, solver: AlignmentLeastSquaresSolver
+    ) -> StarAlignment? {
+        let determinant = simd_determinant(homography)
+        guard determinant.isFinite, abs(determinant) > 1e-12 else { return nil }
+        let inverse = simd_inverse(homography)
+        let projected = referenceCentroids.compactMap { point -> (CGPoint, CGPoint)? in
+            let source = inverse * SIMD3(point.x, point.y, 1)
+            guard source.x.isFinite, source.y.isFinite, source.z.isFinite, abs(source.z) > 1e-12 else { return nil }
+            let position = CGPoint(x: source.x / source.z, y: source.y / source.z)
+            guard position.x.isFinite, position.y.isFinite, extent.contains(position) else { return nil }
+            return (point, position)
+        }
+        let measured = StarCentroid.measure(
+            in: moving, near: projected.map(\.1), searchRadius: searchRadius, context: context)
+        return StarAlignment.refineGlobally(
+            uniqueCentroidMatches(projected.map { Optional($0.0) }, measured),
+            coarse: coarse, extent: extent, solver: solver)
+    }
+
+    private static func refineRegionalAlignment(
+        reference: CIImage, moving: CIImage, referenceCentroids: [CGPoint], movingStars: [StarPoint],
+        registrations: [StarRegistration], extent: CGRect, centroidRadius: CGFloat, context: CIContext,
+        solver: AlignmentLeastSquaresSolver
+    ) -> StarAlignment? {
+        let regions = registrations.compactMap { $0.estimate(moving: movingStars) }
+        guard regions.count >= 2 else { return nil }
+        let candidates = regions.flatMap(\.matches)
+        let references = StarCentroid.measure(
+            in: reference, near: candidates.map(\.reference), searchRadius: centroidRadius, context: context)
+        let sources = StarCentroid.measure(
+            in: moving, near: candidates.map(\.moving), searchRadius: centroidRadius, context: context)
+
+        let pairs = uniqueCentroidMatches(references, sources)
+        guard
+            let initial = regions.lazy.compactMap({
+                StarAlignment.refineGlobally(pairs, coarse: $0.matrix, extent: extent, solver: solver)
+            }).first
+        else { return nil }
+
+        guard
+            let refined = refinePredictedAlignment(
+                moving: moving, referenceCentroids: referenceCentroids, homography: initial.homography,
+                coarse: regions[0].matrix, extent: extent, searchRadius: min(8, centroidRadius),
+                context: context, solver: solver),
+            refined.matches.count > initial.matches.count
+        else { return initial }
+        return refined
+    }
+
     private static func isVisibleInSkyMask(
         _ star: StarPoint, maskPixels: [UInt8]?, scale: CGFloat, bounds: CGRect
     ) -> Bool {
@@ -651,9 +738,10 @@ nonisolated struct ImageStackProcessor {
         let radius = min(32, max(4, 4 / scale))
         var estimates: [StarAlignment?] = []
         estimates.reserveCapacity(moving.count)
-        var previousStars = referenceStars
-        var previousToReference = CGAffineTransform.identity
-        var previousAlignment: StarAlignment?
+        var anchorStars = referenceStars
+        var anchorToReference = CGAffineTransform.identity
+        var anchorAlignment: StarAlignment?
+        var regionalRegistrations: [StarRegistration]?
 
         func affineApproximation(project: (CGPoint) -> CGPoint) -> CGAffineTransform {
             let center = CGPoint(x: extent.midX, y: extent.midY)
@@ -677,6 +765,8 @@ nonisolated struct ImageStackProcessor {
 
         func isBetter(_ candidate: StarAlignment, than current: StarAlignment?) -> Bool {
             guard let current else { return true }
+            if candidate.matches.count >= current.matches.count + 3 { return true }
+            if current.matches.count >= candidate.matches.count + 3 { return false }
             return candidate.validationP90 < current.validationP90
                 || (candidate.validationP90 == current.validationP90
                     && candidate.matches.count > current.matches.count)
@@ -685,15 +775,15 @@ nonisolated struct ImageStackProcessor {
         for (index, image) in moving.enumerated() {
             guard !Task.isCancelled else { return nil }
             let movingStars = stars(in: image)
-            let adjacentEstimate = StarRegistration(reference: previousStars, tolerance: Float(2 / scale))
+            let adjacentEstimate = StarRegistration(reference: anchorStars, tolerance: Float(2 / scale))
                 .estimate(moving: movingStars)
             let sequentialSeed = adjacentEstimate.map { adjacent in
-                if let previousAlignment {
+                if let anchorAlignment {
                     return affineApproximation {
-                        previousAlignment.project($0.applying(adjacent.matrix))
+                        anchorAlignment.project($0.applying(adjacent.matrix))
                     }
                 }
-                return adjacent.matrix.concatenating(previousToReference)
+                return adjacent.matrix.concatenating(anchorToReference)
             }
             let directEstimate = registration.estimate(moving: movingStars)
             let directSeed = directEstimate?.matrix
@@ -702,14 +792,15 @@ nonisolated struct ImageStackProcessor {
             }
             let adjacentPairs = adjacentEstimate?.matches.map {
                 StarAlignment.Match(
-                    reference: previousAlignment?.project($0.reference)
-                        ?? $0.reference.applying(previousToReference),
+                    reference: anchorAlignment?.project($0.reference)
+                        ?? $0.reference.applying(anchorToReference),
                     moving: $0.moving
                 )
             }
             let seeds = alignmentSeeds(
                 sequential: sequentialSeed, direct: directSeed, directPairs: directPairs)
             var estimate: StarAlignment?
+            var usesCoarseCorrespondences = false
             for candidate in seeds {
                 if let refined = refineAlignment(
                     in: image, referenceCentroids: referenceCentroids, seed: candidate.transform,
@@ -718,25 +809,62 @@ nonisolated struct ImageStackProcessor {
                     isBetter(refined, than: estimate)
                 {
                     estimate = refined
+                    usesCoarseCorrespondences = false
                 }
                 if let correspondences = candidate.correspondences,
                     let refined = StarAlignment.refine(
                         correspondences, coarse: candidate.transform, extent: extent, searchRadius: radius,
                         solver: alignmentSolver)
                 {
-                    if isBetter(refined, than: estimate) { estimate = refined }
+                    if isBetter(refined, than: estimate) {
+                        estimate = refined
+                        usesCoarseCorrespondences = true
+                    }
                 }
             }
+            if needsGlobalRefinement(estimate, usesCoarse: usesCoarseCorrespondences),
+                let adjacentEstimate, let anchorAlignment, let sequentialSeed
+            {
+                let transform = adjacentEstimate.matrix
+                let relative = simd_double3x3(
+                    columns: (
+                        SIMD3(transform.a, transform.b, 0), SIMD3(transform.c, transform.d, 0),
+                        SIMD3(transform.tx, transform.ty, 1)
+                    ))
+                if let refined = refinePredictedAlignment(
+                    moving: image, referenceCentroids: referenceCentroids,
+                    homography: anchorAlignment.homography * relative, coarse: sequentialSeed,
+                    extent: extent, searchRadius: min(8, max(4, 3 / fineScale)),
+                    context: context, solver: alignmentSolver)
+                {
+                    if isBetter(refined, than: estimate) {
+                        estimate = refined
+                        usesCoarseCorrespondences = false
+                    }
+                }
+            }
+            if needsGlobalRefinement(estimate, usesCoarse: usesCoarseCorrespondences) {
+                if regionalRegistrations == nil {
+                    regionalRegistrations = makeRegionalRegistrations(
+                        referenceStars: referenceStars, extent: extent, tolerance: Float(2 / scale))
+                }
+                let refined = refineRegionalAlignment(
+                    reference: reference, moving: image, referenceCentroids: referenceCentroids,
+                    movingStars: movingStars, registrations: regionalRegistrations ?? [], extent: extent,
+                    centroidRadius: min(16, max(4, 3 / fineScale)), context: context, solver: alignmentSolver)
+                if let refined, isBetter(refined, than: estimate) { estimate = refined }
+            }
+            let isReferenceAnchored = estimate != nil
             if estimate == nil, let adjacentPairs, let sequentialSeed {
                 estimate = StarAlignment.refine(
                     adjacentPairs, coarse: sequentialSeed, extent: extent, searchRadius: radius,
                     solver: alignmentSolver)
             }
             estimates.append(estimate)
-            if let estimate {
-                previousToReference = affineApproximation(of: estimate)
-                previousAlignment = estimate
-                previousStars = movingStars
+            if isReferenceAnchored, let estimate {
+                anchorToReference = affineApproximation(of: estimate)
+                anchorAlignment = estimate
+                anchorStars = movingStars
             }
             progress(0.2 + 0.8 * Double(index + 1) / Double(moving.count))
         }
@@ -809,7 +937,8 @@ nonisolated struct ImageStackProcessor {
                 var localMax = true
                 for oy in -1...1 {
                     for ox in -1...1 where !(ox == 0 && oy == 0) {
-                        if laplacian[(y + oy) * width + (x + ox)] >= value {
+                        let neighbor = laplacian[(y + oy) * width + (x + ox)]
+                        if neighbor > value || (neighbor == value && (oy < 0 || (oy == 0 && ox < 0))) {
                             localMax = false
                             break
                         }

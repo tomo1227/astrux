@@ -72,6 +72,27 @@ nonisolated struct StarAlignment: Sendable {
         _ correspondences: [Match], coarse: CGAffineTransform, extent: CGRect, searchRadius: CGFloat,
         solver: AlignmentLeastSquaresSolver = .qr
     ) -> Self? {
+        refine(
+            correspondences, coarse: coarse, extent: extent, constraint: .nearCoarse(2 * searchRadius),
+            solver: solver)
+    }
+
+    static func refineGlobally(
+        _ correspondences: [Match], coarse: CGAffineTransform, extent: CGRect,
+        solver: AlignmentLeastSquaresSolver = .qr
+    ) -> Self? {
+        refine(correspondences, coarse: coarse, extent: extent, constraint: .global, solver: solver)
+    }
+
+    private enum Constraint {
+        case nearCoarse(CGFloat)
+        case global
+    }
+
+    private static func refine(
+        _ correspondences: [Match], coarse: CGAffineTransform, extent: CGRect, constraint: Constraint,
+        solver: AlignmentLeastSquaresSolver
+    ) -> Self? {
         let matches = correspondences.sorted { $0.reference.x < $1.reference.x }
         guard matches.count >= 6, spatiallyDistributed(matches, extent: extent) else { return nil }
 
@@ -81,7 +102,7 @@ nonisolated struct StarAlignment: Sendable {
             let minimumSupport = max(minCount, (matches.count + 1) / 2)
             guard matches.count >= minimumSupport,
                 let (mapping, inliers) = consensus(
-                    model, matches: matches, coarse: coarse, extent: extent, maxCorrection: 2 * searchRadius,
+                    model, matches: matches, coarse: coarse, extent: extent, constraint: constraint,
                     minimumSupport: minimumSupport, solver: solver
                 ),
                 inliers.count >= minimumSupport
@@ -99,6 +120,7 @@ nonisolated struct StarAlignment: Sendable {
             let sorted = errors.sorted()
             let p90 = sorted[Int(ceil(0.9 * Double(sorted.count))) - 1]
             guard p90.isFinite else { continue }
+            if case .global = constraint, p90 > 2 { continue }
             if let best, inliers.count < best.matches.count + 3 {
                 guard inliers.count >= best.matches.count,
                     p90 <= min(0.8 * best.validationP90, best.validationP90 - 0.15)
@@ -114,15 +136,31 @@ nonisolated struct StarAlignment: Sendable {
     }
 
     private static func consensus(
-        _ model: Model, matches: [Match], coarse: CGAffineTransform, extent: CGRect, maxCorrection: CGFloat,
+        _ model: Model, matches: [Match], coarse: CGAffineTransform, extent: CGRect, constraint: Constraint,
         minimumSupport: Int, solver: AlignmentLeastSquaresSolver
     ) -> (Mapping, [Match])? {
         let radius = 2.0
         let sampleCount = model.parameterCount / 2 + 1
         var iterationLimit = 256
         var best: (count: Int, error: Double, mapping: Mapping, inliers: [Match])?
+        func acceptable(_ mapping: Mapping) -> Bool {
+            switch constraint {
+            case .nearCoarse(let distance):
+                mapping.isClose(to: coarse, within: extent, distance: distance)
+            case .global:
+                mapping.isPhysicallyPlausible(within: extent)
+            }
+        }
+        func supported(_ inliers: [Match]) -> Bool {
+            guard inliers.count >= minimumSupport, spatiallyDistributed(inliers, extent: extent) else { return false }
+            if case .global = constraint {
+                return spansRegions(inliers.map(\.reference), extent: extent)
+                    && spansRegions(inliers.map(\.moving), extent: extent)
+            }
+            return true
+        }
         func consider(_ candidate: Mapping) {
-            guard candidate.isClose(to: coarse, within: extent, distance: maxCorrection) else { return }
+            guard acceptable(candidate) else { return }
             var inliers: [Match] = []
             var sum = 0.0
             for match in matches {
@@ -138,16 +176,16 @@ nonisolated struct StarAlignment: Sendable {
             {
                 return
             }
-            guard inliers.count >= minimumSupport, spatiallyDistributed(inliers, extent: extent) else { return }
+            guard supported(inliers) else { return }
             guard
                 let (refined, refinedInliers) = fit(
                     model, matches: inliers, coarse: coarse, extent: extent, solver: solver)
             else { return }
-            guard refinedInliers.count >= minimumSupport, spatiallyDistributed(refinedInliers, extent: extent),
-                refined.isClose(to: coarse, within: extent, distance: maxCorrection)
+            guard supported(refinedInliers), acceptable(refined)
             else {
                 return
             }
+
             best = (inliers.count, sum, refined, refinedInliers)
             iterationLimit = ransacIterationLimit(
                 inlierCount: refinedInliers.count, matchCount: matches.count, sampleCount: sampleCount)
@@ -179,6 +217,16 @@ nonisolated struct StarAlignment: Sendable {
             return nil
         }
         return (best.mapping, best.inliers)
+    }
+
+    private static func spansRegions(_ points: [CGPoint], extent: CGRect) -> Bool {
+        var counts = [Int](repeating: 0, count: 4)
+        for point in points {
+            let x = point.x < extent.midX ? 0 : 1
+            let y = point.y < extent.midY ? 0 : 1
+            counts[x + 2 * y] += 1
+        }
+        return counts.filter { $0 >= 6 }.count >= 2
     }
 
     static func ransacIterationLimit(inlierCount: Int, matchCount: Int, sampleCount: Int) -> Int {
@@ -496,6 +544,36 @@ nonisolated struct StarAlignment: Sendable {
                     let corrected = project(corner)
                     return (0.8...1.2).contains(w) && hypot(corrected.x - seed.x, corrected.y - seed.y) <= distance
                 }
+            }
+        }
+
+        func isPhysicallyPlausible(within extent: CGRect) -> Bool {
+            let points = [
+                CGPoint(x: extent.minX, y: extent.minY), CGPoint(x: extent.maxX, y: extent.minY),
+                CGPoint(x: extent.minX, y: extent.maxY), CGPoint(x: extent.maxX, y: extent.maxY),
+                CGPoint(x: extent.midX, y: extent.midY),
+            ]
+            return points.allSatisfy { point in
+                let seed = point.applying(coarse)
+                let w =
+                    1 + coefficients[6] * (seed.x - center.x) / scale
+                    + coefficients[7] * (seed.y - center.y) / scale
+                guard (0.8...1.2).contains(w) else { return false }
+                let origin = project(point)
+                let x = project(CGPoint(x: point.x + 1, y: point.y))
+                let y = project(CGPoint(x: point.x, y: point.y + 1))
+                let a = x.x - origin.x
+                let b = x.y - origin.y
+                let c = y.x - origin.x
+                let d = y.y - origin.y
+                let determinant = a * d - b * c
+                let norm = a * a + b * b + c * c + d * d
+                let discriminant = sqrt(max(0, norm * norm - 4 * determinant * determinant))
+                let minimumScale = sqrt(max(0, (norm - discriminant) / 2))
+                let maximumScale = sqrt(max(0, (norm + discriminant) / 2))
+                let rotation = atan2(b - c, a + d)
+                return determinant > 0 && minimumScale >= 0.8 && maximumScale <= 1.25
+                    && abs(rotation) <= .pi / 6
             }
         }
     }
