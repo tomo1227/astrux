@@ -8,6 +8,7 @@ import CoreGraphics
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import Foundation
+import simd
 
 #if !os(macOS)
 import UIKit
@@ -79,10 +80,12 @@ nonisolated struct ImageStackProcessor {
         featherRadius: Double,
         exposureCompensation: Double,
         preserveForeground: Bool,
-        selectedDetectedStars: [DetectedStarState],
+        detectedStars: [DetectedStarState],
         groundBrushMask: [UInt8],
         brushMaskResolution: Int,
         starProtection savedProtection: StarProtection = StarProtection(),
+        alignmentStarCount: Int = AlignmentStarCountPreset.maximumStarCount,
+        alignmentSolver: AlignmentLeastSquaresSolver = .qr,
         progress: @Sendable (Progress) -> Void = { _ in }
     ) throws -> (image: StackImage, linearImage: LinearStackImage, includedFrameCount: Int)? {
         progress(.aligning(fraction: 0))
@@ -110,7 +113,8 @@ nonisolated struct ImageStackProcessor {
         guard
             let aligned = protectedSky(
                 preparedImages, skyMask: sourceSkyMask, context: context, extent: sourceExtent,
-                sampling: sampling, options: starProtection,
+                sampling: sampling, options: starProtection, detectedStars: detectedStars,
+                alignmentStarCount: alignmentStarCount, alignmentSolver: alignmentSolver,
                 progress: { progress(.aligning(fraction: $0 * 0.8)) })
         else { return nil }
         try Task.checkCancellation()
@@ -263,7 +267,7 @@ nonisolated struct ImageStackProcessor {
 
     static func restorationFrames(
         from images: [StackImage], groundBrushMask: [UInt8], brushMaskResolution: Int,
-        options: StarProtection
+        options: StarProtection, alignmentSolver: AlignmentLeastSquaresSolver = .qr
     ) -> [CIImage]? {
         guard
             let prepared = prepareAlignment(
@@ -274,7 +278,7 @@ nonisolated struct ImageStackProcessor {
         guard
             let aligned = protectedSky(
                 prepared.images, skyMask: skyMask, context: context, extent: prepared.extent,
-                sampling: .automatic, options: options),
+                sampling: .automatic, options: options, alignmentSolver: alignmentSolver),
             let normalized = StackBackgroundNormalizer.normalize(
                 aligned.images, mask: skyMask, extent: prepared.extent, context: context)
         else { return nil }
@@ -284,11 +288,16 @@ nonisolated struct ImageStackProcessor {
     private static func protectedSky(
         _ images: [CIImage], skyMask: CIImage?, context: CIContext, extent: CGRect,
         sampling: StarProtection.Sampling, options: StarProtection,
+        detectedStars: [DetectedStarState] = [],
+        alignmentStarCount: Int = AlignmentStarCountPreset.maximumStarCount,
+        alignmentSolver: AlignmentLeastSquaresSolver = .qr,
         progress: (Double) -> Void = { _ in }
     ) -> ProtectedSky? {
         guard let reference = images.first,
             let registration = registerImages(
                 reference: reference, moving: images.dropFirst(), skyMask: skyMask, context: context, extent: extent,
+                detectedStars: detectedStars, alignmentStarCount: alignmentStarCount,
+                alignmentSolver: alignmentSolver,
                 progress: progress)
         else { return nil }
         let estimates = [nil] + registration.estimates
@@ -388,12 +397,16 @@ nonisolated struct ImageStackProcessor {
         return zip(selected, weights).map { ($0.0.0, max(0.001, $0.1 / maximum)) }
     }
 
-    static func alignImages(_ images: [CIImage], skyMask: CIImage? = nil, context: CIContext, extent: CGRect)
+    static func alignImages(
+        _ images: [CIImage], skyMask: CIImage? = nil, context: CIContext, extent: CGRect,
+        alignmentSolver: AlignmentLeastSquaresSolver = .qr
+    )
         -> [CIImage]
     {
         guard let reference = images.first,
             let registration = registerImages(
-                reference: reference, moving: images.dropFirst(), skyMask: skyMask, context: context, extent: extent
+                reference: reference, moving: images.dropFirst(), skyMask: skyMask, context: context, extent: extent,
+                alignmentSolver: alignmentSolver
             )
         else { return [] }
         return [reference]
@@ -415,7 +428,10 @@ nonisolated struct ImageStackProcessor {
     }
 
     @concurrent static func makeAlignmentPreview(
-        from images: [StackImage], groundBrushMask: [UInt8], brushMaskResolution: Int
+        from images: [StackImage], groundBrushMask: [UInt8], brushMaskResolution: Int,
+        detectedStars: [DetectedStarState] = [],
+        alignmentStarCount: Int = AlignmentStarCountPreset.maximumStarCount,
+        alignmentSolver: AlignmentLeastSquaresSolver = .qr
     ) async throws -> AlignmentPreview {
         try Task.checkCancellation()
         guard
@@ -430,7 +446,9 @@ nonisolated struct ImageStackProcessor {
         let skyMask = groundMask.map { invertMask($0, extent: extent) }
         guard
             let registration = registerImages(
-                reference: reference, moving: prepared.dropFirst(), skyMask: skyMask, context: context, extent: extent
+                reference: reference, moving: prepared.dropFirst(), skyMask: skyMask, context: context, extent: extent,
+                detectedStars: detectedStars, alignmentStarCount: alignmentStarCount,
+                alignmentSolver: alignmentSolver
             )
         else { throw CancellationError() }
         try Task.checkCancellation()
@@ -478,12 +496,11 @@ nonisolated struct ImageStackProcessor {
     }
 
     private static func alignmentSeeds(
-        sequential: CGAffineTransform?, adjacentPairs: [StarAlignment.Match]?,
-        direct: CGAffineTransform?, directPairs: [StarAlignment.Match]?
+        sequential: CGAffineTransform?, direct: CGAffineTransform?, directPairs: [StarAlignment.Match]?
     ) -> [(transform: CGAffineTransform, correspondences: [StarAlignment.Match]?)] {
         var seeds: [(transform: CGAffineTransform, correspondences: [StarAlignment.Match]?)] = []
         if let sequential {
-            seeds.append((sequential, adjacentPairs))
+            seeds.append((sequential, nil))
         }
         if let direct {
             seeds.append((direct, directPairs))
@@ -492,10 +509,191 @@ nonisolated struct ImageStackProcessor {
         return seeds
     }
 
+    private static func refineAlignment(
+        in image: CIImage, referenceCentroids: [CGPoint], seed: CGAffineTransform,
+        extent: CGRect, searchRadius: CGFloat, context: CIContext, alignmentSolver: AlignmentLeastSquaresSolver
+    ) -> StarAlignment? {
+        let inverse = seed.inverted()
+        var sourceSearchRadius = searchRadius
+        while true {
+            let sources = StarCentroid.measure(
+                in: image, near: referenceCentroids.map { $0.applying(inverse) },
+                searchRadius: sourceSearchRadius, context: context
+            )
+            var pairs: [StarAlignment.Match] = []
+            for (target, source) in zip(referenceCentroids, sources) {
+                guard !Task.isCancelled else { return nil }
+                guard
+                    let source,
+                    !pairs.contains(where: {
+                        hypot($0.reference.x - target.x, $0.reference.y - target.y) < 1
+                            || hypot($0.moving.x - source.x, $0.moving.y - source.y) < 1
+                    })
+                else { continue }
+                pairs.append(.init(reference: target, moving: source))
+            }
+            if let refined = StarAlignment.refine(
+                pairs, coarse: seed, extent: extent, searchRadius: sourceSearchRadius,
+                solver: alignmentSolver)
+            {
+                return refined
+            }
+            guard sourceSearchRadius < 32 else { return nil }
+            sourceSearchRadius = min(32, max(sourceSearchRadius * 2, sourceSearchRadius + 1))
+        }
+    }
+
+    private static func uniqueCentroidMatches(
+        _ references: [CGPoint?], _ sources: [CGPoint?]
+    ) -> [StarAlignment.Match] {
+        var matches: [StarAlignment.Match] = []
+        for (reference, source) in zip(references, sources) {
+            guard let reference, let source,
+                !matches.contains(where: {
+                    hypot($0.reference.x - reference.x, $0.reference.y - reference.y) < 1
+                        || hypot($0.moving.x - source.x, $0.moving.y - source.y) < 1
+                })
+            else { continue }
+            matches.append(.init(reference: reference, moving: source))
+        }
+        return matches
+    }
+
+    private static func needsGlobalRefinement(_ estimate: StarAlignment?, usesCoarse: Bool) -> Bool {
+        guard let estimate else { return true }
+        return usesCoarse || estimate.validationP90 > 1
+    }
+
+    private static func makeRegionalRegistrations(
+        referenceStars: [StarPoint], extent: CGRect, tolerance: Float
+    ) -> [StarRegistration] {
+        (0..<4).compactMap { region in
+            let regionalStars = referenceStars.filter {
+                let x = CGFloat($0.x) < extent.midX ? 0 : 1
+                let y = CGFloat($0.y) < extent.midY ? 0 : 1
+                return x + 2 * y == region
+            }
+            guard regionalStars.count >= 6 else { return nil }
+            return StarRegistration(reference: regionalStars, tolerance: tolerance)
+        }
+    }
+
+    private static func refinePredictedAlignment(
+        moving: CIImage, referenceCentroids: [CGPoint], homography: simd_double3x3, coarse: CGAffineTransform,
+        extent: CGRect, searchRadius: CGFloat, context: CIContext, solver: AlignmentLeastSquaresSolver
+    ) -> StarAlignment? {
+        let determinant = simd_determinant(homography)
+        guard determinant.isFinite, abs(determinant) > 1e-12 else { return nil }
+        let inverse = simd_inverse(homography)
+        let projected = referenceCentroids.compactMap { point -> (CGPoint, CGPoint)? in
+            let source = inverse * SIMD3(point.x, point.y, 1)
+            guard source.x.isFinite, source.y.isFinite, source.z.isFinite, abs(source.z) > 1e-12 else { return nil }
+            let position = CGPoint(x: source.x / source.z, y: source.y / source.z)
+            guard position.x.isFinite, position.y.isFinite, extent.contains(position) else { return nil }
+            return (point, position)
+        }
+        let measured = StarCentroid.measure(
+            in: moving, near: projected.map(\.1), searchRadius: searchRadius, context: context)
+        return StarAlignment.refineGlobally(
+            uniqueCentroidMatches(projected.map { Optional($0.0) }, measured),
+            coarse: coarse, extent: extent, solver: solver)
+    }
+
+    private static func refineRegionalAlignment(
+        reference: CIImage, moving: CIImage, referenceCentroids: [CGPoint], movingStars: [StarPoint],
+        registrations: [StarRegistration], extent: CGRect, centroidRadius: CGFloat, context: CIContext,
+        solver: AlignmentLeastSquaresSolver
+    ) -> StarAlignment? {
+        let regions = registrations.compactMap { $0.estimate(moving: movingStars) }
+        guard regions.count >= 2 else { return nil }
+        let candidates = regions.flatMap(\.matches)
+        let references = StarCentroid.measure(
+            in: reference, near: candidates.map(\.reference), searchRadius: centroidRadius, context: context)
+        let sources = StarCentroid.measure(
+            in: moving, near: candidates.map(\.moving), searchRadius: centroidRadius, context: context)
+
+        let pairs = uniqueCentroidMatches(references, sources)
+        guard
+            let initial = regions.lazy.compactMap({
+                StarAlignment.refineGlobally(pairs, coarse: $0.matrix, extent: extent, solver: solver)
+            }).first
+        else { return nil }
+
+        guard
+            let refined = refinePredictedAlignment(
+                moving: moving, referenceCentroids: referenceCentroids, homography: initial.homography,
+                coarse: regions[0].matrix, extent: extent, searchRadius: min(8, centroidRadius),
+                context: context, solver: solver),
+            refined.matches.count > initial.matches.count
+        else { return initial }
+        return refined
+    }
+
+    private static func isVisibleInSkyMask(
+        _ star: StarPoint, maskPixels: [UInt8]?, scale: CGFloat, bounds: CGRect
+    ) -> Bool {
+        guard let maskPixels else { return true }
+        let x = Int(CGFloat(star.x) * scale - bounds.minX)
+        let y = Int(bounds.maxY - CGFloat(star.y) * scale)
+        let width = Int(bounds.width)
+        let height = Int(bounds.height)
+        guard x >= 0, x < width, y >= 0, y < height else { return false }
+        return maskPixels[(y * width + x) * 4] >= 128
+    }
+
+    private static func selectedReferenceCandidates(
+        from detectedStars: [DetectedStarState], extent: CGRect, maskPixels: [UInt8]?,
+        scale: CGFloat, bounds: CGRect, maximumPerCell: Int, maximumCount: Int
+    ) -> [StarPoint] {
+        let selected = detectedStars.filter(\.isSelected)
+        let candidates = selected.map { star in
+            let x = extent.minX + CGFloat(min(max(star.x, 0), 1)) * extent.width
+            let y = extent.maxY - CGFloat(min(max(star.y, 0), 1)) * extent.height
+            return StarPoint(x: Float(x), y: Float(y), brightness: Float(star.brightness))
+        }
+        .filter { isVisibleInSkyMask($0, maskPixels: maskPixels, scale: scale, bounds: bounds) }
+        .sorted { $0.brightness > $1.brightness }
+        return spatiallyDistributedStars(
+            candidates, across: extent, maximumPerCell: maximumPerCell, maximumCount: maximumCount)
+    }
+
+    private static func referenceCentroidSeeds(
+        _ reference: CIImage, stars: [StarPoint], usesSelectedStars: Bool, skyMask: CIImage?, extent: CGRect,
+        fineScale: CGFloat, maximumPerCell: Int, maximumCount: Int, context: CIContext
+    ) -> [CGPoint] {
+        if usesSelectedStars {
+            return stars.map { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) }
+        }
+        let fineShrink = CGAffineTransform(scaleX: fineScale, y: fineScale)
+        let fineBounds = extent.applying(fineShrink).integral
+        let fineMask = skyMask.map {
+            detectionPixels($0.transformed(by: fineShrink), bounds: fineBounds, context: context)
+        }
+        return detectStars(
+            in: reference.transformed(by: fineShrink), maskPixels: fineMask, scale: fineScale,
+            bounds: fineBounds, context: context,
+            spreadAcross: extent, maximumPerCell: maximumPerCell, maximumCount: maximumCount
+        ).map { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) }
+    }
+
+    private static func refinedReferenceStars(
+        _ candidates: [StarPoint], centroids: [CGPoint], usesSelectedStars: Bool
+    ) -> [StarPoint] {
+        guard usesSelectedStars else { return candidates }
+        return centroids.map { StarPoint(x: Float($0.x), y: Float($0.y), brightness: 1) }
+    }
+
     private static func registerImages(
         reference: CIImage, moving: ArraySlice<CIImage>, skyMask: CIImage?, context: CIContext, extent: CGRect,
+        detectedStars: [DetectedStarState] = [],
+        alignmentStarCount: Int = AlignmentStarCountPreset.maximumStarCount,
+        alignmentSolver: AlignmentLeastSquaresSolver = .qr,
         progress: (Double) -> Void = { _ in }
     ) -> (referenceStarCount: Int, estimates: [StarAlignment?])? {
+        let starLimit = min(
+            max(alignmentStarCount, AlignmentStarCountPreset.minimumStarCount),
+            AlignmentStarCountPreset.maximumStarCount)
+        let maximumPerCell = max(6, (starLimit + 23) / 24)
         let shrink = registrationScale(for: extent)
         let scale = shrink.a
         let bounds = extent.applying(shrink).integral
@@ -505,41 +703,45 @@ nonisolated struct ImageStackProcessor {
         func stars(in image: CIImage) -> [StarPoint] {
             detectStars(
                 in: image.transformed(by: shrink), maskPixels: maskPixels, scale: scale, bounds: bounds,
-                context: context)
+                context: context, spreadAcross: extent, maximumPerCell: maximumPerCell,
+                maximumCount: starLimit)
         }
-        let referenceStars = stars(in: reference)
+        let usesSelectedStars = !detectedStars.isEmpty
+        let referenceCandidates =
+            usesSelectedStars
+            ? selectedReferenceCandidates(
+                from: detectedStars, extent: extent, maskPixels: maskPixels, scale: scale, bounds: bounds,
+                maximumPerCell: maximumPerCell, maximumCount: starLimit)
+            : stars(in: reference)
         guard !Task.isCancelled else { return nil }
         progress(0.1)
-        guard referenceStars.count >= 6 else {
-            return (referenceStars.count, Array(repeating: nil, count: moving.count))
+        guard referenceCandidates.count >= 6 else {
+            return (referenceCandidates.count, Array(repeating: nil, count: moving.count))
         }
-        let registration = StarRegistration(reference: referenceStars, tolerance: Float(2 / scale))
-        let radius = min(32, max(4, 4 / scale))
         let fineScale = min(1, 2048 / max(extent.width, extent.height))
-        let fineShrink = CGAffineTransform(scaleX: fineScale, y: fineScale)
-        let fineBounds = extent.applying(fineShrink).integral
-        let fineMask = skyMask.map {
-            detectionPixels($0.transformed(by: fineShrink), bounds: fineBounds, context: context)
-        }
-        let fineStars = detectStars(
-            in: reference.transformed(by: fineShrink), maskPixels: fineMask, scale: fineScale,
-            bounds: fineBounds, context: context,
-            spreadAcross: extent
-        )
+        let centroidSeeds = referenceCentroidSeeds(
+            reference, stars: referenceCandidates, usesSelectedStars: usesSelectedStars,
+            skyMask: skyMask, extent: extent, fineScale: fineScale, maximumPerCell: maximumPerCell,
+            maximumCount: starLimit, context: context)
         let referenceCentroids = StarCentroid.measure(
-            in: reference, near: fineStars.map { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) },
-            searchRadius: max(3, 1.5 / fineScale), context: context
+            in: reference, near: centroidSeeds,
+            searchRadius: usesSelectedStars ? max(4, 4 / fineScale) : max(3, 1.5 / fineScale), context: context
         ).compactMap { $0 }
         guard !Task.isCancelled else { return nil }
         progress(0.2)
         guard referenceCentroids.count >= 6 else {
             return (referenceCentroids.count, Array(repeating: nil, count: moving.count))
         }
+        let referenceStars = refinedReferenceStars(
+            referenceCandidates, centroids: referenceCentroids, usesSelectedStars: usesSelectedStars)
+        let registration = StarRegistration(reference: referenceStars, tolerance: Float(2 / scale))
+        let radius = min(32, max(4, 4 / scale))
         var estimates: [StarAlignment?] = []
         estimates.reserveCapacity(moving.count)
-        var previousStars = referenceStars
-        var previousToReference = CGAffineTransform.identity
-        var previousAlignment: StarAlignment?
+        var anchorStars = referenceStars
+        var anchorToReference = CGAffineTransform.identity
+        var anchorAlignment: StarAlignment?
+        var regionalRegistrations: [StarRegistration]?
 
         func affineApproximation(project: (CGPoint) -> CGPoint) -> CGAffineTransform {
             let center = CGPoint(x: extent.midX, y: extent.midY)
@@ -563,6 +765,8 @@ nonisolated struct ImageStackProcessor {
 
         func isBetter(_ candidate: StarAlignment, than current: StarAlignment?) -> Bool {
             guard let current else { return true }
+            if candidate.matches.count >= current.matches.count + 3 { return true }
+            if current.matches.count >= candidate.matches.count + 3 { return false }
             return candidate.validationP90 < current.validationP90
                 || (candidate.validationP90 == current.validationP90
                     && candidate.matches.count > current.matches.count)
@@ -571,72 +775,97 @@ nonisolated struct ImageStackProcessor {
         for (index, image) in moving.enumerated() {
             guard !Task.isCancelled else { return nil }
             let movingStars = stars(in: image)
-            let adjacentEstimate = StarRegistration(reference: previousStars, tolerance: Float(2 / scale))
+            let adjacentEstimate = StarRegistration(reference: anchorStars, tolerance: Float(2 / scale))
                 .estimate(moving: movingStars)
             let sequentialSeed = adjacentEstimate.map { adjacent in
-                if let previousAlignment {
+                if let anchorAlignment {
                     return affineApproximation {
-                        previousAlignment.project($0.applying(adjacent.matrix))
+                        anchorAlignment.project($0.applying(adjacent.matrix))
                     }
                 }
-                return adjacent.matrix.concatenating(previousToReference)
+                return adjacent.matrix.concatenating(anchorToReference)
             }
             let directEstimate = registration.estimate(moving: movingStars)
             let directSeed = directEstimate?.matrix
-            let adjacentPairs = adjacentEstimate?.matches.map {
-                StarAlignment.Match(
-                    reference: previousAlignment?.project($0.reference)
-                        ?? $0.reference.applying(previousToReference),
-                    moving: $0.moving
-                )
-            }
             let directPairs = directEstimate?.matches.map {
                 StarAlignment.Match(reference: $0.reference, moving: $0.moving)
             }
-            let seeds = alignmentSeeds(
-                sequential: sequentialSeed, adjacentPairs: adjacentPairs, direct: directSeed, directPairs: directPairs)
-            var estimate: StarAlignment?
-            for candidate in seeds {
-                let seed = candidate.transform
-                let inverse = seed.inverted()
-                let sources = StarCentroid.measure(
-                    in: image, near: referenceCentroids.map { $0.applying(inverse) },
-                    searchRadius: radius, context: context
+            let adjacentPairs = adjacentEstimate?.matches.map {
+                StarAlignment.Match(
+                    reference: anchorAlignment?.project($0.reference)
+                        ?? $0.reference.applying(anchorToReference),
+                    moving: $0.moving
                 )
-                var pairs: [StarAlignment.Match] = []
-                for (target, source) in zip(referenceCentroids, sources) {
-                    guard !Task.isCancelled else { return nil }
-                    guard
-                        let source,
-                        !pairs.contains(where: {
-                            hypot($0.reference.x - target.x, $0.reference.y - target.y) < 1
-                                || hypot($0.moving.x - source.x, $0.moving.y - source.y) < 1
-                        })
-                    else { continue }
-                    pairs.append(.init(reference: target, moving: source))
-                }
-                if let refined = StarAlignment.refine(pairs, coarse: seed, extent: extent, searchRadius: radius) {
-                    if isBetter(refined, than: estimate) { estimate = refined }
+            }
+            let seeds = alignmentSeeds(
+                sequential: sequentialSeed, direct: directSeed, directPairs: directPairs)
+            var estimate: StarAlignment?
+            var usesCoarseCorrespondences = false
+            for candidate in seeds {
+                if let refined = refineAlignment(
+                    in: image, referenceCentroids: referenceCentroids, seed: candidate.transform,
+                    extent: extent, searchRadius: radius, context: context,
+                    alignmentSolver: alignmentSolver),
+                    isBetter(refined, than: estimate)
+                {
+                    estimate = refined
+                    usesCoarseCorrespondences = false
                 }
                 if let correspondences = candidate.correspondences,
                     let refined = StarAlignment.refine(
-                        correspondences, coarse: seed, extent: extent, searchRadius: radius)
+                        correspondences, coarse: candidate.transform, extent: extent, searchRadius: radius,
+                        solver: alignmentSolver)
                 {
-                    if isBetter(refined, than: estimate) { estimate = refined }
+                    if isBetter(refined, than: estimate) {
+                        estimate = refined
+                        usesCoarseCorrespondences = true
+                    }
                 }
             }
-            estimates.append(estimate)
-            if let estimate {
-                previousToReference = affineApproximation(of: estimate)
-                previousAlignment = estimate
-            } else if let sequentialSeed {
-                previousToReference = sequentialSeed
-                previousAlignment = nil
-            } else if let directSeed {
-                previousToReference = directSeed
-                previousAlignment = nil
+            if needsGlobalRefinement(estimate, usesCoarse: usesCoarseCorrespondences),
+                let adjacentEstimate, let anchorAlignment, let sequentialSeed
+            {
+                let transform = adjacentEstimate.matrix
+                let relative = simd_double3x3(
+                    columns: (
+                        SIMD3(transform.a, transform.b, 0), SIMD3(transform.c, transform.d, 0),
+                        SIMD3(transform.tx, transform.ty, 1)
+                    ))
+                if let refined = refinePredictedAlignment(
+                    moving: image, referenceCentroids: referenceCentroids,
+                    homography: anchorAlignment.homography * relative, coarse: sequentialSeed,
+                    extent: extent, searchRadius: min(8, max(4, 3 / fineScale)),
+                    context: context, solver: alignmentSolver)
+                {
+                    if isBetter(refined, than: estimate) {
+                        estimate = refined
+                        usesCoarseCorrespondences = false
+                    }
+                }
             }
-            previousStars = movingStars
+            if needsGlobalRefinement(estimate, usesCoarse: usesCoarseCorrespondences) {
+                if regionalRegistrations == nil {
+                    regionalRegistrations = makeRegionalRegistrations(
+                        referenceStars: referenceStars, extent: extent, tolerance: Float(2 / scale))
+                }
+                let refined = refineRegionalAlignment(
+                    reference: reference, moving: image, referenceCentroids: referenceCentroids,
+                    movingStars: movingStars, registrations: regionalRegistrations ?? [], extent: extent,
+                    centroidRadius: min(16, max(4, 3 / fineScale)), context: context, solver: alignmentSolver)
+                if let refined, isBetter(refined, than: estimate) { estimate = refined }
+            }
+            let isReferenceAnchored = estimate != nil
+            if estimate == nil, let adjacentPairs, let sequentialSeed {
+                estimate = StarAlignment.refine(
+                    adjacentPairs, coarse: sequentialSeed, extent: extent, searchRadius: radius,
+                    solver: alignmentSolver)
+            }
+            estimates.append(estimate)
+            if isReferenceAnchored, let estimate {
+                anchorToReference = affineApproximation(of: estimate)
+                anchorAlignment = estimate
+                anchorStars = movingStars
+            }
             progress(0.2 + 0.8 * Double(index + 1) / Double(moving.count))
         }
         guard !Task.isCancelled else { return nil }
@@ -645,7 +874,7 @@ nonisolated struct ImageStackProcessor {
 
     private static func detectStars(
         in image: CIImage, maskPixels: [UInt8]?, scale: CGFloat, bounds: CGRect, context: CIContext,
-        spreadAcross extent: CGRect? = nil
+        spreadAcross extent: CGRect? = nil, maximumPerCell: Int = 6, maximumCount: Int? = nil
     ) -> [StarPoint] {
         let gray = CIFilter.colorControls()
         gray.inputImage = image
@@ -708,7 +937,8 @@ nonisolated struct ImageStackProcessor {
                 var localMax = true
                 for oy in -1...1 {
                     for ox in -1...1 where !(ox == 0 && oy == 0) {
-                        if laplacian[(y + oy) * width + (x + ox)] >= value {
+                        let neighbor = laplacian[(y + oy) * width + (x + ox)]
+                        if neighbor > value || (neighbor == value && (oy < 0 || (oy == 0 && ox < 0))) {
                             localMax = false
                             break
                         }
@@ -729,16 +959,25 @@ nonisolated struct ImageStackProcessor {
         }
 
         let sorted = stars.sorted { $0.brightness > $1.brightness }
-        guard let extent else { return Array(sorted.prefix(80)) }
+        guard let extent else { return Array(sorted.prefix(maximumCount ?? 80)) }
+        return spatiallyDistributedStars(
+            sorted, across: extent, maximumPerCell: maximumPerCell, maximumCount: maximumCount)
+    }
+
+    private static func spatiallyDistributedStars(
+        _ sortedStars: [StarPoint], across extent: CGRect, maximumPerCell: Int = 6, maximumCount: Int? = nil
+    ) -> [StarPoint] {
         var perCell = [Int](repeating: 0, count: 24)
-        return sorted.filter { star in
+        let distributed = sortedStars.filter { star in
             let x = min(5, max(0, Int(6 * (CGFloat(star.x) - extent.minX) / extent.width)))
             let y = min(3, max(0, Int(4 * (CGFloat(star.y) - extent.minY) / extent.height)))
             let i = y * 6 + x
-            guard perCell[i] < 6 else { return false }
+            guard perCell[i] < maximumPerCell else { return false }
             perCell[i] += 1
             return true
         }
+        guard let maximumCount else { return distributed }
+        return Array(distributed.prefix(maximumCount))
     }
 
     private static func detectionPixels(_ image: CIImage, bounds: CGRect, context: CIContext) -> [UInt8] {

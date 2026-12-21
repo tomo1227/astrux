@@ -5,6 +5,7 @@ struct AlignmentPreviewView: View {
     let frameNumbers: [Int]
     let groundBrushMask: [UInt8]
     let brushMaskResolution: Int
+    var alignmentSolver: AlignmentLeastSquaresSolver = .qr
 
     @Environment(\.dismiss) private var dismiss
     @State private var preview: AlignmentPreview?
@@ -145,7 +146,8 @@ struct AlignmentPreviewView: View {
     private func loadPreview() async {
         do {
             let result = try await ImageStackProcessor.makeAlignmentPreview(
-                from: images, groundBrushMask: groundBrushMask, brushMaskResolution: brushMaskResolution
+                from: images, groundBrushMask: groundBrushMask, brushMaskResolution: brushMaskResolution,
+                alignmentSolver: alignmentSolver
             )
             try Task.checkCancellation()
             preview = result

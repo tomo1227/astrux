@@ -69,7 +69,29 @@ nonisolated struct StarAlignment: Sendable {
     }
 
     static func refine(
-        _ correspondences: [Match], coarse: CGAffineTransform, extent: CGRect, searchRadius: CGFloat
+        _ correspondences: [Match], coarse: CGAffineTransform, extent: CGRect, searchRadius: CGFloat,
+        solver: AlignmentLeastSquaresSolver = .qr
+    ) -> Self? {
+        refine(
+            correspondences, coarse: coarse, extent: extent, constraint: .nearCoarse(2 * searchRadius),
+            solver: solver)
+    }
+
+    static func refineGlobally(
+        _ correspondences: [Match], coarse: CGAffineTransform, extent: CGRect,
+        solver: AlignmentLeastSquaresSolver = .qr
+    ) -> Self? {
+        refine(correspondences, coarse: coarse, extent: extent, constraint: .global, solver: solver)
+    }
+
+    private enum Constraint {
+        case nearCoarse(CGFloat)
+        case global
+    }
+
+    private static func refine(
+        _ correspondences: [Match], coarse: CGAffineTransform, extent: CGRect, constraint: Constraint,
+        solver: AlignmentLeastSquaresSolver
     ) -> Self? {
         let matches = correspondences.sorted { $0.reference.x < $1.reference.x }
         guard matches.count >= 6, spatiallyDistributed(matches, extent: extent) else { return nil }
@@ -80,15 +102,16 @@ nonisolated struct StarAlignment: Sendable {
             let minimumSupport = max(minCount, (matches.count + 1) / 2)
             guard matches.count >= minimumSupport,
                 let (mapping, inliers) = consensus(
-                    model, matches: matches, coarse: coarse, extent: extent, maxCorrection: 2 * searchRadius,
-                    minimumSupport: minimumSupport
+                    model, matches: matches, coarse: coarse, extent: extent, constraint: constraint,
+                    minimumSupport: minimumSupport, solver: solver
                 ),
                 inliers.count >= minimumSupport
             else { continue }
             var errors: [Double] = []
             for fold in 0..<3 {
                 let training = inliers.indices.compactMap { $0 % 3 == fold ? nil : inliers[$0] }
-                guard let (fit, _) = fit(model, matches: training, coarse: coarse, extent: extent) else { break }
+                guard let (fit, _) = fit(model, matches: training, coarse: coarse, extent: extent, solver: solver)
+                else { break }
                 for i in stride(from: fold, to: inliers.count, by: 3) {
                     errors.append(fit.error(inliers[i]))
                 }
@@ -97,6 +120,7 @@ nonisolated struct StarAlignment: Sendable {
             let sorted = errors.sorted()
             let p90 = sorted[Int(ceil(0.9 * Double(sorted.count))) - 1]
             guard p90.isFinite else { continue }
+            if case .global = constraint, p90 > 2 { continue }
             if let best, inliers.count < best.matches.count + 3 {
                 guard inliers.count >= best.matches.count,
                     p90 <= min(0.8 * best.validationP90, best.validationP90 - 0.15)
@@ -112,13 +136,31 @@ nonisolated struct StarAlignment: Sendable {
     }
 
     private static func consensus(
-        _ model: Model, matches: [Match], coarse: CGAffineTransform, extent: CGRect, maxCorrection: CGFloat,
-        minimumSupport: Int
+        _ model: Model, matches: [Match], coarse: CGAffineTransform, extent: CGRect, constraint: Constraint,
+        minimumSupport: Int, solver: AlignmentLeastSquaresSolver
     ) -> (Mapping, [Match])? {
         let radius = 2.0
+        let sampleCount = model.parameterCount / 2 + 1
+        var iterationLimit = 256
         var best: (count: Int, error: Double, mapping: Mapping, inliers: [Match])?
+        func acceptable(_ mapping: Mapping) -> Bool {
+            switch constraint {
+            case .nearCoarse(let distance):
+                mapping.isClose(to: coarse, within: extent, distance: distance)
+            case .global:
+                mapping.isPhysicallyPlausible(within: extent)
+            }
+        }
+        func supported(_ inliers: [Match]) -> Bool {
+            guard inliers.count >= minimumSupport, spatiallyDistributed(inliers, extent: extent) else { return false }
+            if case .global = constraint {
+                return spansRegions(inliers.map(\.reference), extent: extent)
+                    && spansRegions(inliers.map(\.moving), extent: extent)
+            }
+            return true
+        }
         func consider(_ candidate: Mapping) {
-            guard candidate.isClose(to: coarse, within: extent, distance: maxCorrection) else { return }
+            guard acceptable(candidate) else { return }
             var inliers: [Match] = []
             var sum = 0.0
             for match in matches {
@@ -134,33 +176,40 @@ nonisolated struct StarAlignment: Sendable {
             {
                 return
             }
-            guard inliers.count >= minimumSupport, spatiallyDistributed(inliers, extent: extent) else { return }
-            guard let (refined, refinedInliers) = fit(model, matches: inliers, coarse: coarse, extent: extent) else {
-                return
-            }
-            guard refinedInliers.count >= minimumSupport, spatiallyDistributed(refinedInliers, extent: extent),
-                refined.isClose(to: coarse, within: extent, distance: maxCorrection)
+            guard supported(inliers) else { return }
+            guard
+                let (refined, refinedInliers) = fit(
+                    model, matches: inliers, coarse: coarse, extent: extent, solver: solver)
+            else { return }
+            guard supported(refinedInliers), acceptable(refined)
             else {
                 return
             }
+
             best = (inliers.count, sum, refined, refinedInliers)
+            iterationLimit = ransacIterationLimit(
+                inlierCount: refinedInliers.count, matchCount: matches.count, sampleCount: sampleCount)
         }
-        if let (initial, _) = fit(model, matches: matches, coarse: coarse, extent: extent) {
+        if let (initial, _) = fit(model, matches: matches, coarse: coarse, extent: extent, solver: solver) {
             consider(initial)
         }
         // Fixed seed keeps repeated stacks and previews reproducible.
         var state: UInt64 = 0x96c3_8520_9ffa_341b
-        let sampleCount = model.parameterCount / 2 + 1
-        for _ in 0..<256 {
+        var iteration = 0
+        while iteration < iterationLimit {
             guard !Task.isCancelled else { return nil }
-            if best?.count == matches.count { break }
+            iteration += 1
             var indices: [Int] = []
             while indices.count < sampleCount {
                 state = state &* 6_364_136_223_846_793_005 &+ 1
                 let i = Int((state >> 32) % UInt64(matches.count))
                 if !indices.contains(i) { indices.append(i) }
             }
-            if let candidate = solve(model, matches: indices.map { matches[$0] }, coarse: coarse, extent: extent) {
+            let sample = indices.map { matches[$0] }
+            if model == .projective && !projectiveSampleIsWellConditioned(sample, extent: extent) { continue }
+            if let candidate = solve(
+                model, matches: sample, coarse: coarse, extent: extent, solver: solver)
+            {
                 consider(candidate)
             }
         }
@@ -170,9 +219,51 @@ nonisolated struct StarAlignment: Sendable {
         return (best.mapping, best.inliers)
     }
 
+    private static func spansRegions(_ points: [CGPoint], extent: CGRect) -> Bool {
+        var counts = [Int](repeating: 0, count: 4)
+        for point in points {
+            let x = point.x < extent.midX ? 0 : 1
+            let y = point.y < extent.midY ? 0 : 1
+            counts[x + 2 * y] += 1
+        }
+        return counts.filter { $0 >= 6 }.count >= 2
+    }
+
+    static func ransacIterationLimit(inlierCount: Int, matchCount: Int, sampleCount: Int) -> Int {
+        precondition(matchCount > 0 && (0...matchCount).contains(inlierCount) && sampleCount > 0)
+        let minimum = 16
+        let maximum = 256
+        let inlierRatio = Double(inlierCount) / Double(matchCount)
+        let successPerTrial = pow(inlierRatio, Double(sampleCount))
+        if successPerTrial == 0 { return maximum }
+        if successPerTrial == 1 { return minimum }
+        let required = ceil(log(0.01) / log1p(-successPerTrial))
+        return Int(min(Double(maximum), max(Double(minimum), required)))
+    }
+
     private static func spatiallyDistributed(_ matches: [Match], extent: CGRect) -> Bool {
-        let count = Double(matches.count)
-        let points = matches.map { $0.reference }
+        spatialVariance(matches.map(\.reference), extent: extent).minimum >= 0.0025
+            && spatialVariance(matches.map(\.moving), extent: extent).minimum >= 0.0025
+    }
+
+    static func projectiveSampleIsWellConditioned(_ matches: [Match], extent: CGRect) -> Bool {
+        guard matches.count == 5 else { return false }
+        for excluded in matches.indices {
+            let remaining = matches.indices.filter { $0 != excluded }
+            for points in [
+                remaining.map { matches[$0].reference },
+                remaining.map { matches[$0].moving },
+            ] {
+                let variance = spatialVariance(points, extent: extent)
+                // Require a minimum 1% spread across the narrower axis.
+                guard variance.maximum > 0, variance.minimum >= 0.0001 * variance.maximum else { return false }
+            }
+        }
+        return true
+    }
+
+    private static func spatialVariance(_ points: [CGPoint], extent: CGRect) -> (minimum: Double, maximum: Double) {
+        let count = Double(points.count)
         let mx = points.reduce(0.0) { $0 + $1.x } / count
         let my = points.reduce(0.0) { $0 + $1.y } / count
         var xx = 0.0
@@ -185,16 +276,19 @@ nonisolated struct StarAlignment: Sendable {
             yy += y * y
             xy += x * y
         }
-        // Reject compact or nearly collinear sets even when the fitted residual is small.
-        return (xx + yy - hypot(xx - yy, 2 * xy)) / (2 * count) >= 0.0025
+        let difference = hypot(xx - yy, 2 * xy)
+        return ((xx + yy - difference) / (2 * count), (xx + yy + difference) / (2 * count))
     }
 
     private static func fit(
-        _ model: Model, matches: [Match], coarse: CGAffineTransform, extent: CGRect
+        _ model: Model, matches: [Match], coarse: CGAffineTransform, extent: CGRect,
+        solver: AlignmentLeastSquaresSolver
     ) -> (Mapping, [Match])? {
         var inliers = matches
         for pass in 0...2 {
-            guard let fit = solve(model, matches: inliers, coarse: coarse, extent: extent) else { return nil }
+            guard let fit = solve(model, matches: inliers, coarse: coarse, extent: extent, solver: solver) else {
+                return nil
+            }
             if pass == 2 { return (fit, inliers) }
             let errors = inliers.map(fit.error)
             let median = median(errors)
@@ -213,18 +307,18 @@ nonisolated struct StarAlignment: Sendable {
     }
 
     private static func solve(
-        _ model: Model, matches: [Match], coarse: CGAffineTransform, extent: CGRect
+        _ model: Model, matches: [Match], coarse: CGAffineTransform, extent: CGRect,
+        solver: AlignmentLeastSquaresSolver
     ) -> Mapping? {
         let n = model.parameterCount
         guard matches.count >= n / 2 + 1 else { return nil }
         let center = CGPoint(x: extent.midX, y: extent.midY)
         let scale = max(extent.width, extent.height) / 2
-        var system = Array(repeating: Array(repeating: 0.0, count: n + 1), count: n)
+        var rows: [[Double]] = []
+        var targets: [Double] = []
         func add(_ row: [Double], target: Double) {
-            for i in row.indices {
-                for j in row.indices { system[i][j] += row[i] * row[j] }
-                system[i][n] += row[i] * target
-            }
+            rows.append(row)
+            targets.append(target)
         }
         for match in matches {
             let seed = match.moving.applying(coarse)
@@ -244,20 +338,8 @@ nonisolated struct StarAlignment: Sendable {
                 add([0, 0, 0, x, y, 1, -v * x, -v * y], target: v - y)
             }
         }
-        // Solve the small, normalized least-squares system with partial pivoting.
-        for i in 0..<n {
-            var pivot = i
-            for j in (i + 1)..<n where abs(system[j][i]) > abs(system[pivot][i]) { pivot = j }
-            system.swapAt(i, pivot)
-            let divisor = system[i][i]
-            guard abs(divisor) > 1e-8 else { return nil }
-            for k in i...n { system[i][k] /= divisor }
-            for j in 0..<n where i != j {
-                let factor = system[j][i]
-                for k in i...n { system[j][k] -= factor * system[i][k] }
-            }
-        }
-        let p = system.map { $0[n] }
+        if model == .projective && !projectiveSystemIsWellConditioned(rows) { return nil }
+        guard let p = solveLeastSquares(rows, targets: targets, using: solver) else { return nil }
         let coefficients: [Double] =
             switch model {
             case .similarity: [1 + p[0], -p[1], p[2], p[1], 1 + p[0], p[3], 0, 0]
@@ -266,6 +348,185 @@ nonisolated struct StarAlignment: Sendable {
             }
         guard coefficients.allSatisfy(\.isFinite) else { return nil }
         return Mapping(coarse: coarse, center: center, scale: scale, coefficients: coefficients)
+    }
+
+    static func projectiveSystemIsWellConditioned(_ rows: [[Double]]) -> Bool {
+        guard rows.count >= 8, rows.allSatisfy({ $0.count == 8 }) else { return false }
+        var columns = (0..<8).map { column in rows.map { $0[column] } }
+        let largestNorm = columns.map { $0.reduce(0.0) { $0 + $1 * $1 } }.max() ?? 0
+        guard largestNorm.isFinite, largestNorm > 0 else { return false }
+        for index in columns.indices {
+            var pivot = index
+            var pivotNorm = 0.0
+            for candidate in index..<columns.count {
+                let norm = columns[candidate].reduce(0.0) { $0 + $1 * $1 }
+                if norm > pivotNorm {
+                    pivot = candidate
+                    pivotNorm = norm
+                }
+            }
+            // Norms are squared; reject pivots below 1e-4 of the largest column norm.
+            guard pivotNorm.isFinite, pivotNorm >= largestNorm * 1e-8 else { return false }
+            columns.swapAt(index, pivot)
+            let norm = sqrt(pivotNorm)
+            for row in rows.indices { columns[index][row] /= norm }
+            for column in (index + 1)..<columns.count {
+                let projection = zip(columns[index], columns[column]).reduce(0.0) { $0 + $1.0 * $1.1 }
+                for row in rows.indices { columns[column][row] -= projection * columns[index][row] }
+            }
+        }
+        return true
+    }
+
+    private static func solveLeastSquares(
+        _ rows: [[Double]], targets: [Double], using solver: AlignmentLeastSquaresSolver
+    ) -> [Double]? {
+        guard let columnCount = rows.first?.count, rows.count >= columnCount, targets.count == rows.count,
+            rows.allSatisfy({ $0.count == columnCount })
+        else { return nil }
+
+        switch solver {
+        case .qr:
+            return solveQRLeastSquares(rows, targets: targets, columnCount: columnCount)
+        case .svd:
+            return solveSVDLeastSquares(rows, targets: targets, columnCount: columnCount)
+        case .normalEquations:
+            return solveNormalEquationsLeastSquares(rows, targets: targets, columnCount: columnCount)
+        }
+    }
+
+    private static func solveQRLeastSquares(
+        _ rows: [[Double]], targets: [Double], columnCount: Int
+    ) -> [Double]? {
+        var matrix = rows
+        var rhs = targets
+        let rowCount = matrix.count
+        for column in 0..<columnCount {
+            let norm = sqrt((column..<rowCount).reduce(0.0) { $0 + matrix[$1][column] * matrix[$1][column] })
+            guard norm > 1e-12 else { return nil }
+            let alpha = matrix[column][column] >= 0 ? -norm : norm
+            var reflector = (column..<rowCount).map { matrix[$0][column] }
+            reflector[0] -= alpha
+            let reflectorNormSquared = reflector.reduce(0.0) { $0 + $1 * $1 }
+            guard reflectorNormSquared > 1e-24 else { return nil }
+            let factor = 2 / reflectorNormSquared
+            for j in column..<columnCount {
+                let projection =
+                    reflector.indices.reduce(0.0) {
+                        $0 + reflector[$1] * matrix[column + $1][j]
+                    } * factor
+                for i in reflector.indices {
+                    matrix[column + i][j] -= projection * reflector[i]
+                }
+            }
+            let rhsProjection =
+                reflector.indices.reduce(0.0) {
+                    $0 + reflector[$1] * rhs[column + $1]
+                } * factor
+            for i in reflector.indices {
+                rhs[column + i] -= rhsProjection * reflector[i]
+            }
+            matrix[column][column] = alpha
+        }
+
+        var solution = Array(repeating: 0.0, count: columnCount)
+        for i in (0..<columnCount).reversed() {
+            let remainder = ((i + 1)..<columnCount).reduce(0.0) {
+                $0 + matrix[i][$1] * solution[$1]
+            }
+            let divisor = matrix[i][i]
+            guard abs(divisor) > 1e-12 else { return nil }
+            solution[i] = (rhs[i] - remainder) / divisor
+        }
+        return solution.allSatisfy(\.isFinite) ? solution : nil
+    }
+
+    private static func solveSVDLeastSquares(
+        _ rows: [[Double]], targets: [Double], columnCount: Int
+    ) -> [Double]? {
+        let rowCount = rows.count
+        var columns = (0..<columnCount).map { column in rows.map { $0[column] } }
+        var rightVectors = Array(
+            repeating: Array(repeating: 0.0, count: columnCount), count: columnCount)
+        for i in 0..<columnCount { rightVectors[i][i] = 1 }
+
+        for _ in 0..<100 {
+            var changed = false
+            for p in 0..<columnCount {
+                for q in (p + 1)..<columnCount {
+                    let alpha = columns[p].reduce(0.0) { $0 + $1 * $1 }
+                    let beta = columns[q].reduce(0.0) { $0 + $1 * $1 }
+                    let gamma = zip(columns[p], columns[q]).reduce(0.0) { $0 + $1.0 * $1.1 }
+                    guard alpha > 0, beta > 0,
+                        abs(gamma) > 1e-12 * sqrt(alpha * beta)
+                    else { continue }
+                    let zeta = (beta - alpha) / (2 * gamma)
+                    let tangent =
+                        (zeta >= 0 ? 1.0 : -1.0) / (abs(zeta) + sqrt(1 + zeta * zeta))
+                    let cosine = 1 / sqrt(1 + tangent * tangent)
+                    let sine = cosine * tangent
+                    for row in 0..<rowCount {
+                        let left = columns[p][row]
+                        let right = columns[q][row]
+                        columns[p][row] = cosine * left - sine * right
+                        columns[q][row] = sine * left + cosine * right
+                    }
+                    for row in 0..<columnCount {
+                        let left = rightVectors[row][p]
+                        let right = rightVectors[row][q]
+                        rightVectors[row][p] = cosine * left - sine * right
+                        rightVectors[row][q] = sine * left + cosine * right
+                    }
+                    changed = true
+                }
+            }
+            if !changed { break }
+        }
+
+        let singularValues = columns.map { column in sqrt(column.reduce(0.0) { $0 + $1 * $1 }) }
+        guard let maximumSingularValue = singularValues.max(), maximumSingularValue > 0 else { return nil }
+        var solution = Array(repeating: 0.0, count: columnCount)
+        for singularIndex in 0..<columnCount {
+            let singularValue = singularValues[singularIndex]
+            guard singularValue > maximumSingularValue * Double(max(rowCount, columnCount)) * 1e-12
+            else { continue }
+            let projection =
+                zip(columns[singularIndex], targets).reduce(0.0) { $0 + $1.0 * $1.1 }
+                / (singularValue * singularValue)
+            for parameter in 0..<columnCount {
+                solution[parameter] += rightVectors[parameter][singularIndex] * projection
+            }
+        }
+        return solution.allSatisfy(\.isFinite) ? solution : nil
+    }
+
+    private static func solveNormalEquationsLeastSquares(
+        _ rows: [[Double]], targets: [Double], columnCount: Int
+    ) -> [Double]? {
+        var system = Array(
+            repeating: Array(repeating: 0.0, count: columnCount + 1), count: columnCount)
+        for (row, target) in zip(rows, targets) {
+            for i in row.indices {
+                for j in row.indices { system[i][j] += row[i] * row[j] }
+                system[i][columnCount] += row[i] * target
+            }
+        }
+        for i in 0..<columnCount {
+            var pivot = i
+            for j in (i + 1)..<columnCount where abs(system[j][i]) > abs(system[pivot][i]) {
+                pivot = j
+            }
+            system.swapAt(i, pivot)
+            let divisor = system[i][i]
+            guard abs(divisor) > 1e-8 else { return nil }
+            for k in i...columnCount { system[i][k] /= divisor }
+            for j in 0..<columnCount where i != j {
+                let factor = system[j][i]
+                for k in i...columnCount { system[j][k] -= factor * system[i][k] }
+            }
+        }
+        let solution = system.map { $0[columnCount] }
+        return solution.allSatisfy(\.isFinite) ? solution : nil
     }
 
     private struct Mapping: Sendable {
@@ -302,6 +563,36 @@ nonisolated struct StarAlignment: Sendable {
                     let corrected = project(corner)
                     return (0.8...1.2).contains(w) && hypot(corrected.x - seed.x, corrected.y - seed.y) <= distance
                 }
+            }
+        }
+
+        func isPhysicallyPlausible(within extent: CGRect) -> Bool {
+            let points = [
+                CGPoint(x: extent.minX, y: extent.minY), CGPoint(x: extent.maxX, y: extent.minY),
+                CGPoint(x: extent.minX, y: extent.maxY), CGPoint(x: extent.maxX, y: extent.maxY),
+                CGPoint(x: extent.midX, y: extent.midY),
+            ]
+            return points.allSatisfy { point in
+                let seed = point.applying(coarse)
+                let w =
+                    1 + coefficients[6] * (seed.x - center.x) / scale
+                    + coefficients[7] * (seed.y - center.y) / scale
+                guard (0.8...1.2).contains(w) else { return false }
+                let origin = project(point)
+                let x = project(CGPoint(x: point.x + 1, y: point.y))
+                let y = project(CGPoint(x: point.x, y: point.y + 1))
+                let a = x.x - origin.x
+                let b = x.y - origin.y
+                let c = y.x - origin.x
+                let d = y.y - origin.y
+                let determinant = a * d - b * c
+                let norm = a * a + b * b + c * c + d * d
+                let discriminant = sqrt(max(0, norm * norm - 4 * determinant * determinant))
+                let minimumScale = sqrt(max(0, (norm - discriminant) / 2))
+                let maximumScale = sqrt(max(0, (norm + discriminant) / 2))
+                let rotation = atan2(b - c, a + d)
+                return determinant > 0 && minimumScale >= 0.8 && maximumScale <= 1.25
+                    && abs(rotation) <= .pi / 6
             }
         }
     }

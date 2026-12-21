@@ -3,12 +3,15 @@ import SwiftUI
 struct StarDetectionStepView: View {
     @Binding var starDetectionPercentage: Double
     let defaultStarDetectionPercentage: Double
+    @Binding var alignmentStarCountPreset: AlignmentStarCountPreset
+    @Binding var alignmentLeastSquaresSolver: AlignmentLeastSquaresSolver
     @Binding var starTapSelectionMode: StarTapSelectionMode
     @Binding var starTapSelectionRadius: Double
     let lastDetectedStarMaxDimension: Double?
     @Binding var showStarOverview: Bool
     let isDetectingStars: Bool
     let detectedCount: Int
+    let selectedCount: Int
     let canUndoSelection: Bool
     let canRedoSelection: Bool
     let onRedetect: () -> Void
@@ -37,6 +40,20 @@ struct StarDetectionStepView: View {
                 value: $starDetectionPercentage, range: 1...100, step: 1,
                 defaultValue: defaultStarDetectionPercentage
             )
+
+            Picker("位置合わせ品質", selection: $alignmentStarCountPreset) {
+                ForEach(AlignmentStarCountPreset.allCases) { preset in
+                    Text(preset.displayName).tag(preset)
+                }
+            }
+            .pickerStyle(.menu)
+
+            Picker("Least Squares Solver", selection: $alignmentLeastSquaresSolver) {
+                ForEach(AlignmentLeastSquaresSolver.allCases) { solver in
+                    Text(solver.displayName).tag(solver)
+                }
+            }
+            .pickerStyle(.menu)
 
             HStack(spacing: 12) {
                 Button(action: onRedetect) {
@@ -100,6 +117,11 @@ struct StarDetectionStepView: View {
             Text(countText)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if detectedCount > 0, selectedCount < 6 {
+                Text("位置合わせには星を6個以上選択してください。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .alert("選択を全解除しますか？", isPresented: $showingClearConfirmation) {
             Button("全解除", role: .destructive, action: onClearSelection)

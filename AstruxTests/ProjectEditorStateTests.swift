@@ -52,6 +52,32 @@ struct ProjectEditorStateTests {
         #expect(restored.starDetectionSensitivity == 90)
     }
 
+    @Test func resolvesAlignmentStarCountPresets() {
+        #expect(AlignmentStarCountPreset.fast.resolvedCount == 30)
+        #expect(AlignmentStarCountPreset.standard.resolvedCount == 80)
+        #expect(AlignmentStarCountPreset.highQuality.resolvedCount == 150)
+        #expect(AlignmentStarCountPreset.maximum.resolvedCount == 300)
+    }
+
+    @MainActor
+    @Test func preservesAlignmentStarCountSettingsAndReadsMissingValues() throws {
+        var state = ProjectEditorState()
+        state.alignmentStarCountPreset = .highQuality
+        state.alignmentLeastSquaresSolver = .svd
+        let data = try JSONEncoder().encode(state)
+        let restored = try JSONDecoder().decode(ProjectEditorState.self, from: data)
+        #expect(restored.alignmentStarCountPreset == .highQuality)
+        #expect(restored.alignmentLeastSquaresSolver == .svd)
+
+        var legacyJSON = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        legacyJSON.removeValue(forKey: "alignmentStarCountPreset")
+        legacyJSON.removeValue(forKey: "alignmentLeastSquaresSolver")
+        let legacyData = try JSONSerialization.data(withJSONObject: legacyJSON)
+        let legacy = try JSONDecoder().decode(ProjectEditorState.self, from: legacyData)
+        #expect(legacy.alignmentStarCountPreset == nil)
+        #expect(legacy.alignmentLeastSquaresSolver == nil)
+    }
+
     #if os(macOS)
     @MainActor
     @Test(arguments: [

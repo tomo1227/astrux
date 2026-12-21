@@ -13,6 +13,7 @@ nonisolated enum GroundMaskDetector {
         case unavailableModel(String)
         case invalidImage
         case invalidModelOutput
+        case invalidStarPosition
 
         var errorDescription: String? {
             switch self {
@@ -20,6 +21,7 @@ nonisolated enum GroundMaskDetector {
             case .unavailableModel(let reason): reason
             case .invalidImage: String(localized: "地上検出用の画像を読み込めませんでした。")
             case .invalidModelOutput: String(localized: "地上検出モデルの出力が正しくありません。")
+            case .invalidStarPosition: String(localized: "検出した星の位置が正しくありません。")
             }
         }
     }
@@ -35,6 +37,28 @@ nonisolated enum GroundMaskDetector {
     private static let inputShape = [1, 3, size, size]
     private static let outputShape = [1, 4, size, size]
     private static let logger = Logger(subsystem: "Astrux", category: "GroundMaskDetector")
+
+    static func excludingStars(
+        from mask: [UInt8], resolution: Int, stars: [DetectedStarState]
+    ) throws -> [UInt8] {
+        precondition(resolution > 0 && mask.count == resolution * resolution)
+        var result = mask
+        for star in stars where star.isSelected {
+            try Task.checkCancellation()
+            guard star.x.isFinite, star.y.isFinite, (0...1).contains(star.x), (0...1).contains(star.y) else {
+                throw Failure.invalidStarPosition
+            }
+            // Clear the samples on both sides so interpolation also leaves the star position clear.
+            let x = Int(floor(star.x * Double(resolution) - 0.5))
+            let y = Int(floor(star.y * Double(resolution) - 0.5))
+            for row in max(0, y)...min(resolution - 1, y + 1) {
+                for column in max(0, x)...min(resolution - 1, x + 1) {
+                    result[row * resolution + column] = 0
+                }
+            }
+        }
+        return result
+    }
 
     @concurrent
     static func detect(

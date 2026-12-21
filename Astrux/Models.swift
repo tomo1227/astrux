@@ -400,6 +400,52 @@ struct AppSettings: Codable {
     var defaultCustomPresetID: UUID?
 }
 
+nonisolated enum AlignmentStarCountPreset: String, Codable, CaseIterable, Identifiable {
+    case fast
+    case standard
+    case highQuality
+    case maximum
+
+    static let minimumStarCount = 6
+    static let maximumStarCount = 300
+
+    var id: Self { self }
+
+    var displayName: String {
+        switch self {
+        case .fast: "高速"
+        case .standard: "標準"
+        case .highQuality: "高精度"
+        case .maximum: "最高精度"
+        }
+    }
+
+    var resolvedCount: Int {
+        switch self {
+        case .fast: 30
+        case .standard: 80
+        case .highQuality: 150
+        case .maximum: Self.maximumStarCount
+        }
+    }
+}
+
+nonisolated enum AlignmentLeastSquaresSolver: String, Codable, CaseIterable, Identifiable, Sendable {
+    case qr
+    case svd
+    case normalEquations
+
+    var id: Self { self }
+
+    var displayName: String {
+        switch self {
+        case .qr: "QR Decomposition"
+        case .svd: "SVD"
+        case .normalEquations: "Normal Equations"
+        }
+    }
+}
+
 struct ProjectEditorState: Codable {
     #if os(macOS)
     static let starTapSelectionRadiusRange: ClosedRange<Double> = 4...96
@@ -429,6 +475,8 @@ struct ProjectEditorState: Codable {
     var sourceImageNames: [String] = []
     var hasAppliedSingleRotation: Bool?
     var detectedStars: [DetectedStarState] = []
+    var alignmentStarCountPreset: AlignmentStarCountPreset?
+    var alignmentLeastSquaresSolver: AlignmentLeastSquaresSolver?
     // 現在は --max-dimension 相当の値を保存する。
     var starDetectionSensitivity: Double = 1536
     var starDetectionPercentage: Double?
@@ -516,7 +564,7 @@ struct ProjectEditorState: Codable {
     }
 }
 
-struct DetectedStarState: Codable, Identifiable {
+struct DetectedStarState: Codable, Identifiable, Sendable {
     var id: UUID = UUID()
     var x: Double
     var y: Double
