@@ -110,6 +110,47 @@ struct GroundMaskDetectorTests {
         }
     }
 
+    @Test(arguments: [336, 384, 672, 1008])
+    func automaticMaskExcludesSelectedStarsAtEveryResolution(resolution: Int) throws {
+        let stars = [
+            DetectedStarState(x: 0.25, y: 0.3, brightness: 1, isSelected: true),
+            DetectedStarState(x: 0, y: 1, brightness: 1, isSelected: true),
+            DetectedStarState(x: 0.75, y: 0.8, brightness: 1, isSelected: false),
+        ]
+        let mask = [UInt8](repeating: 255, count: resolution * resolution)
+        let result = try GroundMaskDetector.excludingStars(from: mask, resolution: resolution, stars: stars)
+        let x = Int(0.25 * Double(resolution))
+        let y = Int(0.3 * Double(resolution))
+        #expect(result[y * resolution + x] == 0)
+        #expect(result[(resolution - 1) * resolution] == 0)
+        #expect(result[Int(0.8 * Double(resolution)) * resolution + Int(0.75 * Double(resolution))] == 255)
+        #expect(result[0] == 255)
+    }
+
+    @Test func excludedStarRemainsClearAfterMaskInterpolation() throws {
+        let resolution = 8
+        let star = DetectedStarState(x: 0.3125, y: 0.3125, brightness: 1, isSelected: true)
+        let mask = try GroundMaskDetector.excludingStars(
+            from: [UInt8](repeating: 255, count: resolution * resolution), resolution: resolution, stars: [star])
+        let extent = CGRect(x: 0, y: 0, width: 160, height: 80)
+        let image = try #require(
+            ImageStackProcessor.makeGroundMask(
+                extent: extent, groundBrushMask: mask, brushMaskResolution: resolution))
+        var pixels = [UInt8](repeating: 0, count: 160 * 80)
+        CIContext().render(
+            image, toBitmap: &pixels, rowBytes: 160, bounds: extent, format: .L8,
+            colorSpace: CGColorSpaceCreateDeviceGray())
+        #expect(pixels[25 * 160 + 50] == 0)
+        #expect(pixels[55 * 160 + 50] == 255)
+    }
+
+    @Test func automaticMaskRejectsInvalidSelectedStarPosition() {
+        let star = DetectedStarState(x: .nan, y: 0.5, brightness: 1, isSelected: true)
+        #expect(throws: GroundMaskDetector.Failure.self) {
+            try GroundMaskDetector.excludingStars(from: [0, 0, 0, 0], resolution: 2, stars: [star])
+        }
+    }
+
     @Test func automaticMaskRemovesFaintHazeWithoutRemovingStrongerGround() throws {
         let mask: [UInt8] = [
             0, 1, 8, 9,

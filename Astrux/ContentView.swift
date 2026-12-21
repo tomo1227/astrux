@@ -1761,7 +1761,9 @@ struct ContentView: View {
                 groundDetectionMessage = String(localized: "基準画像、マスク、検出モデル、または入力解像度が変更されたため、検出結果を適用しませんでした。")
                 return
             }
-            applyBrushMask(result.mask, recordHistory: true)
+            let mask = try GroundMaskDetector.excludingStars(
+                from: result.mask, resolution: outputResolution, stars: detectedStars)
+            applyBrushMask(mask, recordHistory: true)
             showOverview = true
         } catch {
             groundDetectionMessage = error.localizedDescription
