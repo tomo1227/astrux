@@ -387,127 +387,146 @@ nonisolated struct StarAlignment: Sendable {
 
         switch solver {
         case .qr:
-            var matrix = rows
-            var rhs = targets
-            let rowCount = matrix.count
-            for column in 0..<columnCount {
-                let norm = sqrt((column..<rowCount).reduce(0.0) { $0 + matrix[$1][column] * matrix[$1][column] })
-                guard norm > 1e-12 else { return nil }
-                let alpha = matrix[column][column] >= 0 ? -norm : norm
-                var reflector = (column..<rowCount).map { matrix[$0][column] }
-                reflector[0] -= alpha
-                let reflectorNormSquared = reflector.reduce(0.0) { $0 + $1 * $1 }
-                guard reflectorNormSquared > 1e-24 else { return nil }
-                let factor = 2 / reflectorNormSquared
-                for j in column..<columnCount {
-                    let projection = reflector.indices.reduce(0.0) {
+            return solveQRLeastSquares(rows, targets: targets, columnCount: columnCount)
+        case .svd:
+            return solveSVDLeastSquares(rows, targets: targets, columnCount: columnCount)
+        case .normalEquations:
+            return solveNormalEquationsLeastSquares(rows, targets: targets, columnCount: columnCount)
+        }
+    }
+
+    private static func solveQRLeastSquares(
+        _ rows: [[Double]], targets: [Double], columnCount: Int
+    ) -> [Double]? {
+        var matrix = rows
+        var rhs = targets
+        let rowCount = matrix.count
+        for column in 0..<columnCount {
+            let norm = sqrt((column..<rowCount).reduce(0.0) { $0 + matrix[$1][column] * matrix[$1][column] })
+            guard norm > 1e-12 else { return nil }
+            let alpha = matrix[column][column] >= 0 ? -norm : norm
+            var reflector = (column..<rowCount).map { matrix[$0][column] }
+            reflector[0] -= alpha
+            let reflectorNormSquared = reflector.reduce(0.0) { $0 + $1 * $1 }
+            guard reflectorNormSquared > 1e-24 else { return nil }
+            let factor = 2 / reflectorNormSquared
+            for j in column..<columnCount {
+                let projection =
+                    reflector.indices.reduce(0.0) {
                         $0 + reflector[$1] * matrix[column + $1][j]
                     } * factor
-                    for i in reflector.indices {
-                        matrix[column + i][j] -= projection * reflector[i]
-                    }
+                for i in reflector.indices {
+                    matrix[column + i][j] -= projection * reflector[i]
                 }
-                let rhsProjection = reflector.indices.reduce(0.0) {
+            }
+            let rhsProjection =
+                reflector.indices.reduce(0.0) {
                     $0 + reflector[$1] * rhs[column + $1]
                 } * factor
-                for i in reflector.indices {
-                    rhs[column + i] -= rhsProjection * reflector[i]
-                }
-                matrix[column][column] = alpha
+            for i in reflector.indices {
+                rhs[column + i] -= rhsProjection * reflector[i]
             }
-
-            var solution = Array(repeating: 0.0, count: columnCount)
-            for i in (0..<columnCount).reversed() {
-                let remainder = ((i + 1)..<columnCount).reduce(0.0) {
-                    $0 + matrix[i][$1] * solution[$1]
-                }
-                let divisor = matrix[i][i]
-                guard abs(divisor) > 1e-12 else { return nil }
-                solution[i] = (rhs[i] - remainder) / divisor
-            }
-            return solution.allSatisfy(\.isFinite) ? solution : nil
-
-        case .svd:
-            let rowCount = rows.count
-            var columns = (0..<columnCount).map { column in rows.map { $0[column] } }
-            var rightVectors = Array(
-                repeating: Array(repeating: 0.0, count: columnCount), count: columnCount)
-            for i in 0..<columnCount { rightVectors[i][i] = 1 }
-
-            for _ in 0..<100 {
-                var changed = false
-                for p in 0..<columnCount {
-                    for q in (p + 1)..<columnCount {
-                        let alpha = columns[p].reduce(0.0) { $0 + $1 * $1 }
-                        let beta = columns[q].reduce(0.0) { $0 + $1 * $1 }
-                        let gamma = zip(columns[p], columns[q]).reduce(0.0) { $0 + $1.0 * $1.1 }
-                        guard alpha > 0, beta > 0,
-                            abs(gamma) > 1e-12 * sqrt(alpha * beta)
-                        else { continue }
-                        let zeta = (beta - alpha) / (2 * gamma)
-                        let tangent =
-                            (zeta >= 0 ? 1.0 : -1.0) / (abs(zeta) + sqrt(1 + zeta * zeta))
-                        let cosine = 1 / sqrt(1 + tangent * tangent)
-                        let sine = cosine * tangent
-                        for row in 0..<rowCount {
-                            let left = columns[p][row]
-                            let right = columns[q][row]
-                            columns[p][row] = cosine * left - sine * right
-                            columns[q][row] = sine * left + cosine * right
-                        }
-                        for row in 0..<columnCount {
-                            let left = rightVectors[row][p]
-                            let right = rightVectors[row][q]
-                            rightVectors[row][p] = cosine * left - sine * right
-                            rightVectors[row][q] = sine * left + cosine * right
-                        }
-                        changed = true
-                    }
-                }
-                if !changed { break }
-            }
-
-            let singularValues = columns.map { column in sqrt(column.reduce(0.0) { $0 + $1 * $1 }) }
-            guard let maximumSingularValue = singularValues.max(), maximumSingularValue > 0 else { return nil }
-            var solution = Array(repeating: 0.0, count: columnCount)
-            for singularIndex in 0..<columnCount {
-                let singularValue = singularValues[singularIndex]
-                guard singularValue > maximumSingularValue * Double(max(rowCount, columnCount)) * 1e-12
-                else { continue }
-                let projection = zip(columns[singularIndex], targets).reduce(0.0) { $0 + $1.0 * $1.1 }
-                    / (singularValue * singularValue)
-                for parameter in 0..<columnCount {
-                    solution[parameter] += rightVectors[parameter][singularIndex] * projection
-                }
-            }
-            return solution.allSatisfy(\.isFinite) ? solution : nil
-
-        case .normalEquations:
-            var system = Array(
-                repeating: Array(repeating: 0.0, count: columnCount + 1), count: columnCount)
-            for (row, target) in zip(rows, targets) {
-                for i in row.indices {
-                    for j in row.indices { system[i][j] += row[i] * row[j] }
-                    system[i][columnCount] += row[i] * target
-                }
-            }
-            for i in 0..<columnCount {
-                var pivot = i
-                for j in (i + 1)..<columnCount where abs(system[j][i]) > abs(system[pivot][i]) {
-                    pivot = j
-                }
-                system.swapAt(i, pivot)
-                let divisor = system[i][i]
-                guard abs(divisor) > 1e-8 else { return nil }
-                for k in i...columnCount { system[i][k] /= divisor }
-                for j in 0..<columnCount where i != j {
-                    let factor = system[j][i]
-                    for k in i...columnCount { system[j][k] -= factor * system[i][k] }
-                }
-            }
-            let solution = system.map { $0[columnCount] }
-            return solution.allSatisfy(\.isFinite) ? solution : nil
+            matrix[column][column] = alpha
         }
+
+        var solution = Array(repeating: 0.0, count: columnCount)
+        for i in (0..<columnCount).reversed() {
+            let remainder = ((i + 1)..<columnCount).reduce(0.0) {
+                $0 + matrix[i][$1] * solution[$1]
+            }
+            let divisor = matrix[i][i]
+            guard abs(divisor) > 1e-12 else { return nil }
+            solution[i] = (rhs[i] - remainder) / divisor
+        }
+        return solution.allSatisfy(\.isFinite) ? solution : nil
+    }
+
+    private static func solveSVDLeastSquares(
+        _ rows: [[Double]], targets: [Double], columnCount: Int
+    ) -> [Double]? {
+        let rowCount = rows.count
+        var columns = (0..<columnCount).map { column in rows.map { $0[column] } }
+        var rightVectors = Array(
+            repeating: Array(repeating: 0.0, count: columnCount), count: columnCount)
+        for i in 0..<columnCount { rightVectors[i][i] = 1 }
+
+        for _ in 0..<100 {
+            var changed = false
+            for p in 0..<columnCount {
+                for q in (p + 1)..<columnCount {
+                    let alpha = columns[p].reduce(0.0) { $0 + $1 * $1 }
+                    let beta = columns[q].reduce(0.0) { $0 + $1 * $1 }
+                    let gamma = zip(columns[p], columns[q]).reduce(0.0) { $0 + $1.0 * $1.1 }
+                    guard alpha > 0, beta > 0,
+                        abs(gamma) > 1e-12 * sqrt(alpha * beta)
+                    else { continue }
+                    let zeta = (beta - alpha) / (2 * gamma)
+                    let tangent =
+                        (zeta >= 0 ? 1.0 : -1.0) / (abs(zeta) + sqrt(1 + zeta * zeta))
+                    let cosine = 1 / sqrt(1 + tangent * tangent)
+                    let sine = cosine * tangent
+                    for row in 0..<rowCount {
+                        let left = columns[p][row]
+                        let right = columns[q][row]
+                        columns[p][row] = cosine * left - sine * right
+                        columns[q][row] = sine * left + cosine * right
+                    }
+                    for row in 0..<columnCount {
+                        let left = rightVectors[row][p]
+                        let right = rightVectors[row][q]
+                        rightVectors[row][p] = cosine * left - sine * right
+                        rightVectors[row][q] = sine * left + cosine * right
+                    }
+                    changed = true
+                }
+            }
+            if !changed { break }
+        }
+
+        let singularValues = columns.map { column in sqrt(column.reduce(0.0) { $0 + $1 * $1 }) }
+        guard let maximumSingularValue = singularValues.max(), maximumSingularValue > 0 else { return nil }
+        var solution = Array(repeating: 0.0, count: columnCount)
+        for singularIndex in 0..<columnCount {
+            let singularValue = singularValues[singularIndex]
+            guard singularValue > maximumSingularValue * Double(max(rowCount, columnCount)) * 1e-12
+            else { continue }
+            let projection =
+                zip(columns[singularIndex], targets).reduce(0.0) { $0 + $1.0 * $1.1 }
+                / (singularValue * singularValue)
+            for parameter in 0..<columnCount {
+                solution[parameter] += rightVectors[parameter][singularIndex] * projection
+            }
+        }
+        return solution.allSatisfy(\.isFinite) ? solution : nil
+    }
+
+    private static func solveNormalEquationsLeastSquares(
+        _ rows: [[Double]], targets: [Double], columnCount: Int
+    ) -> [Double]? {
+        var system = Array(
+            repeating: Array(repeating: 0.0, count: columnCount + 1), count: columnCount)
+        for (row, target) in zip(rows, targets) {
+            for i in row.indices {
+                for j in row.indices { system[i][j] += row[i] * row[j] }
+                system[i][columnCount] += row[i] * target
+            }
+        }
+        for i in 0..<columnCount {
+            var pivot = i
+            for j in (i + 1)..<columnCount where abs(system[j][i]) > abs(system[pivot][i]) {
+                pivot = j
+            }
+            system.swapAt(i, pivot)
+            let divisor = system[i][i]
+            guard abs(divisor) > 1e-8 else { return nil }
+            for k in i...columnCount { system[i][k] /= divisor }
+            for j in 0..<columnCount where i != j {
+                let factor = system[j][i]
+                for k in i...columnCount { system[j][k] -= factor * system[i][k] }
+            }
+        }
+        let solution = system.map { $0[columnCount] }
+        return solution.allSatisfy(\.isFinite) ? solution : nil
     }
 
     private struct Mapping: Sendable {
