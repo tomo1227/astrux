@@ -27,6 +27,15 @@ dependencies:
     - CharlesWiltgen/axiom/axiom-codex/skills/axiom-swift#be709e0be7e68460c87ff638bd28b80dfa1f438a
     - CharlesWiltgen/axiom/axiom-codex/skills/axiom-swiftui#be709e0be7e68460c87ff638bd28b80dfa1f438a
     - CharlesWiltgen/axiom/axiom-codex/skills/axiom-testing#be709e0be7e68460c87ff638bd28b80dfa1f438a
+    - git: K-Dense-AI/scientific-agent-skills
+      ref: main
+      skills:
+        - astropy
+        - experimental-design
+        - scientific-critical-thinking
+        - statsmodels
+        - sympy
+        - uncertainty-and-units
   mcp: []
 includes: []
 scripts: {}

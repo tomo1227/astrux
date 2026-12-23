@@ -1,5 +1,5 @@
 lockfile_version: '4'
-apm_version: 0.39.4
+apm_version: 0.40.3
 manifest_targets:
 - copilot
 dependencies:
@@ -749,6 +749,561 @@ dependencies:
   - path: LICENSE
     source: LICENSE
     hash: sha256:e32449d23085399adc1222f7a17408b730550258e51627c153cb108ca9955823
+- repo_url: k-dense-ai/scientific-agent-skills
+  materialization_repo_url: K-Dense-AI/scientific-agent-skills
+  name: scientific-agent-skills
+  host: github.com
+  resolved_commit: e4e38c16181e688f379e7fbe287a9fae882b447d
+  resolved_ref: main
+  version: 2.72.0
+  package_type: agent_plugin
+  content_hash: sha256:1f26f67fbd69aaa9c9dbe77d71adef6ae10c2b35852813ca28b04226533032e2
+  skill_subset:
+  - astropy
+  - experimental-design
+  - scientific-critical-thinking
+  - statsmodels
+  - sympy
+  - uncertainty-and-units
+  declared_license: MIT
+  carried_licenses:
+  - path: skills/13c-metabolic-flux/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/adaptyv/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/aeon/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/alphagenome/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/analytical-method-validation/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/anndata/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/arbor/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/arboreto/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/astropy/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/autoskill/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/benchling-integration/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/bgpt-paper-search/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/bids/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/biopython/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/bioservices/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/bulk-rnaseq/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/cantera/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/cellprofiler/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/cellxgene-census/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/cirq/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/citation-management/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/clinical-decision-support/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/clinical-reports/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/cobrapy/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/consciousness-council/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/dask/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/database-lookup/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/datalad/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/datamol/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/deepchem/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/deepspot-m/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/deeptools/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/depmap/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/dhdna-profiler/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/diffdock/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/dnanexus-integration/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/esm/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/etetoolkit/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/exa-search/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/experimental-design/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/exploratory-data-analysis/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/fictiv/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/flowio/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/flowkit/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/fluidsim/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/folklore-variant-evidence/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/generate-image/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/geniml/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/genomic-coordinates/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/genomic-intelligence/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/geomaster/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/geopandas/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/get-available-resources/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/gget/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/ginkgo-cloud-lab/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/glycoengineering/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/gtars/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/histolab/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/hugging-science/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/hypogenic/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/hypothesis-generation/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/imaging-data-commons/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/infographics/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/iso-standards-readiness/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/lab-hardware-cad/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/labarchive-integration/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/lamindb/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/latchbio-integration/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/latex-posters/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/liteparse/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/literature-review/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/mageck/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/marine-carbonate-chemistry/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/markdown-mermaid-writing/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/market-research-reports/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/markitdown/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/matchms/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/matlab/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/matplotlib/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/medchem/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/modal/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/molecular-dynamics/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/molfeat/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/ncats-arax/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/networkx/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/neurokit2/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/neuropixels-analysis/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/nextflow/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/nmrglue/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/nwb-conversion/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/omero-integration/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/onekgpd/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/ontology-term-resolution/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/open-notebook/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/openpiv/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/opentrons-integration/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/optimize-for-gpu/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/paper-lookup/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/paperclip/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/paperzilla/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/parallel-web/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/pathml/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/pathogen-variant-surveillance/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/pathway-enrichment/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/peer-review/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/pennylane/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/phylogenetics/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/pi-agent/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/pkpd-modeling/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/polars-bio/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/polars/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/pptx-posters/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/primekg/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/primer-design/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/protocolsio-integration/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/pufferlib/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/pybamm/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/pycalphad/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/pydeseq2/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/pydicom/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/pyhealth/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/pylabrobot/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/pymatgen/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/pymc/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/pymoo/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/pyopenms/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/pysam/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/pytdc/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/pytorch-lightning/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/pyzotero/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/qiime2-amplicon/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/qiskit/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/qutip/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/rdkit/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/relion/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/relsa-severity-assessment/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/research-grants/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/research-lookup/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/rowan/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/scanpy/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/scholar-evaluation/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/scientific-brainstorming/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/scientific-critical-thinking/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/scientific-schematics/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/scientific-slides/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/scientific-visualization/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/scientific-writing/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/scikit-bio/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/scikit-learn/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/scikit-survival/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/scvelo/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/scvi-tools/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/seaborn/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/shap/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/simpy/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/stable-baselines3/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/statistical-analysis/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/statistical-power/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/statsmodels/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/sympy/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/tamarind/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/tellurium/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/tiledbvcf/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/timesfm-forecasting/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/torch-geometric/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/torchdrug/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/transformers/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/treatment-plans/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/umap-learn/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/uncertainty-and-units/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/usfiscaldata/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/vaex/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/venue-templates/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/waypoint-bio/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/what-if-oracle/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  - path: skills/zarr-python/LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+  native_plugin:
+    name: scientific-agent-skills
+    root: .agents/plugins/scientific-agent-skills
+    fingerprint: sha256:1b87415f8d58052e8253b1a6998612ac596345c7b4386c35587252a15e0f60a5
+    marketplace:
+      name: apm-p-b3ab3b0c
+      path: ./.agents/plugins
+  native_declared:
+  - copilot
 - repo_url: microsoft/apm
   name: apm-guide
   host: github.com
