@@ -1,5 +1,8 @@
 {
     "[swift]": {
         "editor.defaultFormatter": "sweetpad.sweetpad"
-    }
+    },
+    "cSpell.words": [
+        "Astrux"
+    ]
 }

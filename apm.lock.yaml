@@ -1,5 +1,5 @@
 lockfile_version: '4'
-apm_version: 0.39.4
+apm_version: 0.40.3
 manifest_targets:
 - copilot
 dependencies:
@@ -749,6 +749,242 @@ dependencies:
   - path: LICENSE
     source: LICENSE
     hash: sha256:e32449d23085399adc1222f7a17408b730550258e51627c153cb108ca9955823
+- repo_url: k-dense-ai/scientific-agent-skills
+  materialization_repo_url: K-Dense-AI/scientific-agent-skills
+  name: astropy
+  host: github.com
+  resolved_commit: e4e38c16181e688f379e7fbe287a9fae882b447d
+  resolved_ref: e4e38c16181e688f379e7fbe287a9fae882b447d
+  version: unknown
+  virtual_path: skills/astropy
+  is_virtual: true
+  package_type: claude_skill
+  deployed_files:
+  - .agents/skills/astropy
+  - .agents/skills/astropy/LICENSE.md
+  - .agents/skills/astropy/SKILL.md
+  - .agents/skills/astropy/references/coordinates.md
+  - .agents/skills/astropy/references/cosmology.md
+  - .agents/skills/astropy/references/fits.md
+  - .agents/skills/astropy/references/review.md
+  - .agents/skills/astropy/references/tables.md
+  - .agents/skills/astropy/references/time.md
+  - .agents/skills/astropy/references/units.md
+  - .agents/skills/astropy/references/wcs_and_other_modules.md
+  deployed_file_hashes:
+    .agents/skills/astropy/LICENSE.md: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+    .agents/skills/astropy/SKILL.md: sha256:2f9d43ae65766a9715112e3b56cb83fb9c12e4e8b6356c0c4c22131c6cfa536f
+    .agents/skills/astropy/references/coordinates.md: sha256:2773d6f4086c287436a4b5a4100fd74a951a1688b09cd307bd2afc2945cc27fb
+    .agents/skills/astropy/references/cosmology.md: sha256:71b7e19b9861147480f5a62a34e692d4caf90cfd0ab4bd1fcca765a9cbb6001f
+    .agents/skills/astropy/references/fits.md: sha256:27ee0335641eadc71a62551d7d58d0cb2b5b651b4b4dbbfca42a40f78be4e836
+    .agents/skills/astropy/references/review.md: sha256:d508fe2c8f2969a3aecfd615088b06159b2f653c4b378f1e7bfc83d76db75986
+    .agents/skills/astropy/references/tables.md: sha256:b2cc2a568ca4b0d514346d1db5b2e8d704fbd181cb56dc1b1edae86fb9c06dae
+    .agents/skills/astropy/references/time.md: sha256:4741498365348fd65fda0ff8ddcb57572cd3e5e7d5ff96f965f6567667b8b987
+    .agents/skills/astropy/references/units.md: sha256:1df6212fab813f85dd6788551f474a68103ee694051d89194cfe8a09e90a88b0
+    .agents/skills/astropy/references/wcs_and_other_modules.md: sha256:5201dfc5450a4648a3c550cf58444f209bcff9b082ece4354e3dbf9becb13cc8
+  content_hash: sha256:35a014e920e0b9d796444080700eeb96c65495092ca2bf4af9beef025c50e87d
+  carried_licenses:
+  - path: LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+- repo_url: k-dense-ai/scientific-agent-skills
+  materialization_repo_url: K-Dense-AI/scientific-agent-skills
+  name: experimental-design
+  host: github.com
+  resolved_commit: e4e38c16181e688f379e7fbe287a9fae882b447d
+  resolved_ref: e4e38c16181e688f379e7fbe287a9fae882b447d
+  version: unknown
+  virtual_path: skills/experimental-design
+  is_virtual: true
+  package_type: claude_skill
+  deployed_files:
+  - .agents/skills/experimental-design
+  - .agents/skills/experimental-design/LICENSE.md
+  - .agents/skills/experimental-design/SKILL.md
+  - .agents/skills/experimental-design/references/design_types.md
+  - .agents/skills/experimental-design/references/factorial_and_doe.md
+  - .agents/skills/experimental-design/references/randomization_and_blocking.md
+  - .agents/skills/experimental-design/references/sequential_and_adaptive.md
+  - .agents/skills/experimental-design/scripts/doe_designs.py
+  - .agents/skills/experimental-design/scripts/randomization.py
+  deployed_file_hashes:
+    .agents/skills/experimental-design/LICENSE.md: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+    .agents/skills/experimental-design/SKILL.md: sha256:db2de0f3d29b7729776a91e923c9c83801298f5ad8e88fe44570045fbefcc248
+    .agents/skills/experimental-design/references/design_types.md: sha256:1f36f14160bc9895773a2922402869202866410c9130f2b32c5a54e5f5a6e71b
+    .agents/skills/experimental-design/references/factorial_and_doe.md: sha256:a59fa2279c439c096a66955b4923ad68c00d6046570665e6f6d36e807fa1de63
+    .agents/skills/experimental-design/references/randomization_and_blocking.md: sha256:fabcfae913397fb8c3018b959b67ddf8fe47322b40cbf4155d898fa11738e9ae
+    .agents/skills/experimental-design/references/sequential_and_adaptive.md: sha256:83085e2cde0942de23670d3aabb30768fb576a6aa99c2e4ac6f7790b00977051
+    .agents/skills/experimental-design/scripts/doe_designs.py: sha256:916996b5e6a5dbb9a408aa1e755a95800af70231e46d12c8c5efddb9e3e30683
+    .agents/skills/experimental-design/scripts/randomization.py: sha256:c7c2eab469618a4b27548058b924ec3f4aafaf635d3797af920b9058e700bce4
+  content_hash: sha256:c202131384dbea10587ae02cca23d10ef3fee330d575cbf860cee79ea6b5f001
+  carried_licenses:
+  - path: LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+- repo_url: k-dense-ai/scientific-agent-skills
+  materialization_repo_url: K-Dense-AI/scientific-agent-skills
+  name: scientific-critical-thinking
+  host: github.com
+  resolved_commit: e4e38c16181e688f379e7fbe287a9fae882b447d
+  resolved_ref: e4e38c16181e688f379e7fbe287a9fae882b447d
+  version: unknown
+  virtual_path: skills/scientific-critical-thinking
+  is_virtual: true
+  package_type: claude_skill
+  deployed_files:
+  - .agents/skills/scientific-critical-thinking
+  - .agents/skills/scientific-critical-thinking/LICENSE.md
+  - .agents/skills/scientific-critical-thinking/SKILL.md
+  - .agents/skills/scientific-critical-thinking/references/common_biases.md
+  - .agents/skills/scientific-critical-thinking/references/core_capabilities.md
+  - .agents/skills/scientific-critical-thinking/references/evidence_hierarchy.md
+  - .agents/skills/scientific-critical-thinking/references/experimental_design.md
+  - .agents/skills/scientific-critical-thinking/references/logical_fallacies.md
+  - .agents/skills/scientific-critical-thinking/references/review_sources.md
+  - .agents/skills/scientific-critical-thinking/references/scientific_method.md
+  - .agents/skills/scientific-critical-thinking/references/statistical_pitfalls.md
+  deployed_file_hashes:
+    .agents/skills/scientific-critical-thinking/LICENSE.md: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+    .agents/skills/scientific-critical-thinking/SKILL.md: sha256:563af70571b7dcd6a96bf2e303bedfdcba623b4e9f082d58f04aacbc961fdae4
+    .agents/skills/scientific-critical-thinking/references/common_biases.md: sha256:641e8e8e6dfadac1643ea8691b7d3e4e58cf013f134cd42c71301878096a5a39
+    .agents/skills/scientific-critical-thinking/references/core_capabilities.md: sha256:0f337b96aa2d7453433a17824368fbd0638b9469d4f90a5fd23f4167c9dee180
+    .agents/skills/scientific-critical-thinking/references/evidence_hierarchy.md: sha256:534fbe991ecfb2d162f755004dc528118ce74a78862917c2911595a522d76e6c
+    .agents/skills/scientific-critical-thinking/references/experimental_design.md: sha256:eca7e42025393984c07676f3d4bc354d217e5604dc2209c76215d31953a7c74c
+    .agents/skills/scientific-critical-thinking/references/logical_fallacies.md: sha256:becfc5bfac7b831dca67cc442cd0fcb42d8eea527a6fc2921c1b704e592ff593
+    .agents/skills/scientific-critical-thinking/references/review_sources.md: sha256:71e75106f36f3e69b28959ad1fec503ccdb21b7f5361ab230173e4812accbf62
+    .agents/skills/scientific-critical-thinking/references/scientific_method.md: sha256:5aa925b97c7a916f819dafc8b42a9c24e4bd3eb2836594e724f1e7f9ae75ea0f
+    .agents/skills/scientific-critical-thinking/references/statistical_pitfalls.md: sha256:0c43204a0a81110cfeb7c982fa4caa89f274bdcebf096e09e5adfccf31241cb9
+  content_hash: sha256:3213c64d92aa6d0f64ba1d18c825037ea634155e76a003f5cec4be5203395198
+  carried_licenses:
+  - path: LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+- repo_url: k-dense-ai/scientific-agent-skills
+  materialization_repo_url: K-Dense-AI/scientific-agent-skills
+  name: statsmodels
+  host: github.com
+  resolved_commit: e4e38c16181e688f379e7fbe287a9fae882b447d
+  resolved_ref: e4e38c16181e688f379e7fbe287a9fae882b447d
+  version: unknown
+  virtual_path: skills/statsmodels
+  is_virtual: true
+  package_type: claude_skill
+  deployed_files:
+  - .agents/skills/statsmodels
+  - .agents/skills/statsmodels/LICENSE.md
+  - .agents/skills/statsmodels/SKILL.md
+  - .agents/skills/statsmodels/references/discrete_choice.md
+  - .agents/skills/statsmodels/references/glm.md
+  - .agents/skills/statsmodels/references/linear_models.md
+  - .agents/skills/statsmodels/references/model_selection.md
+  - .agents/skills/statsmodels/references/modeling_capabilities.md
+  - .agents/skills/statsmodels/references/quick_start_guide.md
+  - .agents/skills/statsmodels/references/review.md
+  - .agents/skills/statsmodels/references/stats_diagnostics.md
+  - .agents/skills/statsmodels/references/time_series.md
+  deployed_file_hashes:
+    .agents/skills/statsmodels/LICENSE.md: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+    .agents/skills/statsmodels/SKILL.md: sha256:9e6c034bb4acbf0972fda18892d2feea907885ac5ad7194d220182d8810295a3
+    .agents/skills/statsmodels/references/discrete_choice.md: sha256:30422e14c2e05bfc4a3da924086c8f067b6e4eb9c1c828ec7f25ab79ed16d54e
+    .agents/skills/statsmodels/references/glm.md: sha256:dca241c58df3b08c05aa4f0a96e4efd8ebb24ce37c57dd23402c236f86db57e4
+    .agents/skills/statsmodels/references/linear_models.md: sha256:a14ce5ba795442bc8805f6d59e9a397efe9e6587b09b19dcaba40e88d3c4654c
+    .agents/skills/statsmodels/references/model_selection.md: sha256:5666665df87dccdb82ddae0d2ffcf13c7e681fee6b410ea279a8edf4688ad75a
+    .agents/skills/statsmodels/references/modeling_capabilities.md: sha256:7794c4a3d7c82e647f4705caa47614796f34cc07db9d11bc057dec2310e9787c
+    .agents/skills/statsmodels/references/quick_start_guide.md: sha256:202c61810e3bb59a72f1736c6624899c8ad0c2eabffbf11eff98a987f13eaa2d
+    .agents/skills/statsmodels/references/review.md: sha256:38d49c7d705d250376c013be489bc5dad2b94b9373e1c7aaa0afe51980af29da
+    .agents/skills/statsmodels/references/stats_diagnostics.md: sha256:23fd23d9b415b9060151409220f03f203cc1775d517b51d978d5ffe8edad009e
+    .agents/skills/statsmodels/references/time_series.md: sha256:29b97f1de7fedd5be582cd6e4168403978a5094f54211ccfc53b896f3bece04e
+  content_hash: sha256:8cf247b1677b5cd614b3e002dbd4a68d852d37b06efbe64b6f374d64946cfa72
+  carried_licenses:
+  - path: LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+- repo_url: k-dense-ai/scientific-agent-skills
+  materialization_repo_url: K-Dense-AI/scientific-agent-skills
+  name: sympy
+  host: github.com
+  resolved_commit: e4e38c16181e688f379e7fbe287a9fae882b447d
+  resolved_ref: e4e38c16181e688f379e7fbe287a9fae882b447d
+  version: unknown
+  virtual_path: skills/sympy
+  is_virtual: true
+  package_type: claude_skill
+  deployed_files:
+  - .agents/skills/sympy
+  - .agents/skills/sympy/LICENSE.md
+  - .agents/skills/sympy/SKILL.md
+  - .agents/skills/sympy/references/advanced-topics.md
+  - .agents/skills/sympy/references/code-generation-printing.md
+  - .agents/skills/sympy/references/core-capabilities.md
+  - .agents/skills/sympy/references/core_capabilities.md
+  - .agents/skills/sympy/references/matrices-linear-algebra.md
+  - .agents/skills/sympy/references/physics-mechanics.md
+  - .agents/skills/sympy/references/review.md
+  deployed_file_hashes:
+    .agents/skills/sympy/LICENSE.md: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+    .agents/skills/sympy/SKILL.md: sha256:bb97087bdddccc845401737ddc7f7a8da1c14ced5e8d40da01271c991ac46e23
+    .agents/skills/sympy/references/advanced-topics.md: sha256:cff0c044c5d7c7f65235f35a7c0fe19e41a42c27393c9aa7f38a31f00ed28e81
+    .agents/skills/sympy/references/code-generation-printing.md: sha256:6a547f4dfd6975762d61d7effd47c9613e16d345e2e1dab89549bfc465f7e404
+    .agents/skills/sympy/references/core-capabilities.md: sha256:2c7d55c127ccd5d4d0792892025979c421573f2662c5cededb6cbcf80ee61888
+    .agents/skills/sympy/references/core_capabilities.md: sha256:69fffa94caf62276112108bbeff5b7dd4281a5b40c07e44eea381f46f00a6011
+    .agents/skills/sympy/references/matrices-linear-algebra.md: sha256:fd64e48e917cf0a71bb0d744e8cfee345a98284256a84fb55793fe4d9783272d
+    .agents/skills/sympy/references/physics-mechanics.md: sha256:0d015cf60861aa5fe1598a76e08d612a758f0c0895bbd1ce1dcbfbc9d4bfaf8c
+    .agents/skills/sympy/references/review.md: sha256:03d4db2d0432cf7ec3a21b2746da7b96809aa7613d17c101d16460f5ec732ab1
+  content_hash: sha256:614ce9b6551638a2f9541631b3f20393981c45dbe748e9aa78aa2343d0114243
+  carried_licenses:
+  - path: LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+- repo_url: k-dense-ai/scientific-agent-skills
+  materialization_repo_url: K-Dense-AI/scientific-agent-skills
+  name: uncertainty-and-units
+  host: github.com
+  resolved_commit: e4e38c16181e688f379e7fbe287a9fae882b447d
+  resolved_ref: e4e38c16181e688f379e7fbe287a9fae882b447d
+  version: unknown
+  virtual_path: skills/uncertainty-and-units
+  is_virtual: true
+  package_type: claude_skill
+  deployed_files:
+  - .agents/skills/uncertainty-and-units
+  - .agents/skills/uncertainty-and-units/LICENSE.md
+  - .agents/skills/uncertainty-and-units/SKILL.md
+  - .agents/skills/uncertainty-and-units/references/domain-conversions.md
+  - .agents/skills/uncertainty-and-units/references/gum-methodology.md
+  - .agents/skills/uncertainty-and-units/references/pint-recipes.md
+  - .agents/skills/uncertainty-and-units/references/plausibility-scales.md
+  - .agents/skills/uncertainty-and-units/references/reporting-rules.md
+  - .agents/skills/uncertainty-and-units/references/review.md
+  - .agents/skills/uncertainty-and-units/references/uncertainties-recipes.md
+  - .agents/skills/uncertainty-and-units/scripts/_common.py
+  - .agents/skills/uncertainty-and-units/scripts/audit_units.py
+  - .agents/skills/uncertainty-and-units/scripts/check_plausibility.py
+  - .agents/skills/uncertainty-and-units/scripts/convert_units.py
+  - .agents/skills/uncertainty-and-units/scripts/format_result.py
+  - .agents/skills/uncertainty-and-units/scripts/propagate_uncertainty.py
+  - .agents/skills/uncertainty-and-units/scripts/uncertainty_budget.py
+  deployed_file_hashes:
+    .agents/skills/uncertainty-and-units/LICENSE.md: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+    .agents/skills/uncertainty-and-units/SKILL.md: sha256:caaafa079a4eaac6012717bcf705dec0417b5434f5dbd1af934a3a36ad375722
+    .agents/skills/uncertainty-and-units/references/domain-conversions.md: sha256:7ab73bbd69acbd23fac74ae9f3ad570a6f1501c1a5fd22998cfcd01c725441ca
+    .agents/skills/uncertainty-and-units/references/gum-methodology.md: sha256:def9b0ac9ff3d2912922d121062559b22ff3ec36aed94e183eef3338b4e0430f
+    .agents/skills/uncertainty-and-units/references/pint-recipes.md: sha256:9fbc1bc7b12267777a0359bf252e52415e6e1683cd8c4c3a6582ddca6cd51baa
+    .agents/skills/uncertainty-and-units/references/plausibility-scales.md: sha256:b9ef8acbc0ff6948ec7dca027cd31b7d73d2157b18bcf0c8e92d60c0029e8131
+    .agents/skills/uncertainty-and-units/references/reporting-rules.md: sha256:8d302b26e0792b866d3249955250e9132c09337639abb8cf36ac3f5cdaf4648e
+    .agents/skills/uncertainty-and-units/references/review.md: sha256:59c605f037739927495f0323246168abf9cd2bae5511b1566bb13e775bf00868
+    .agents/skills/uncertainty-and-units/references/uncertainties-recipes.md: sha256:2125796d070c4b13ed007e6d8f498c69698a1ce4917ece4cdda32a887dd7c214
+    .agents/skills/uncertainty-and-units/scripts/_common.py: sha256:9d6b9ecabf92759a5d9f017ae3174673f827328b76cde238d07089f2d99c9323
+    .agents/skills/uncertainty-and-units/scripts/audit_units.py: sha256:2b891065c8b801f4a16b8dca2b73a6348c3ecf3fc88569936ded5e7f86a1e429
+    .agents/skills/uncertainty-and-units/scripts/check_plausibility.py: sha256:f4c1bff54a483d08f794f205454ed03fa263008b26cee772bd04d417cc86384f
+    .agents/skills/uncertainty-and-units/scripts/convert_units.py: sha256:89a9a0aa40a8158d2a739270115778fc1415f1a3cb207a6f17be14278872473a
+    .agents/skills/uncertainty-and-units/scripts/format_result.py: sha256:a839041c3f31a67cffda00e895bfed612cbc5748e83c41da83c17ff8f7b17302
+    .agents/skills/uncertainty-and-units/scripts/propagate_uncertainty.py: sha256:6c555f3fc7095ac340d11e8dd69f29f483f309b91af4b3489cd4c5ea468ceb86
+    .agents/skills/uncertainty-and-units/scripts/uncertainty_budget.py: sha256:162699fd5336fca43489757a1c63e81c89deb46aefb51ceb99a24682fde14b44
+  content_hash: sha256:03a4eb134b8e52cd0371dba0c57ddf26b30e52cca94f788e18e00f723842882c
+  carried_licenses:
+  - path: LICENSE.md
+    source: LICENSE.md
+    hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
 - repo_url: microsoft/apm
   name: apm-guide
   host: github.com
@@ -1160,6 +1396,105 @@ deployments:
   - emilkowalski/skills
   active_owner: emilkowalski/skills
   content_hash: sha256:4350ebfef0437875de80cc989059900b21ad621ea09f4709cc2917e7dee82d46
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/astropy
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/astropy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/astropy
+  content_hash: null
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/astropy/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/astropy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/astropy
+  content_hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/astropy/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/astropy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/astropy
+  content_hash: sha256:2f9d43ae65766a9715112e3b56cb83fb9c12e4e8b6356c0c4c22131c6cfa536f
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/astropy/references/coordinates.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/astropy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/astropy
+  content_hash: sha256:2773d6f4086c287436a4b5a4100fd74a951a1688b09cd307bd2afc2945cc27fb
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/astropy/references/cosmology.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/astropy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/astropy
+  content_hash: sha256:71b7e19b9861147480f5a62a34e692d4caf90cfd0ab4bd1fcca765a9cbb6001f
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/astropy/references/fits.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/astropy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/astropy
+  content_hash: sha256:27ee0335641eadc71a62551d7d58d0cb2b5b651b4b4dbbfca42a40f78be4e836
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/astropy/references/review.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/astropy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/astropy
+  content_hash: sha256:d508fe2c8f2969a3aecfd615088b06159b2f653c4b378f1e7bfc83d76db75986
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/astropy/references/tables.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/astropy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/astropy
+  content_hash: sha256:b2cc2a568ca4b0d514346d1db5b2e8d704fbd181cb56dc1b1edae86fb9c06dae
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/astropy/references/time.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/astropy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/astropy
+  content_hash: sha256:4741498365348fd65fda0ff8ddcb57572cd3e5e7d5ff96f965f6567667b8b987
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/astropy/references/units.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/astropy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/astropy
+  content_hash: sha256:1df6212fab813f85dd6788551f474a68103ee694051d89194cfe8a09e90a88b0
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/astropy/references/wcs_and_other_modules.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/astropy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/astropy
+  content_hash: sha256:5201dfc5450a4648a3c550cf58444f209bcff9b082ece4354e3dbf9becb13cc8
 - kind: project-relative
   target: copilot
   value: .agents/skills/axiom-build
@@ -2098,6 +2433,87 @@ deployments:
   content_hash: sha256:cdbfe467e6c9a4940c3a19e795cecf1ba659378d7412e06c245c6ae49da47da6
 - kind: project-relative
   target: copilot
+  value: .agents/skills/experimental-design
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/experimental-design
+  active_owner: k-dense-ai/scientific-agent-skills/skills/experimental-design
+  content_hash: null
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/experimental-design/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/experimental-design
+  active_owner: k-dense-ai/scientific-agent-skills/skills/experimental-design
+  content_hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/experimental-design/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/experimental-design
+  active_owner: k-dense-ai/scientific-agent-skills/skills/experimental-design
+  content_hash: sha256:db2de0f3d29b7729776a91e923c9c83801298f5ad8e88fe44570045fbefcc248
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/experimental-design/references/design_types.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/experimental-design
+  active_owner: k-dense-ai/scientific-agent-skills/skills/experimental-design
+  content_hash: sha256:1f36f14160bc9895773a2922402869202866410c9130f2b32c5a54e5f5a6e71b
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/experimental-design/references/factorial_and_doe.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/experimental-design
+  active_owner: k-dense-ai/scientific-agent-skills/skills/experimental-design
+  content_hash: sha256:a59fa2279c439c096a66955b4923ad68c00d6046570665e6f6d36e807fa1de63
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/experimental-design/references/randomization_and_blocking.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/experimental-design
+  active_owner: k-dense-ai/scientific-agent-skills/skills/experimental-design
+  content_hash: sha256:fabcfae913397fb8c3018b959b67ddf8fe47322b40cbf4155d898fa11738e9ae
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/experimental-design/references/sequential_and_adaptive.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/experimental-design
+  active_owner: k-dense-ai/scientific-agent-skills/skills/experimental-design
+  content_hash: sha256:83085e2cde0942de23670d3aabb30768fb576a6aa99c2e4ac6f7790b00977051
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/experimental-design/scripts/doe_designs.py
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/experimental-design
+  active_owner: k-dense-ai/scientific-agent-skills/skills/experimental-design
+  content_hash: sha256:916996b5e6a5dbb9a408aa1e755a95800af70231e46d12c8c5efddb9e3e30683
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/experimental-design/scripts/randomization.py
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/experimental-design
+  active_owner: k-dense-ai/scientific-agent-skills/skills/experimental-design
+  content_hash: sha256:c7c2eab469618a4b27548058b924ec3f4aafaf635d3797af920b9058e700bce4
+- kind: project-relative
+  target: copilot
   value: .agents/skills/find-animation-opportunities
   runtime: null
   scope: project
@@ -2627,6 +3043,213 @@ deployments:
   - emilkowalski/skills
   active_owner: emilkowalski/skills
   content_hash: sha256:2d2c28e9fe98dd55a879bafa1684827c812eb31f6b63fe578141d3978ddc664e
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/scientific-critical-thinking
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  active_owner: k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  content_hash: null
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/scientific-critical-thinking/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  active_owner: k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  content_hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/scientific-critical-thinking/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  active_owner: k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  content_hash: sha256:563af70571b7dcd6a96bf2e303bedfdcba623b4e9f082d58f04aacbc961fdae4
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/scientific-critical-thinking/references/common_biases.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  active_owner: k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  content_hash: sha256:641e8e8e6dfadac1643ea8691b7d3e4e58cf013f134cd42c71301878096a5a39
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/scientific-critical-thinking/references/core_capabilities.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  active_owner: k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  content_hash: sha256:0f337b96aa2d7453433a17824368fbd0638b9469d4f90a5fd23f4167c9dee180
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/scientific-critical-thinking/references/evidence_hierarchy.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  active_owner: k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  content_hash: sha256:534fbe991ecfb2d162f755004dc528118ce74a78862917c2911595a522d76e6c
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/scientific-critical-thinking/references/experimental_design.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  active_owner: k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  content_hash: sha256:eca7e42025393984c07676f3d4bc354d217e5604dc2209c76215d31953a7c74c
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/scientific-critical-thinking/references/logical_fallacies.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  active_owner: k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  content_hash: sha256:becfc5bfac7b831dca67cc442cd0fcb42d8eea527a6fc2921c1b704e592ff593
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/scientific-critical-thinking/references/review_sources.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  active_owner: k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  content_hash: sha256:71e75106f36f3e69b28959ad1fec503ccdb21b7f5361ab230173e4812accbf62
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/scientific-critical-thinking/references/scientific_method.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  active_owner: k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  content_hash: sha256:5aa925b97c7a916f819dafc8b42a9c24e4bd3eb2836594e724f1e7f9ae75ea0f
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/scientific-critical-thinking/references/statistical_pitfalls.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  active_owner: k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  content_hash: sha256:0c43204a0a81110cfeb7c982fa4caa89f274bdcebf096e09e5adfccf31241cb9
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/statsmodels
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/statsmodels
+  active_owner: k-dense-ai/scientific-agent-skills/skills/statsmodels
+  content_hash: null
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/statsmodels/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/statsmodels
+  active_owner: k-dense-ai/scientific-agent-skills/skills/statsmodels
+  content_hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/statsmodels/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/statsmodels
+  active_owner: k-dense-ai/scientific-agent-skills/skills/statsmodels
+  content_hash: sha256:9e6c034bb4acbf0972fda18892d2feea907885ac5ad7194d220182d8810295a3
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/statsmodels/references/discrete_choice.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/statsmodels
+  active_owner: k-dense-ai/scientific-agent-skills/skills/statsmodels
+  content_hash: sha256:30422e14c2e05bfc4a3da924086c8f067b6e4eb9c1c828ec7f25ab79ed16d54e
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/statsmodels/references/glm.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/statsmodels
+  active_owner: k-dense-ai/scientific-agent-skills/skills/statsmodels
+  content_hash: sha256:dca241c58df3b08c05aa4f0a96e4efd8ebb24ce37c57dd23402c236f86db57e4
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/statsmodels/references/linear_models.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/statsmodels
+  active_owner: k-dense-ai/scientific-agent-skills/skills/statsmodels
+  content_hash: sha256:a14ce5ba795442bc8805f6d59e9a397efe9e6587b09b19dcaba40e88d3c4654c
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/statsmodels/references/model_selection.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/statsmodels
+  active_owner: k-dense-ai/scientific-agent-skills/skills/statsmodels
+  content_hash: sha256:5666665df87dccdb82ddae0d2ffcf13c7e681fee6b410ea279a8edf4688ad75a
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/statsmodels/references/modeling_capabilities.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/statsmodels
+  active_owner: k-dense-ai/scientific-agent-skills/skills/statsmodels
+  content_hash: sha256:7794c4a3d7c82e647f4705caa47614796f34cc07db9d11bc057dec2310e9787c
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/statsmodels/references/quick_start_guide.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/statsmodels
+  active_owner: k-dense-ai/scientific-agent-skills/skills/statsmodels
+  content_hash: sha256:202c61810e3bb59a72f1736c6624899c8ad0c2eabffbf11eff98a987f13eaa2d
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/statsmodels/references/review.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/statsmodels
+  active_owner: k-dense-ai/scientific-agent-skills/skills/statsmodels
+  content_hash: sha256:38d49c7d705d250376c013be489bc5dad2b94b9373e1c7aaa0afe51980af29da
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/statsmodels/references/stats_diagnostics.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/statsmodels
+  active_owner: k-dense-ai/scientific-agent-skills/skills/statsmodels
+  content_hash: sha256:23fd23d9b415b9060151409220f03f203cc1775d517b51d978d5ffe8edad009e
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/statsmodels/references/time_series.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/statsmodels
+  active_owner: k-dense-ai/scientific-agent-skills/skills/statsmodels
+  content_hash: sha256:29b97f1de7fedd5be582cd6e4168403978a5094f54211ccfc53b896f3bece04e
 - kind: project-relative
   target: copilot
   value: .agents/skills/swift-concurrency
@@ -3203,6 +3826,249 @@ deployments:
   - dimillian/skills/swiftui-view-refactor
   active_owner: dimillian/skills/swiftui-view-refactor
   content_hash: sha256:8140a642ad16f33d416b987ddcb04755727d2409f535bd1c83ebc7ecfd438515
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/sympy
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/sympy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/sympy
+  content_hash: null
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/sympy/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/sympy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/sympy
+  content_hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/sympy/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/sympy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/sympy
+  content_hash: sha256:bb97087bdddccc845401737ddc7f7a8da1c14ced5e8d40da01271c991ac46e23
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/sympy/references/advanced-topics.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/sympy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/sympy
+  content_hash: sha256:cff0c044c5d7c7f65235f35a7c0fe19e41a42c27393c9aa7f38a31f00ed28e81
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/sympy/references/code-generation-printing.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/sympy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/sympy
+  content_hash: sha256:6a547f4dfd6975762d61d7effd47c9613e16d345e2e1dab89549bfc465f7e404
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/sympy/references/core-capabilities.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/sympy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/sympy
+  content_hash: sha256:2c7d55c127ccd5d4d0792892025979c421573f2662c5cededb6cbcf80ee61888
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/sympy/references/core_capabilities.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/sympy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/sympy
+  content_hash: sha256:69fffa94caf62276112108bbeff5b7dd4281a5b40c07e44eea381f46f00a6011
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/sympy/references/matrices-linear-algebra.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/sympy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/sympy
+  content_hash: sha256:fd64e48e917cf0a71bb0d744e8cfee345a98284256a84fb55793fe4d9783272d
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/sympy/references/physics-mechanics.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/sympy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/sympy
+  content_hash: sha256:0d015cf60861aa5fe1598a76e08d612a758f0c0895bbd1ce1dcbfbc9d4bfaf8c
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/sympy/references/review.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/sympy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/sympy
+  content_hash: sha256:03d4db2d0432cf7ec3a21b2746da7b96809aa7613d17c101d16460f5ec732ab1
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/uncertainty-and-units
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: null
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/uncertainty-and-units/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/uncertainty-and-units/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:caaafa079a4eaac6012717bcf705dec0417b5434f5dbd1af934a3a36ad375722
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/uncertainty-and-units/references/domain-conversions.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:7ab73bbd69acbd23fac74ae9f3ad570a6f1501c1a5fd22998cfcd01c725441ca
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/uncertainty-and-units/references/gum-methodology.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:def9b0ac9ff3d2912922d121062559b22ff3ec36aed94e183eef3338b4e0430f
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/uncertainty-and-units/references/pint-recipes.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:9fbc1bc7b12267777a0359bf252e52415e6e1683cd8c4c3a6582ddca6cd51baa
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/uncertainty-and-units/references/plausibility-scales.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:b9ef8acbc0ff6948ec7dca027cd31b7d73d2157b18bcf0c8e92d60c0029e8131
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/uncertainty-and-units/references/reporting-rules.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:8d302b26e0792b866d3249955250e9132c09337639abb8cf36ac3f5cdaf4648e
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/uncertainty-and-units/references/review.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:59c605f037739927495f0323246168abf9cd2bae5511b1566bb13e775bf00868
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/uncertainty-and-units/references/uncertainties-recipes.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:2125796d070c4b13ed007e6d8f498c69698a1ce4917ece4cdda32a887dd7c214
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/uncertainty-and-units/scripts/_common.py
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:9d6b9ecabf92759a5d9f017ae3174673f827328b76cde238d07089f2d99c9323
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/uncertainty-and-units/scripts/audit_units.py
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:2b891065c8b801f4a16b8dca2b73a6348c3ecf3fc88569936ded5e7f86a1e429
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/uncertainty-and-units/scripts/check_plausibility.py
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:f4c1bff54a483d08f794f205454ed03fa263008b26cee772bd04d417cc86384f
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/uncertainty-and-units/scripts/convert_units.py
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:89a9a0aa40a8158d2a739270115778fc1415f1a3cb207a6f17be14278872473a
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/uncertainty-and-units/scripts/format_result.py
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:a839041c3f31a67cffda00e895bfed612cbc5748e83c41da83c17ff8f7b17302
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/uncertainty-and-units/scripts/propagate_uncertainty.py
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:6c555f3fc7095ac340d11e8dd69f29f483f309b91af4b3489cd4c5ea468ceb86
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/uncertainty-and-units/scripts/uncertainty_budget.py
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:162699fd5336fca43489757a1c63e81c89deb46aefb51ceb99a24682fde14b44
 - kind: project-relative
   target: copilot
   value: .agents/skills/write-swift

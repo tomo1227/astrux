@@ -27,6 +27,12 @@ dependencies:
     - CharlesWiltgen/axiom/axiom-codex/skills/axiom-swift#be709e0be7e68460c87ff638bd28b80dfa1f438a
     - CharlesWiltgen/axiom/axiom-codex/skills/axiom-swiftui#be709e0be7e68460c87ff638bd28b80dfa1f438a
     - CharlesWiltgen/axiom/axiom-codex/skills/axiom-testing#be709e0be7e68460c87ff638bd28b80dfa1f438a
+    - K-Dense-AI/scientific-agent-skills/skills/astropy#e4e38c16181e688f379e7fbe287a9fae882b447d
+    - K-Dense-AI/scientific-agent-skills/skills/experimental-design#e4e38c16181e688f379e7fbe287a9fae882b447d
+    - K-Dense-AI/scientific-agent-skills/skills/scientific-critical-thinking#e4e38c16181e688f379e7fbe287a9fae882b447d
+    - K-Dense-AI/scientific-agent-skills/skills/statsmodels#e4e38c16181e688f379e7fbe287a9fae882b447d
+    - K-Dense-AI/scientific-agent-skills/skills/sympy#e4e38c16181e688f379e7fbe287a9fae882b447d
+    - K-Dense-AI/scientific-agent-skills/skills/uncertainty-and-units#e4e38c16181e688f379e7fbe287a9fae882b447d
   mcp: []
 includes: []
 scripts: {}

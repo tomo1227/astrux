@@ -30,6 +30,7 @@ dependencies:
     - github.com/charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
     - github.com/charleswiltgen/axiom/axiom-codex/skills/axiom-testing
     - github.com/vercel-labs/**
+    - github.com/k-dense-ai/scientific-agent-skills/skills/**
   deny: []
   require_pinned_constraint: true
   max_depth: 20
