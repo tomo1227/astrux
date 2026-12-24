@@ -17,23 +17,24 @@ flowchart TD
     H --> I
 ```
 
-## 2. 星検出（Native DoG）
+## 2. 星検出（DoG）
 ```mermaid
 flowchart TD
-    A[入力画像] --> B[縮小とグレースケール化]
+    A[入力画像] --> B[星検出用に縮小]
     B --> C[小sigma/大sigmaガウシアンぼかし]
     C --> D[DoG応答生成 max small-large 0]
-    D --> E[動的閾値 mean+k*std]
-    E --> F[ホットピクセル除外]
-    F --> G[局所最大マスク]
-    G --> H[連結成分ラベリング]
-    H --> I[成分特徴量計測]
-    I --> J{採択条件判定}
-    J -->|通過| K[星候補として採用]
-    J -->|除外| L[候補棄却]
-    K --> M[brightness順で整列]
-    M --> N[Step1表示へ供給]
+    D --> E[動的閾値 mean+2.2*std]
+    E --> F[3x3厳密局所最大+タイブレーク]
+    F --> G[ピーク重心で質量中心]
+    G --> H{採択条件判定}
+    H -->|通過| I[星候補として採用]
+    H -->|除外| J[候補棄却]
+    I --> K[brightness順で整列]
+    K --> L[spatiallyDistributedStars で空間分散]
+    L --> M[Step1表示へ供給]
 ```
+
+詳細は [star-detection.md](algorithms/star-detection.md) を参照。
 
 ## 3. 合成（BlendPolicy）
 ```mermaid
@@ -55,24 +56,28 @@ flowchart TD
     M --> Q[出力]
 ```
 
-## 4. 地上境界推定（GroundEstimator）
+## 4. 地上マスクの生成
 ```mermaid
 flowchart TD
-    A[入力画像] --> B[縮小と輝度化]
-    B --> C[候補y範囲を設定]
-    C --> D[縦エッジ/領域コントラスト/横罰則スコア]
-    D --> E[DPで連続境界を最適化]
-    E --> F{信頼度判定}
-    F -->|高い| G[経路を平滑化 median+moving average]
-    F -->|低い| H[Fallback 行エネルギー推定]
-    G --> I[pointCountへ補間]
-    H --> I
-    I --> J[境界制御点をUIへ反映]
+    A[入力画像] --> B[384x384 へスケール+正規化]
+    B --> C{推論エンジン}
+    C -->|標準モデル| D[Core ML 推論]
+    C -->|SAM 3| E[SAM3 高精細推論]
+    D --> F[4 クラス logit から地面マスク化]
+    E --> F
+    F --> G[選択星の画素をクリア]
+    G --> H[protectDetectedGround で境界帯を保護]
+    H --> I{手動修正}
+    I -->|ブラシ| J[paint/erase でマスク更新]
+    I -->|そのまま| K[地面マスク確定]
+    J --> K
 ```
+
+詳細は [other-algorithms.md](algorithms/other-algorithms.md) を参照。
 
 ## 5. 補足
 - 数式ベースの詳細は以下を参照
-  - stack-algorithm.md
-  - star-detection-algorithm.md
-  - blending-algorithm.md
-  - other-algorithms.md
+  - [stack.md](algorithms/stack.md)
+  - [star-detection.md](algorithms/star-detection.md)
+  - [blending.md](algorithms/blending.md)
+  - [other-algorithms.md](algorithms/other-algorithms.md)

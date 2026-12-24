@@ -1,10 +1,10 @@
 # 補正・鮮鋭化に共通する逆畳み込み
 
-逆畳み込みでは、ぼける前の画像 $x$ が、PSFを適用する演算 $H$ とノイズ $n$ を経て $y=Hx+n$ として観測されたと考える。一定のPSFなら $H$ は畳み込みである。位置によってPSFを変える場合は、複数のぼけを位置別の重みで組み合わせる。PSFを仮定しないコントラスト強調は[鮮鋭化](./sharpening-algorithm.md)で区別する。
+逆畳み込みでは、ぼける前の画像 $x$ が、PSFを適用する演算 $H$ とノイズ $n$ を経て $y=Hx+n$ として観測されたと考える。一定のPSFなら $H$ は畳み込みである。位置によってPSFを変える場合は、複数のぼけを位置別の重みで組み合わせる。PSFを仮定しないコントラスト強調は[鮮鋭化](./sharpening.md)で区別する。
 
 ## Richardson–Lucy：観測と予測の比による反復
 
-[`richardsonLucy`](../Astrux/processing/SharpeningProcessor.swift#L820) は、負の観測値を0にし、$x_0=\max(y,\epsilon)$ から6回更新する。$\epsilon=10^{-6}$ とし、乗除と $\max$ は画素ごとの演算とする。$B$ は観測座標から復元座標へ値を戻す逆投影演算である。
+[`richardsonLucy`](../../Astrux/processing/SharpeningProcessor.swift#L820) は、負の観測値を0にし、$x_0=\max(y,\epsilon)$ から6回更新する。$\epsilon=10^{-6}$ とし、乗除と $\max$ は画素ごとの演算とする。$B$ は観測座標から復元座標へ値を戻す逆投影演算である。
 
 $$
 r_t=\frac{y}{\max(\epsilon,Hx_t)},\qquad
@@ -36,7 +36,7 @@ $$
 
 ## Wiener：周波数成分ごとの復元
 
-[`wiener`](../Astrux/processing/SharpeningProcessor.swift#L854) は、タイルを2次元FFTで変換し、周波数ごとに実数の応答 $h$ を使う。対称PSFの実数応答は [`SharpeningSpectrum`](../Astrux/processing/SharpeningSpectrum.swift) で、離散カーネルの係数とコサインから求める。標準方式のPSFはRichardson–Lucyと同じ $\sigma=1.1$ px である。
+[`wiener`](../../Astrux/processing/SharpeningProcessor.swift#L854) は、タイルを2次元FFTで変換し、周波数ごとに実数の応答 $h$ を使う。対称PSFの実数応答は [`SharpeningSpectrum`](../../Astrux/processing/SharpeningSpectrum.swift) で、離散カーネルの係数とコサインから求める。標準方式のPSFはRichardson–Lucyと同じ $\sigma=1.1$ px である。
 
 $$
 \widehat x(k)=\frac{(1+K)h(k)}{h(k)^2+K}\,\widehat y(k),
@@ -47,7 +47,7 @@ $K$ は画像から推定したノイズ比ではなく固定値である。単�
 
 ## Split Bregman：全変動で制約した逆畳み込み
 
-[`splitBregman`](../Astrux/processing/SharpeningProcessor.swift#L866) は、$\sigma=1.1$ px のGaussianを $H$ として、次の全変動（TV）正則化付きの最小化に対応する更新を8回行う。$\nabla x$ はタイル内で周期境界を使う水平方向・垂直方向の前進差分である。
+[`splitBregman`](../../Astrux/processing/SharpeningProcessor.swift#L866) は、$\sigma=1.1$ px のGaussianを $H$ として、次の全変動（TV）正則化付きの最小化に対応する更新を8回行う。$\nabla x$ はタイル内で周期境界を使う水平方向・垂直方向の前進差分である。
 
 $$
 \min_x \frac12\|Hx-Y\|_2^2+\lambda\sum_p \|\nabla x(p)\|_2,
@@ -64,6 +64,6 @@ $$
 
 ## タイル処理と色の扱い
 
-補正・復元工程は元のスタックを入力にする。ノイズ除去工程は補正結果があればそれを、なければ元のスタックを入力にする。鮮鋭化工程はノイズ除去結果、補正結果、元のスタックの順に利用可能な画像を入力にする。[`SharpeningProcessor.apply`](../Astrux/processing/SharpeningProcessor.swift#L62) は、渡された画像に指定順に方式を適用する。通常は $512\times512$ px のタイルを処理し、中央 $384\times384$ px を出力に採用する。コマ収差、サジタルコマフレア、空間変動の非点収差を含む場合は中央 $320\times320$ px、BM3D単独なら $128\times128$ px のタイルの中央 $64\times64$ px を採用する。周辺まで計算してから中央だけをコピーする方式で、隣接タイル同士の結果を加重平均するわけではない。FFTはタイル内の周期境界を仮定するため、余白は境界の影響を減らすが、継ぎ目が出ないことまでは保証しない。
+補正・復元工程は元のスタックを入力にする。ノイズ除去工程は補正結果があればそれを、なければ元のスタックを入力にする。鮮鋭化工程はノイズ除去結果、補正結果、元のスタックの順に利用可能な画像を入力にする。[`SharpeningProcessor.apply`](../../Astrux/processing/SharpeningProcessor.swift#L62) は、渡された画像に指定順に方式を適用する。通常は $512\times512$ px のタイルを処理し、中央 $384\times384$ px を出力に採用する。コマ収差、サジタルコマフレア、空間変動の非点収差を含む場合は中央 $320\times320$ px、BM3D単独なら $128\times128$ px のタイルの中央 $64\times64$ px を採用する。周辺まで計算してから中央だけをコピーする方式で、隣接タイル同士の結果を加重平均するわけではない。FFTはタイル内の周期境界を仮定するため、余白は境界の影響を減らすが、継ぎ目が出ないことまでは保証しない。
 
-チャンネル別の補正を除き、処理対象は extended linear sRGB の輝度 $Y=0.2126R+0.7152G+0.0722B$ である。処理前後の輝度差 $\Delta Y$ にアルファを掛けた値を、乗算済みアルファ形式の各RGB成分に等しく加える。出力は8ビット／チャンネルのsRGBに変換する。通常の方式は空・地上を合成した画像全体に適用し、地上マスクで範囲を制限しない。複数フレーム復元の観測マスクは[シーイング補正](./motion-seeing-correction-algorithm.md)で説明する。
+チャンネル別の補正を除き、処理対象は extended linear sRGB の輝度 $Y=0.2126R+0.7152G+0.0722B$ である。処理前後の輝度差 $\Delta Y$ にアルファを掛けた値を、乗算済みアルファ形式の各RGB成分に等しく加える。出力は8ビット／チャンネルのsRGBに変換する。通常の方式は空・地上を合成した画像全体に適用し、地上マスクで範囲を制限しない。複数フレーム復元の観測マスクは[シーイング補正](./motion-seeing-correction.md)で説明する。

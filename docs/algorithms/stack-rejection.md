@@ -11,7 +11,7 @@ $$
 \qquad \mu-\kappa s\le x_i\le\mu+\kappa s.
 $$
 
-範囲外を取り除き、残った値から平均と偏差を計算し直す。[`sigmaClipped`](../Astrux/processing/StackPixelCombiner.swift#L290) は入力を昇順に並べて受け取るため、区間外の先頭と末尾を落とすだけで判定できる。次は中央値方式との共通部分を、読みやすさのため `filter` に置き換えた抜粋である。
+範囲外を取り除き、残った値から平均と偏差を計算し直す。[`sigmaClipped`](../../Astrux/processing/StackPixelCombiner.swift#L492) は入力を昇順に並べて受け取るため、区間外の先頭と末尾を落とすだけで判定できる。次は中央値方式との共通部分を、読みやすさのため `filter` に置き換えた抜粋である。
 
 ```swift
 for _ in 0..<5 where values.count >= 3 {
@@ -36,7 +36,7 @@ Kappa Sigmaは平均を中心にし、`sigmaClipMean` は中央値を中心に�
 
 ## 中央値・順位・ばらつきを使う別方式
 
-以下の $M$ は現在の中央値、$s_{N-1}$ は分母 $N-1$ の標本標準偏差である。[`StackRejection`](../Astrux/processing/StackRejection.swift) の方式は、どの値を除外するかだけでなく、除外後に値を置換するかどうかも異なる。
+以下の $M$ は現在の中央値、$s_{N-1}$ は分母 $N-1$ の標本標準偏差である。[`StackRejection`](../../Astrux/processing/StackRejection.swift) の方式は、どの値を除外するかだけでなく、除外後に値を置換するかどうかも異なる。
 
 | 方式 | 判定と最終出力 |
 | --- | --- |

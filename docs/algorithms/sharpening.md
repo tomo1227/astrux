@@ -1,10 +1,10 @@
 # 鮮鋭化：細部の強調と正則化付き復元
 
-鮮鋭化は、ノイズ除去結果があればそれを、次に補正済み画像、どちらもなければスタックを入力にする。[Richardson–Lucy、Wiener、空間変動PSF](./deconvolution-algorithm.md)はPSFを仮定してぼける前の像を推定する補正・復元方式である。アンシャープマスクと多重解像度方式はPSFを測定せず、元の信号と平滑化した信号の差を加える。
+鮮鋭化は、ノイズ除去結果があればそれを、次に補正済み画像、どちらもなければスタックを入力にする。[Richardson–Lucy、Wiener、空間変動PSF](./deconvolution.md)はPSFを仮定してぼける前の像を推定する補正・復元方式である。アンシャープマスクと多重解像度方式はPSFを測定せず、元の信号と平滑化した信号の差を加える。
 
 ## アンシャープマスク
 
-[`filter`](../Astrux/processing/SharpeningProcessor.swift#L310) は、$\sigma=1.3$ px のGaussianで輝度 $Y$ をぼかし、差を固定倍率で加える。
+[`filter`](../../Astrux/processing/SharpeningProcessor.swift#L310) は、$\sigma=1.3$ px のGaussianで輝度 $Y$ をぼかし、差を固定倍率で加える。
 
 $$
 Y_{\mathrm{out}}=Y+0.55(Y-G_{1.3}Y).
@@ -35,8 +35,8 @@ $$
 | Multiscale Linear Transform | 各段で元の $Y$ を $\sigma=2^\ell$ px のGaussianで平滑化する。前段の結果には重ねて畳み込まない。 |
 | Multiscale Median Transform | $L_\ell$ 上の各軸 $-2^\ell,0,+2^\ell$ にある9点の中央値。境界外の参照は端画素に丸める。 |
 
-中央値方式は飛び離れた値の影響を受けにくい平滑化を使うが、除いた成分を差分として加えるため、出力の外れ値まで除去する方式ではない。À Trousの差分を増幅せず縮める方式は[Waveletノイズ除去](./denoising-algorithm.md)にあたる。
+中央値方式は飛び離れた値の影響を受けにくい平滑化を使うが、除いた成分を差分として加えるため、出力の外れ値まで除去する方式ではない。À Trousの差分を増幅せず縮める方式は[Waveletノイズ除去](./denoising.md)にあたる。
 
 ## 外部方式へのTIFF受け渡し
 
-BlurXTerminatorとCosmic Clarity SharpenのアルゴリズムはAstrux内では実行しない。[`runSharpening`](../Astrux/ContentView.swift#L2876) は方式一覧の外部方式で処理を一時停止する。[`externalInput` と `readExternalOutput`](../Astrux/processing/SharpeningProcessor.swift#L286) は16ビットのリニアTIFFを書き出し、向き補正後の縦横サイズが同じTIFFだけを受け入れる。取り込んだ画像は8ビット／チャンネルのsRGBに変換し、残りの方式を続ける。受け渡し用TIFFが16ビットでも、元の8ビットのスタックで失った階調は復元しない。
+BlurXTerminatorとCosmic Clarity SharpenのアルゴリズムはAstrux内では実行しない。[`runSharpening`](../../Astrux/ContentView.swift#L2876) は方式一覧の外部方式で処理を一時停止する。[`externalInput` と `readExternalOutput`](../../Astrux/processing/SharpeningProcessor.swift#L286) は16ビットのリニアTIFFを書き出し、向き補正後の縦横サイズが同じTIFFだけを受け入れる。取り込んだ画像は8ビット／チャンネルのsRGBに変換し、残りの方式を続ける。受け渡し用TIFFが16ビットでも、元の8ビットのスタックで失った階調は復元しない。

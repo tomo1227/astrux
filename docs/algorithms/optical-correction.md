@@ -10,7 +10,7 @@ $$
 Hx=Gx+c\sum_d (T_d-I)G(w_dx).
 $$
 
-先に元の画素へ重みを掛けるため、「出力位置で複数のぼけを混ぜる」[円形の空間変動PSF](./deconvolution-algorithm.md)とは演算順が異なる。逆投影では逆方向のシフトを使い、$Br=Gr+c\sum_d w_d G((T_{-d}-I)r)$ と計算する。端ではシフト先をタイル範囲に制限する。両方式とも $B\mathbf1$ で正規化し、Richardson–Lucyを6回更新する。
+先に元の画素へ重みを掛けるため、「出力位置で複数のぼけを混ぜる」[円形の空間変動PSF](./deconvolution.md)とは演算順が異なる。逆投影では逆方向のシフトを使い、$Br=Gr+c\sum_d w_d G((T_{-d}-I)r)$ と計算する。端ではシフト先をタイル範囲に制限する。両方式とも $B\mathbf1$ で正規化し、Richardson–Lucyを6回更新する。
 
 | 方式 | 方向と重み | 移す成分の割合 |
 | --- | --- | --- |
@@ -19,11 +19,11 @@ $$
 
 たとえばサジタルコマフレアで右端中央 $(1,0)$ を選ぶと、右斜め2方向にそれぞれ $s/2$ の重みが入り、各方向に移す割合は約14.1%になる。画像中心では $s=0$ のため、非対称成分は入らず、円形Gaussianだけが残る。定数や角度は実測値ではないため、光学中心がずれている画像や、尾の方向がモデルと異なる画像では補正が一致しない。
 
-対応コード：[`radialComaWeights`](../Astrux/processing/SharpeningProcessor.swift#L367)、[`sagittalFlareWeights`](../Astrux/processing/SharpeningProcessor.swift#L390)、[`asymmetricForward`](../Astrux/processing/SharpeningProcessor.swift#L420)。
+対応コード：[`radialComaWeights`](../../Astrux/processing/SharpeningProcessor.swift#L367)、[`sagittalFlareWeights`](../../Astrux/processing/SharpeningProcessor.swift#L390)、[`asymmetricForward`](../../Astrux/processing/SharpeningProcessor.swift#L420)。
 
 ## 非点収差：固定の楕円と位置別の混合
 
-固定の「横長」「縦長」は、各軸の幅が異なる分離可能なGaussian、$G_{\sigma_x,\sigma_y}=g_{\sigma_x}\otimes g_{\sigma_y}$ を使う。横長は $(\sigma_x,\sigma_y)=(2,1)$ px、縦長は $(1,2)$ px である。画像の位置によらず、同じ楕円PSFの周波数応答を[Wiener](./deconvolution-algorithm.md)へ渡す。
+固定の「横長」「縦長」は、各軸の幅が異なる分離可能なGaussian、$G_{\sigma_x,\sigma_y}=g_{\sigma_x}\otimes g_{\sigma_y}$ を使う。横長は $(\sigma_x,\sigma_y)=(2,1)$ px、縦長は $(1,2)$ px である。画像の位置によらず、同じ楕円PSFの周波数応答を[Wiener](./deconvolution.md)へ渡す。
 
 一方、「放射状PSF Richardson–Lucy」は、円形 $G_{1,1}$、横長 $G_{2,1}$、縦長 $G_{1,2}$ を混ぜる。前節の $s$ を使い、中心以外での重みを次のように定める。
 
@@ -33,7 +33,7 @@ $$
 
 中心では $(1,0,0)$ とする。予測は $Hx=\sum_{j\in\{0,h,v\}}G_j(w_jx)$、逆投影は $Br=\sum_j w_jG_jr$ で、$B\mathbf1$ で正規化して6回更新する。左右端の中央では横長成分、上下端の中央では縦長成分が増える。斜め方向では横長・縦長の両方が入るが、斜めに回転した楕円を使うわけではない。たとえば右下隅では横長と縦長を等量混ぜる。
 
-対応コード：[`astigmatismSigmas`](../Astrux/processing/SharpeningMethod.swift#L50)、[`spatialAstigmatismWeights` と復元処理](../Astrux/processing/SharpeningProcessor.swift#L569)。
+対応コード：[`astigmatismSigmas`](../../Astrux/processing/SharpeningMethod.swift#L50)、[`spatialAstigmatismWeights` と復元処理](../../Astrux/processing/SharpeningProcessor.swift#L569)。
 
 1画素分の重みを計算するSwift抜粋を示す。配列の順序は円形、横長、縦長である。
 
@@ -48,7 +48,7 @@ result[2][i] = strength * y * y / radiusSquared
 
 ## 色収差：RGB位置合わせ
 
-[`ChromaticRegistration`](../Astrux/processing/ChromaticRegistration.swift) は、緑を基準に赤・青の位置を整数画素単位で合わせる。選択星の先頭100件まで（補正画面では明るさ順）から $21\times21$ px のパッチを切り出す。緑の中央 $5\times5$ px のピークが上下端2行の平均より $0.01$ を超えて高く、かつピークが $0.98$ 未満であることを求める。
+[`ChromaticRegistration`](../../Astrux/processing/ChromaticRegistration.swift) は、緑を基準に赤・青の位置を整数画素単位で合わせる。選択星の先頭100件まで（補正画面では明るさ順）から $21\times21$ px のパッチを切り出す。緑の中央 $5\times5$ px のピークが上下端2行の平均より $0.01$ を超えて高く、かつピークが $0.98$ 未満であることを求める。
 
 各軸 $\pm3$ px の候補について、緑の中央 $15\times15$ px とシフト位置から採った赤または青 $C_\delta$ の正規化相互相関を比較する。上線は比較窓内の平均である。
 
@@ -64,6 +64,6 @@ $$
 
 ## 色収差：チャンネル別Gaussian PSF
 
-RGB位置合わせが色の位置を変えるのに対し、チャンネル別PSFは色ごとのぼけ幅を補正する。[`channelGaussianScales`](../Astrux/processing/StarPSF.swift#L46) は、処理前のスタック上で各色を独立に[円形Gaussianへ当てはめ](./psf-estimation-algorithm.md)、各チャンネルで採択3件以上を要求する。各色の $\sigma$ は採択値の中央値（偶数件では中央のうち大きい方）とする。同じパッチを調べるが、採択する星の組は色ごとに異なり得る。
+RGB位置合わせが色の位置を変えるのに対し、チャンネル別PSFは色ごとのぼけ幅を補正する。[`channelGaussianScales`](../../Astrux/processing/StarPSF.swift#L46) は、処理前のスタック上で各色を独立に[円形Gaussianへ当てはめ](./psf-estimation.md)、各チャンネルで採択3件以上を要求する。各色の $\sigma$ は採択値の中央値（偶数件では中央のうち大きい方）とする。同じパッチを調べるが、採択する星の組は色ごとに異なり得る。
 
-[`deconvolveChannels`](../Astrux/processing/SharpeningProcessor.swift#L648) は、得られた3種類の幅でRGBをそれぞれ6回Richardson–Lucy更新する。PSFは色ごとに固定で、位置には依存しない。配置した方式の順に画素は更新されるが、色ずれや幅の測定は方式適用前の入力で済ませる。たとえばRGB位置合わせを先に並べても、位置合わせ後の画素で幅を測り直すことはない。
+[`deconvolveChannels`](../../Astrux/processing/SharpeningProcessor.swift#L648) は、得られた3種類の幅でRGBをそれぞれ6回Richardson–Lucy更新する。PSFは色ごとに固定で、位置には依存しない。配置した方式の順に画素は更新されるが、色ずれや幅の測定は方式適用前の入力で済ませる。たとえばRGB位置合わせを先に並べても、位置合わせ後の画素で幅を測り直すことはない。
