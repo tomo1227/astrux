@@ -56,9 +56,9 @@ struct StretchingStepView: View {
                         valueText: parameters.localContrastRadius.formatted(.number.precision(.fractionLength(1))))
                 case .blanshanLinked, .blanshanUnlinked:
                     parameterSlider(
-                        "背景目標", value: $parameters.blanshanTargetBackground, range: 0.05...0.45,
-                        valueText: parameters.blanshanTargetBackground.formatted(
-                            .number.precision(.fractionLength(2))))
+                        "背景の明るさ（表示）", value: $parameters.blanshanDisplayBackground, range: 0.1...0.7,
+                        valueText: parameters.blanshanDisplayBackground.formatted(
+                            .percent.precision(.fractionLength(0))))
                     parameterSlider(
                         "カーブ", value: $parameters.blanshanCurve, range: 1...3,
                         valueText: parameters.blanshanCurve.formatted(.number.precision(.fractionLength(2))))

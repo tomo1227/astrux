@@ -126,6 +126,40 @@ struct ImageStretchTests {
         #expect(abs((bounds.white - median) / deviation - 3.09) < 0.3, "\(bounds)")
     }
 
+    @Test(arguments: [nil, 0.15, 0.3, 0.6] as [Double?])
+    func backgroundAppearsAtTheDisplayedLevel(_ level: Double?) async throws {
+        let side = 128
+        var random = SeededNoise(seed: 19)
+        let values = (0..<(side * side)).map { _ in 0.01 + 0.0005 * Float(random.next()) }
+        let image = try makeLinearImage(width: side, height: side, values: values)
+        var parameters = StretchParameters()
+        if let level { parameters.blanshanDisplayBackground = level }
+        let result = try await ImageStretchProcessor.apply(.blanshanLinked, to: image, parameters: parameters)
+
+        // Read the stored sRGB numbers, which are what a viewer or another app shows.
+        let cgImage: CGImage? = result.cgImage
+        let source = CIImage(cgImage: try #require(cgImage))
+        var pixels = [UInt16](repeating: 0, count: side * side * 4)
+        CIContext().render(
+            source, toBitmap: &pixels, rowBytes: side * 8, bounds: source.extent, format: .RGBA16,
+            colorSpace: try #require(CGColorSpace(name: CGColorSpace.sRGB)))
+        let sorted = stride(from: 1, to: pixels.count, by: 4).map { pixels[$0] }.sorted()
+        let background = Double(sorted[sorted.count / 2]) / 65535
+        #expect(abs(background - parameters.blanshanDisplayBackground) < 0.004, "\(background)")
+    }
+
+    @Test func displayedBackgroundKeepsTheSavedLinearTarget() {
+        // Projects store the linear target, so their results must not change.
+        #expect(StretchParameters().blanshanTargetBackground == 0.2)
+        #expect(abs(StretchParameters().blanshanDisplayBackground - 0.4845) < 0.0001)
+        for target in [0.01, 0.05, 0.2, 0.45] {
+            var parameters = StretchParameters()
+            parameters.blanshanTargetBackground = target
+            parameters.blanshanDisplayBackground = parameters.blanshanDisplayBackground
+            #expect(abs(parameters.blanshanTargetBackground - target) < 1e-12)
+        }
+    }
+
     @Test func linkedBlanshanUsesSharedChannelBackgroundStatistics() {
         func transfer(_ value: Float, linked: Bool) -> Float {
             ImageStretchProcessor.blanshanTransfer(

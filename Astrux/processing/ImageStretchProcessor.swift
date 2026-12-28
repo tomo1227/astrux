@@ -40,6 +40,21 @@ nonisolated struct StretchParameters: Codable, Equatable, Sendable {
 }
 
 nonisolated extension StretchParameters {
+    /// The background target as the sRGB value seen on screen and in exported files.
+    ///
+    /// Stretched pixels are still linear light, and `blanshanTargetBackground` is a level of that light.
+    /// The display encoding brightens it: a linear 0.2 appears as 0.48.
+    var blanshanDisplayBackground: Double {
+        get {
+            let linear = min(max(blanshanTargetBackground, 0), 1)
+            return linear <= 0.0031308 ? 12.92 * linear : 1.055 * pow(linear, 1 / 2.4) - 0.055
+        }
+        set {
+            let encoded = min(max(newValue, 0), 1)
+            blanshanTargetBackground = encoded <= 0.04045 ? encoded / 12.92 : pow((encoded + 0.055) / 1.055, 2.4)
+        }
+    }
+
     private enum CodingKeys: String, CodingKey {
         case midtones
         case asinhStrength

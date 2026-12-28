@@ -105,7 +105,11 @@ $$
 e=\min\left(1,\ \frac{1}{\mathrm{curve}}\right)
 $$
 
-curve が1のとき、背景の中央値はターゲット背景に一致する。curve は 1...4 にクランプし、大きいほどハイライトを圧縮する。1より大きいと背景もターゲットより暗くなる。正規化後の中央値が $m_0$ のとき、この関数形で到達できる背景は $m_0^{1-e}$ までで、暗い画像では補正しても届かないためである。linked は 3 チャンネルの中央値と MAD の平均で共通の黒点を作り([applyBlanshan](../../Astrux/processing/ImageStretchProcessor.swift#L216) L217-224)、unlinked はチャンネルごとに黒点を作る。どちらも元の Linear スタックは保持する。
+curve が1のとき、背景の中央値はターゲット背景に一致する。
+
+ターゲット背景は線形の光量で、画面には sRGB 符号化した値が出る。既定の 0.2 は表示では 0.48 になる。数値と見た目が食い違わないよう、UI の「背景の明るさ（表示）」は符号化後の値を 10〜70% で示し、線形値へ逆変換して保存する(`blanshanDisplayBackground`)。PixInsight の STF などの背景目標も表示される値なので、同じ数値で比べられる。計算式と保存する値は線形のままなので、以前のプロジェクトの結果は変わらない。
+
+curve は 1...4 にクランプし、大きいほどハイライトを圧縮する。1より大きいと背景もターゲットより暗くなる。正規化後の中央値が $m_0$ のとき、この関数形で到達できる背景は $m_0^{1-e}$ までで、暗い画像では補正しても届かないためである。linked は 3 チャンネルの中央値と MAD の平均で共通の黒点を作り([applyBlanshan](../../Astrux/processing/ImageStretchProcessor.swift#L216) L217-224)、unlinked はチャンネルごとに黒点を作る。どちらも元の Linear スタックは保持する。
 
 ### 3.6 前後処理
 
@@ -121,7 +125,7 @@ curve が1のとき、背景の中央値はターゲット背景に一致する�
 | asinhStrength | 10 |
 | blackPoint / whitePoint | 0.001 / 0.999 |
 | localContrastAmount / Radius | 0.6 / 4 |
-| blanshanTargetBackground | 0.2 |
+| blanshanTargetBackground | 0.2(線形。表示では 48%) |
 | blanshanCurve | 1 |
 | blanshanClip | 2.8 |
 
