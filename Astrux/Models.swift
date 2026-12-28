@@ -51,7 +51,7 @@ enum StackMode: String, CaseIterable, Identifiable, Codable {
         self == .drizzleIntegration || horizonOverride != nil
     }
 
-    var usesSigmaClipping: Bool {
+    nonisolated var usesSigmaClipping: Bool {
         switch self {
         case .sigmaClipMean, .kappaSigmaClipping, .minHorizonNoise, .maxHorizonAccuracy,
             .madClipMean, .medianSigmaClipMean, .winsorizedSigmaClipMean, .linearFitClipMean:

@@ -1,0 +1,119 @@
+import CoreImage
+import Foundation
+import Testing
+
+@testable import Astrux
+
+@MainActor
+struct StackRejectionTests {
+    struct Limit: Sendable {
+        let mode: StackMode
+        let sigma: Double
+        /// The fewest photos that remove one outlier and two outliers.
+        let one: Int
+        let two: Int
+    }
+
+    // Measured with +80 sigma outliers in docs/audit2/verification/results/stack_blind.txt and a06_after.txt.
+    nonisolated private static let limits = [
+        Limit(mode: .sigmaClipMean, sigma: 2.5, one: 6, two: 11),
+        Limit(mode: .sigmaClipMean, sigma: 3, one: 9, two: 16),
+        Limit(mode: .kappaSigmaClipping, sigma: 2.5, one: 8, two: 15),
+        Limit(mode: .kappaSigmaClipping, sigma: 3, one: 11, two: 21),
+        Limit(mode: .medianSigmaClipMean, sigma: 2.5, one: 7, two: 12),
+        Limit(mode: .medianSigmaClipMean, sigma: 3, one: 10, two: 18),
+        Limit(mode: .linearFitClipMean, sigma: 2.5, one: 8, two: 15),
+        Limit(mode: .linearFitClipMean, sigma: 3, one: 9, two: 18),
+        Limit(mode: .winsorizedSigmaClipMean, sigma: 2.5, one: 4, two: 5),
+        Limit(mode: .winsorizedSigmaClipMean, sigma: 3, one: 4, two: 6),
+        Limit(mode: .madClipMean, sigma: 2.5, one: 3, two: 5),
+        Limit(mode: .madClipMean, sigma: 3, one: 3, two: 5),
+        Limit(mode: .generalizedESDMean, sigma: 2.5, one: 5, two: 10),
+    ]
+
+    @Test(arguments: limits)
+    func removesOutliersOnlyFromTheMeasuredPhotoCount(limit: Limit) throws {
+        let context = CIContext()
+        for (outliers, minimum) in [(1, limit.one), (2, limit.two)] {
+            for count in (outliers + 2)...21 {
+                let remaining = try remainingOutlier(
+                    limit.mode, count: count, outliers: outliers, sigma: limit.sigma, context: context)
+                if count >= minimum {
+                    #expect(remaining < 0.02, "\(limit.mode) N=\(count) outliers=\(outliers)")
+                } else if count < minimum - 2 {
+                    // Just below the limit only some of the noise patterns are cleaned.
+                    #expect(remaining > 0.5, "\(limit.mode) N=\(count) outliers=\(outliers)")
+                }
+            }
+        }
+    }
+
+    @Test(arguments: limits)
+    func guideAgreesWithTheMeasuredLimit(limit: Limit) throws {
+        let minimum = try #require(StackRejectionGuide.minimumFrameCount(limit.mode, sigma: limit.sigma))
+        #expect((limit.one - 1...limit.one).contains(minimum), "\(limit.mode) k=\(limit.sigma): \(minimum)")
+    }
+
+    @Test func warnsOnlyWhenTheMethodCannotWorkAndNamesOnesThatCan() throws {
+        let warning = try #require(StackRejectionGuide.warning(for: .kappaSigmaClipping, frameCount: 6, sigma: 2.5))
+        #expect(warning.contains("8枚以上"))
+        #expect(warning.contains(StackMode.madClipMean.displayName))
+        #expect(warning.contains(StackMode.winsorizedSigmaClipMean.displayName))
+        #expect(StackRejectionGuide.warning(for: .kappaSigmaClipping, frameCount: 8, sigma: 2.5) == nil)
+        #expect(StackRejectionGuide.warning(for: .mean, frameCount: 3, sigma: 2.5) == nil)
+        let twoPhotos = try #require(StackRejectionGuide.warning(for: .madClipMean, frameCount: 2, sigma: 2.5))
+        #expect(!twoPhotos.contains(StackMode.winsorizedSigmaClipMean.displayName))
+    }
+
+    /// The outliers' share of the result, relative to a plain mean (1 means nothing was removed).
+    private func remainingOutlier(_ mode: StackMode, count: Int, outliers: Int, sigma: Double, context: CIContext)
+        throws -> Double
+    {
+        let side = 12
+        let noise = 0.005
+        let outlier = 0.4
+        var random = SeededNoise(seed: UInt64(count * 10 + outliers))
+        let frames = (0..<count).map { frame -> CIImage in
+            let pixels = (0..<(side * side)).flatMap { _ -> [Float] in
+                let level = frame < outliers ? 0.1 + outlier : 0.1
+                return (0..<3).map { _ in Float(level + noise * random.next()) } + [1]
+            }
+            return CIImage(
+                bitmapData: pixels.withUnsafeBytes { Data($0) }, bytesPerRow: side * 16,
+                size: CGSize(width: side, height: side), format: .RGBAf, colorSpace: StackPixelCombiner.colorSpace)
+        }
+        let bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        let result = try #require(
+            StackPixelCombiner.combine(
+                frames, weights: Array(repeating: 1, count: count), mode: mode, percentile: 0.5, sigma: sigma,
+                extent: bounds, context: context))
+        var output = [Float](repeating: 0, count: side * side * 4)
+        context.render(
+            result, toBitmap: &output, rowBytes: side * 16, bounds: bounds, format: .RGBAf,
+            colorSpace: StackPixelCombiner.colorSpace)
+        let values = output.indices.filter { $0 % 4 != 3 }.map { Double(output[$0]) }
+        let mean = values.reduce(0, +) / Double(values.count)
+        return (mean - 0.1) / (outlier * Double(outliers) / Double(count))
+    }
+}
+
+/// Repeatable Gaussian noise with a deviation of 1.
+struct SeededNoise {
+    private var state: UInt64
+
+    init(seed: UInt64) { state = seed }
+
+    mutating func next() -> Double {
+        let radius = (-2 * log(1 - uniform())).squareRoot()
+        return radius * cos(2 * .pi * uniform())
+    }
+
+    /// SplitMix64, scaled to 0..<1.
+    mutating func uniform() -> Double {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var value = state
+        value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
+        return Double((value ^ (value >> 31)) >> 11) / Double(UInt64(1) << 53)
+    }
+}

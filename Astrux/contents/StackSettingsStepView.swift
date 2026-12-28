@@ -97,6 +97,7 @@ struct StackSettingsStepView: View {
             Text(skyStackMode.featureSummary)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            rejectionWarning(for: skyStackMode)
 
             if skyStackMode == .drizzleIntegration {
                 let scale = Int(skyStackMode.skySampling(using: skySampling).scale)
@@ -126,6 +127,7 @@ struct StackSettingsStepView: View {
             Text(groundStackMode.featureSummary)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            rejectionWarning(for: groundStackMode)
 
             HStack(spacing: 12) {
                 Text("空・地上合成ポリシー")
@@ -230,6 +232,17 @@ struct StackSettingsStepView: View {
                     ? (!canCancelProcessing || isCancellingProcessing)
                     : sourceImageCount < 2
             )
+        }
+    }
+
+    @ViewBuilder
+    private func rejectionWarning(for mode: StackMode) -> some View {
+        if let message = StackRejectionGuide.warning(
+            for: mode, frameCount: sourceImageCount, sigma: sigmaClipSigma)
+        {
+            Label(message, systemImage: "exclamationmark.triangle")
+                .font(.caption)
+                .foregroundStyle(.orange)
         }
     }
 }

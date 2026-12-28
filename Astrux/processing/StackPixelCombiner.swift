@@ -315,7 +315,7 @@ nonisolated enum StackPixelCombiner {
         return rgb.x.isFinite && rgb.y.isFinite && rgb.z.isFinite ? rgb : nil
     }
 
-    private static func combineSamples(
+    static func combineSamples(
         _ samples: [SIMD3<Float>], count: Int, channel: inout [Float], scratch: inout [Float],
         mode: StackMode, percentile: Float, sigma: Float, esdCritical: [Double]
     ) -> SIMD3<Float> {
