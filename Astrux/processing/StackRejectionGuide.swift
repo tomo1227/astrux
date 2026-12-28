@@ -45,7 +45,8 @@ nonisolated enum StackRejectionGuide {
         let critical = mode == .generalizedESDMean ? StackRejection.esdCriticalValues(upTo: values.count) : []
         return StackPixelCombiner.combineSamples(
             values.map { SIMD3(repeating: $0) }, count: values.count, channel: &channel, scratch: &scratch,
-            mode: mode, percentile: 0.5, sigma: Float(sigma), esdCritical: critical
+            mode: mode, percentile: 0.5, sigma: Float(sigma),
+            rejection: StackRejectionParameters(), esdCritical: critical
         ).x
     }
 }

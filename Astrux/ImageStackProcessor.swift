@@ -76,6 +76,7 @@ nonisolated struct ImageStackProcessor {
         blendPolicy: BlendPolicy,
         percentile: Double,
         sigmaClipSigma: Double,
+        rejection: StackRejectionParameters = StackRejectionParameters(),
         weightedStarBoost: Double,
         featherRadius: Double,
         exposureCompensation: Double,
@@ -195,7 +196,7 @@ nonisolated struct ImageStackProcessor {
                     guard
                         let combined = StackPixelCombiner.combine(
                             sky, weights: skyWeights, mode: effectiveSkyMode, percentile: percentile,
-                            sigma: sigmaClipSigma, extent: bounds, context: context,
+                            sigma: sigmaClipSigma, rejection: rejection, extent: bounds, context: context,
                             fractionalCoverage: fractionalCoverage, preserveCoverage: maskedSkyCoverage)
                     else { return nil }
                     return aligned.fallback.map { combined.composited(over: $0.cropped(to: bounds)) } ?? combined
@@ -222,7 +223,7 @@ nonisolated struct ImageStackProcessor {
                 guard
                     let groundImage = StackPixelCombiner.combine(
                         ground, weights: groundWeights, mode: groundMode, percentile: percentile,
-                        sigma: sigmaClipSigma, extent: bounds, context: context
+                        sigma: sigmaClipSigma, rejection: rejection, extent: bounds, context: context
                     )
                 else { return nil }
                 if soft?.max == 0, hard?.max == 0 {

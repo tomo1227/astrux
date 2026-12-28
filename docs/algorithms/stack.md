@@ -86,7 +86,7 @@ return sorted[low] + (sorted[high] - sorted[low]) * (index - Float(low))
 | `percentile` | 選択したサンプルの位置 $(N-1)p$ を線形補間 |
 | `sigmaClipMean` | 中央値から $k\sigma$ を超える値を除外し、残った値で最大5回反復して平均。$\sigma$ は母標準偏差。3点未満では除外しない |
 | `kappaSigmaClipping` | 平均から $k\sigma$ を超える値を除外し、残った値で最大5回反復して平均。$\sigma$ は母標準偏差。3点未満では除外しない |
-| `percentileClipMean` | 中央値 $M$ を基準に $[M-0.20\lvert M\rvert,\ M+0.10\lvert M\rvert]$ に入る値を1回の判定で残して平均。範囲内の値がなければ中央値。順位によるトリム平均ではない |
+| `percentileClipMean` | 中央値 $M$ を基準に $M\pm w\lvert M\rvert$（$w$ は既定0.2、5〜50%で変更可）に入る値を1回の判定で残して平均。範囲内の値がなければ中央値。順位によるトリム平均ではない |
 | `madClipMean` | 中央値を中心に、正規分布に換算した MAD（絶対偏差の中央値 × 1.4826）の $k$ 倍を超える値を除いて平均 |
 | `medianSigmaClipMean` | 中央値から標本標準偏差の $k$ 倍を超える値を中央値で置き換えてから平均 |
 | `winsorizedSigmaClipMean` | 極端値を丸めて標本標準偏差を繰り返し推定し、その $k$ 倍を超えて中央値から離れた元の値を除外して平均 |

@@ -1,10 +1,10 @@
 import Foundation
 
 nonisolated enum StackRejection {
-    static func percentileMean(_ sorted: ArraySlice<Float>) -> Float {
+    static func percentileMean(_ sorted: ArraySlice<Float>, width: Double) -> Float {
         let center = median(sorted)
-        let scale = abs(center)
-        let kept = within(sorted, low: center - 0.2 * scale, high: center + 0.1 * scale)
+        let radius = width * abs(center)
+        let kept = within(sorted, low: center - radius, high: center + radius)
         return kept.isEmpty ? Float(center) : mean(kept)
     }
 

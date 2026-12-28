@@ -144,6 +144,7 @@ struct ContentView: View {
     @State private var selectedCustomPresetID: UUID?
     @State private var percentileValue = 0.85
     @State private var sigmaClipSigma = 2.5
+    @State private var stackRejection = StackRejectionParameters()
     @State private var weightedStarBoost = 1.3
     @State private var featherRadius = 0.018
     @State private var exposureCompensation = 0.35
@@ -482,7 +483,8 @@ struct ContentView: View {
             sigmaClipSigma: sigmaClipSigma,
             weightedStarBoost: weightedStarBoost,
             featherRadius: featherRadius,
-            exposureCompensation: exposureCompensation
+            exposureCompensation: exposureCompensation,
+            rejection: stackRejection == StackRejectionParameters() ? nil : stackRejection
         )
     }
 
@@ -725,6 +727,7 @@ struct ContentView: View {
             }
             .onChange(of: percentileValue) { _, _ in scheduleProjectStatePersistence() }
             .onChange(of: sigmaClipSigma) { _, _ in scheduleProjectStatePersistence() }
+            .onChange(of: stackRejection) { _, _ in scheduleProjectStatePersistence() }
             .onChange(of: weightedStarBoost) { _, _ in scheduleProjectStatePersistence() }
             .onChange(of: featherRadius) { _, _ in scheduleProjectStatePersistence() }
             .onChange(of: exposureCompensation) { _, _ in scheduleProjectStatePersistence() }
@@ -2115,6 +2118,7 @@ struct ContentView: View {
                 blendPolicy: $blendPolicy,
                 percentileValue: $percentileValue,
                 sigmaClipSigma: $sigmaClipSigma,
+                rejection: $stackRejection,
                 weightedStarBoost: $weightedStarBoost,
                 featherRadius: $featherRadius,
                 exposureCompensation: $exposureCompensation,
@@ -2564,6 +2568,7 @@ struct ContentView: View {
             }
             percentileValue = state.percentileValue ?? 0.85
             sigmaClipSigma = state.sigmaClipSigma ?? 2.5
+            stackRejection = state.stackRejection ?? StackRejectionParameters()
             weightedStarBoost = state.weightedStarBoost ?? 1.3
             featherRadius = state.featherRadius ?? 0.018
             exposureCompensation = state.exposureCompensation ?? 0.35
@@ -2617,6 +2622,7 @@ struct ContentView: View {
             blendPolicy = project.settings.defaultBlendPolicy ?? .alphaBlend
             percentileValue = 0.85
             sigmaClipSigma = 2.5
+            stackRejection = StackRejectionParameters()
             weightedStarBoost = 1.3
             featherRadius = 0.018
             exposureCompensation = 0.35
@@ -2774,6 +2780,7 @@ struct ContentView: View {
         state.selectedCustomPresetID = selectedCustomPresetID
         state.percentileValue = percentileValue
         state.sigmaClipSigma = sigmaClipSigma
+        state.stackRejection = stackRejection
         state.weightedStarBoost = weightedStarBoost
         state.featherRadius = featherRadius
         state.exposureCompensation = exposureCompensation
@@ -2828,6 +2835,7 @@ struct ContentView: View {
         blendPolicy = recommendation.blendPolicy
         percentileValue = recommendation.percentile
         sigmaClipSigma = recommendation.sigmaClipSigma
+        stackRejection = recommendation.rejection ?? StackRejectionParameters()
         weightedStarBoost = recommendation.weightedStarBoost
         featherRadius = recommendation.featherRadius
         exposureCompensation = recommendation.exposureCompensation
@@ -2842,6 +2850,7 @@ struct ContentView: View {
         blendPolicy = recommendation.blendPolicy
         percentileValue = recommendation.percentile
         sigmaClipSigma = recommendation.sigmaClipSigma
+        stackRejection = recommendation.rejection ?? StackRejectionParameters()
         weightedStarBoost = recommendation.weightedStarBoost
         featherRadius = recommendation.featherRadius
         exposureCompensation = recommendation.exposureCompensation
@@ -3223,6 +3232,7 @@ struct ContentView: View {
         let selectedBlendPolicy = blendPolicy
         let selectedPercentile = percentileValue
         let selectedSigmaClip = sigmaClipSigma
+        let selectedRejection = stackRejection
         let selectedWeightedBoost = weightedStarBoost
         let selectedFeather = featherRadius
         let selectedExposure = exposureCompensation
@@ -3239,6 +3249,7 @@ struct ContentView: View {
                 blendPolicy: selectedBlendPolicy,
                 percentile: selectedPercentile,
                 sigmaClipSigma: selectedSigmaClip,
+                rejection: selectedRejection,
                 weightedStarBoost: selectedWeightedBoost,
                 featherRadius: selectedFeather,
                 exposureCompensation: selectedExposure,

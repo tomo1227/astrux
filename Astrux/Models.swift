@@ -111,7 +111,7 @@ enum StackMode: String, CaseIterable, Identifiable, Codable {
         case .min:
             return "同じ位置の有効な画素値のうち、最も暗い値を残す。"
         case .percentileClipMean:
-            return "中央値から下20%・上10%を超えて離れた値を除き、残りを平均する。"
+            return "中央値から一定の割合を超えて離れた値を除き、残りを平均する。"
         case .madClipMean:
             return "中央値からの絶対偏差の中央値でばらつきを推定し、外れ値を除いて平均する。"
         case .medianSigmaClipMean:
@@ -147,7 +147,7 @@ enum StackMode: String, CaseIterable, Identifiable, Codable {
             return "S = sigma_clip(F), I = trimmed_mean(S, P25...P75)"
         case .sum: return "I = Σ F_i"
         case .min: return "I = min(F_1 ... F_N)"
-        case .percentileClipMean: return "I = mean({F_i | -0.2|M| <= F_i-M <= 0.1|M|})"
+        case .percentileClipMean: return "I = mean({F_i | |F_i-M| <= w|M|})"
         case .madClipMean: return "I = mean(MAD_clip(F))"
         case .medianSigmaClipMean: return "I = mean(sigma_replace_with_median(F))"
         case .winsorizedSigmaClipMean: return "I = mean(winsorized_sigma_clip(F))"
@@ -268,6 +268,8 @@ struct PresetRecommendation: Codable {
     let weightedStarBoost: Double
     let featherRadius: Double
     let exposureCompensation: Double
+    /// Nil when the limits are the defaults, including presets saved before they could be changed.
+    var rejection: StackRejectionParameters?
 }
 
 extension PresetRecommendation: Equatable {}
@@ -503,6 +505,7 @@ struct ProjectEditorState: Codable {
     var selectedCustomPresetID: UUID?
     var percentileValue: Double? = 0.85
     var sigmaClipSigma: Double? = 2.5
+    var stackRejection: StackRejectionParameters?
     var weightedStarBoost: Double? = 1.3
     var featherRadius: Double? = 0.018
     var exposureCompensation: Double? = 0.35

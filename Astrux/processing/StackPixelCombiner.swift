@@ -104,13 +104,14 @@ nonisolated enum StackPixelCombiner {
 
     static func combine(
         _ images: [CIImage], weights: [Float], mode: StackMode, percentile: Double, sigma: Double,
+        rejection: StackRejectionParameters = StackRejectionParameters(),
         extent: CGRect, context: CIContext, fractionalCoverage: Bool = false, preserveCoverage: Bool = false,
         memoryBudget: Int? = nil, workerLimit: Int? = nil
     ) -> CIImage? {
         let usesFrameWeights = mode == .weightedMean || mode == .drizzleIntegration
         guard !Task.isCancelled, !images.isEmpty, images.count == weights.count,
             !extent.isEmpty, !extent.isInfinite, extent == extent.integral,
-            percentile.isFinite, sigma.isFinite,
+            percentile.isFinite, sigma.isFinite, rejection.isFinite,
             !usesFrameWeights || weights.allSatisfy({ $0.isFinite && $0 > 0 }),
             mode != .drizzleIntegration || fractionalCoverage,
             !preserveCoverage || fractionalCoverage
@@ -198,7 +199,7 @@ nonisolated enum StackPixelCombiner {
                                 }
                                 let rgb = combineSamples(
                                     samples, count: count, channel: &channel, scratch: &scratch,
-                                    mode: mode, percentile: p, sigma: k, esdCritical: critical)
+                                    mode: mode, percentile: p, sigma: k, rejection: rejection, esdCritical: critical)
                                 let alpha = preserveCoverage ? maximumCoverage : (count > 0 ? 1 : 0)
                                 tileOutput[offset] = rgb.x * alpha
                                 tileOutput[offset + 1] = rgb.y * alpha
@@ -317,7 +318,8 @@ nonisolated enum StackPixelCombiner {
 
     static func combineSamples(
         _ samples: [SIMD3<Float>], count: Int, channel: inout [Float], scratch: inout [Float],
-        mode: StackMode, percentile: Float, sigma: Float, esdCritical: [Double]
+        mode: StackMode, percentile: Float, sigma: Float,
+        rejection: StackRejectionParameters, esdCritical: [Double]
     ) -> SIMD3<Float> {
         guard count > 0 else { return .zero }
         var combined = SIMD3<Float>.zero
@@ -339,7 +341,8 @@ nonisolated enum StackPixelCombiner {
                     channel[index] = samples[index][component]
                 }
                 if mode == .percentileClipMean {
-                    combined[component] = percentileClipMeanBySelection(&channel, count: count)
+                    combined[component] = percentileClipMeanBySelection(
+                        &channel, count: count, width: rejection.percentileClipWidth)
                     continue
                 }
                 if mode == .median || mode == .percentile {
@@ -357,7 +360,8 @@ nonisolated enum StackPixelCombiner {
             case .minHorizonNoise, .maxHorizonAccuracy:
                 combined[component] = horizonTrimmedMean(sigmaClipped(sorted, sigma: sigma, centerOnMean: false))
             case .percentileClipMean:
-                combined[component] = StackRejection.percentileMean(sorted)
+                combined[component] = StackRejection.percentileMean(
+                    sorted, width: rejection.percentileClipWidth)
             case .madClipMean:
                 combined[component] = StackRejection.madMean(sorted, k: Double(sigma), scratch: &scratch)
             case .medianSigmaClipMean:
@@ -375,7 +379,9 @@ nonisolated enum StackPixelCombiner {
         return combined
     }
 
-    private static func percentileClipMeanBySelection(_ values: inout [Float], count: Int) -> Float {
+    private static func percentileClipMeanBySelection(
+        _ values: inout [Float], count: Int, width: Double
+    ) -> Float {
         let middle = count / 2
         let upper = Double(select(&values, count: count, target: middle))
         let center: Double
@@ -389,9 +395,9 @@ nonisolated enum StackPixelCombiner {
             center = upper
         }
 
-        let scale = abs(center)
-        let low = center - 0.2 * scale
-        let high = center + 0.1 * scale
+        let radius = width * abs(center)
+        let low = center - radius
+        let high = center + radius
         var sum = 0.0
         var keptCount = 0
         for value in values[..<count] {

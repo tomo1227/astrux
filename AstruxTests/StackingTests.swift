@@ -616,8 +616,8 @@ struct StackPixelCombinerTests {
     nonisolated private static let sirilCases: [(StackMode, [Float], Float)] = [
         (.sum, [0.12, 0.18, 0.24], 0.54),
         (.min, [0.2, 0, 0.1], 0),
-        (.percentileClipMean, [0.02, 0.27, 0.28, 0.30, 0.31, 0.32, 0.36, 0.90], 0.296),
-        (.percentileClipMean, [-0.38, -0.32, -0.29, -0.27], -0.305),
+        (.percentileClipMean, [0.02, 0.27, 0.28, 0.30, 0.31, 0.32, 0.36, 0.90], 0.30667),
+        (.percentileClipMean, [-0.38, -0.32, -0.29, -0.27], -0.29333),
         (.madClipMean, [0.2, 0.21, 0.22, 0.23, 0.24, 0.7, 0.8], 0.22),
         (.medianSigmaClipMean, [0.18, 0.19, 0.20, 0.21, 0.22, 0.23, 0.24, 0.25, 0.9], 0.21556),
         (.winsorizedSigmaClipMean, [0.20, 0.22, 0.24, 0.26, 0.28, 0.30, 0.54, 0.58], 0.25),
@@ -726,7 +726,10 @@ struct StackPixelCombinerTests {
             let result = try #require(
                 StackPixelCombiner.combine(
                     frames, weights: Array(repeating: 1, count: frames.count), mode: mode,
-                    percentile: Double(percentile), sigma: 2.5, extent: bounds, context: context))
+                    percentile: Double(percentile), sigma: 2.5,
+                    // Keeps the clip limits between two samples.
+                    rejection: StackRejectionParameters(percentileClipWidth: 0.25), extent: bounds,
+                    context: context))
             #expect(abs(rgba(result, at: .zero, context: context)[0] - expected) < 0.001)
         }
 
@@ -735,7 +738,7 @@ struct StackPixelCombinerTests {
         for (mode, percentile, expected) in [
             (StackMode.median, Float(0.75), Float(0.115)),
             (.percentile, 0.75, 0.1725),
-            (.percentileClipMean, 0.75, 0.11),
+            (.percentileClipMean, 0.75, 0.115),
         ] {
             let result = try #require(
                 StackPixelCombiner.combine(

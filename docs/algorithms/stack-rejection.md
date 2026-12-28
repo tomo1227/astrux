@@ -40,7 +40,7 @@ Kappa Sigmaは平均を中心にし、`sigmaClipMean` は中央値を中心に�
 
 | 方式 | 判定と最終出力 |
 | --- | --- |
-| Percentile Clipping | $[M-0.20\lvert M\rvert,\ M+0.10\lvert M\rvert]$ に入る値を1回の判定で残す。空なら中央値。順位で切る通常のPercentileとは異なる。 |
+| Percentile Clipping | $M\pm w\lvert M\rvert$ に入る値を1回の判定で残す。$w$ は既定0.2で、5〜50%の範囲で変えられる。両側の幅が同じなので、対称な雑音では結果が偏らない。空なら中央値。順位で切る通常のPercentileとは異なる。 |
 | MAD | $\operatorname{MAD}=\operatorname{median}_i\lvert x_i-M\rvert$ とし、$M\pm1.4826\kappa\operatorname{MAD}$ の外を除く。 |
 | Median Sigma | $M\pm\kappa s_{N-1}$ の外を $M$ で置換する。値の個数は減らさず平均する。 |
 | Winsorized Sigma | $M$ の両側を半径 $1.5s$ で丸めた値から、$s\leftarrow1.134\,s_{N-1}$ を最大25回計算する。半径は増やさず、相対変化が $0.0005$ 以下で止める。最後は元の未丸めの値を $M\pm\kappa s$ で判定する。 |

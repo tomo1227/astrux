@@ -67,11 +67,38 @@ struct StackRejectionTests {
         #expect(!twoPhotos.contains(StackMode.winsorizedSigmaClipMean.displayName))
     }
 
-    @Test(arguments: [StackMode.minHorizonNoise, .maxHorizonAccuracy])
-    func horizonMethodsDoNotDarkenANoisyBackground(mode: StackMode) throws {
+    @Test(arguments: [StackMode.minHorizonNoise, .maxHorizonAccuracy, .percentileClipMean])
+    func trimmingDoesNotDarkenANoisyBackground(mode: StackMode) throws {
         for count in [5, 10, 20] {
             let bias = try meanOffset(mode, count: count, outliers: 0, sigma: 2.5, context: CIContext())
             #expect(abs(bias) < 0.03, "N=\(count): \(bias) sigma")
+        }
+    }
+
+    @Test func percentileClippingUsesTheSelectedWidth() throws {
+        let context = CIContext()
+        let bounds = CGRect(x: 0, y: 0, width: 1, height: 1)
+        // More than 16 photos use a different code path.
+        for copies in [1, 5] {
+            let values = [Float](repeating: 0.2, count: 3 * copies) + Array(repeating: 0.26, count: copies)
+            let frames = values.map { value in
+                CIImage(color: CIColor(red: 0, green: 0, blue: 0)).cropped(to: bounds).applyingFilter(
+                    "CIColorMatrix",
+                    parameters: ["inputBiasVector": CIVector(x: CGFloat(value), y: CGFloat(value), z: CGFloat(value))])
+            }
+            for (width, expected) in [(0.2, Float(0.2)), (0.4, 0.215)] {
+                var rejection = StackRejectionParameters()
+                rejection.percentileClipWidth = width
+                let result = try #require(
+                    StackPixelCombiner.combine(
+                        frames, weights: Array(repeating: 1, count: frames.count), mode: .percentileClipMean,
+                        percentile: 0.5, sigma: 2.5, rejection: rejection, extent: bounds, context: context))
+                var pixel = [Float](repeating: 0, count: 4)
+                context.render(
+                    result, toBitmap: &pixel, rowBytes: 16, bounds: bounds, format: .RGBAf,
+                    colorSpace: StackPixelCombiner.colorSpace)
+                #expect(abs(pixel[0] - expected) < 0.001, "width \(width), \(frames.count) photos")
+            }
         }
     }
 

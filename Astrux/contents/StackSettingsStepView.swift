@@ -9,6 +9,7 @@ struct StackSettingsStepView: View {
     @Binding var blendPolicy: BlendPolicy
     @Binding var percentileValue: Double
     @Binding var sigmaClipSigma: Double
+    @Binding var rejection: StackRejectionParameters
     @Binding var weightedStarBoost: Double
     @Binding var featherRadius: Double
     @Binding var exposureCompensation: Double
@@ -164,6 +165,18 @@ struct StackSettingsStepView: View {
                     ResettableSlider(
                         value: $sigmaClipSigma, range: 1.6...4.0, step: 0.1,
                         defaultValue: defaultRecommendation.sigmaClipSigma
+                    )
+                }
+            }
+
+            if skyStackMode == .percentileClipMean || groundStackMode == .percentileClipMean {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("残す範囲: 中央値の±\(Int((rejection.percentileClipWidth * 100).rounded()))%")
+                        .font(.caption)
+                    ResettableSlider(
+                        value: $rejection.percentileClipWidth,
+                        range: StackRejectionParameters.percentileClipWidthRange, step: 0.05,
+                        defaultValue: StackRejectionParameters().percentileClipWidth
                     )
                 }
             }

@@ -277,7 +277,7 @@ extension ManualTopic {
                 (
                     "Average + Percentile Clipping／MAD Clipping",
                     """
-                    Percentile Clippingは中央値より下20%または上10%を超えて離れた値を除き、残りを平均します。分位点そのものを出力するpercentile(p)とは異なります。\
+                    Percentile Clippingは中央値から一定の割合を超えて離れた値を除き、残りを平均します。残す範囲は既定で±20%で、スライダーで変更できます。背景が暗く、ノイズが目立つ写真ほど正常な値も除かれやすくなります。分位点そのものを出力するpercentile(p)とは異なります。\
                     MAD Clippingは、中央値からの絶対偏差の中央値でばらつきを推定します。
                     """
                 ),
