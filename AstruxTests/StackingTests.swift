@@ -216,6 +216,47 @@ struct StarProtectionTests {
         #expect(try growth(.bilinear) > 1.05)
     }
 
+    @Test(arguments: [StarProtection.Sampling.bicubic, .lanczos3, .lanczos4], [0.25, 0.5])
+    func resamplingLeavesNoDarkRingAroundStars(_ sampling: StarProtection.Sampling, shift: Double) throws {
+        let extent = CGRect(x: 0, y: 0, width: 256, height: 256)
+        let context = CIContext(options: [.cacheIntermediates: false])
+        let side = 256
+        func field(noise: Float) -> CIImage {
+            var random = SeededNoise(seed: 25)
+            return grayImage(
+                (0..<(side * side)).map { index in
+                    let x = Float(index % side) - 127.5
+                    let y = Float(index / side) - 127.5
+                    // A narrow star, which rings the most.
+                    let star = noise == 0 ? 0.4 * exp(-(x * x + y * y) / (2 * 0.82 * 0.82)) : 0
+                    return 0.02 + star + noise * Float(random.next())
+                }, width: side, height: side)
+        }
+        let matches = (0..<25).map { index -> StarAlignment.Match in
+            let moving = CGPoint(x: 30 + index % 5 * 46, y: 30 + index / 5 * 46)
+            return .init(reference: CGPoint(x: moving.x + shift, y: moving.y + shift), moving: moving)
+        }
+        let alignment = try #require(StarAlignment.refineGlobally(matches, coarse: .identity, extent: extent))
+        func warped(_ image: CIImage, bounds: CGRect) throws -> [Float] {
+            let output = try #require(
+                StackResampler.warp(image, alignment: alignment, extent: extent, sampling: sampling))
+            let values = pixels(output, bounds: bounds, context: context)
+            return stride(from: 0, to: values.count, by: 4).map { values[$0] }
+        }
+        let star = try warped(field(noise: 0), bounds: CGRect(x: 116, y: 116, width: 24, height: 24))
+        #expect(try #require(star.min()) > 0.02 - 0.0005 * 0.4)
+        let flux = star.reduce(0) { $0 + $1 - 0.02 } / (0.4 * 2 * .pi * 0.82 * 0.82)
+        #expect(abs(flux - 1) < 0.02, "\(flux)")
+
+        // Dips in plain noise must stay, or the background would brighten.
+        let bounds = CGRect(x: 8, y: 8, width: 240, height: 240)
+        let noise = try warped(field(noise: 0.002), bounds: bounds)
+        let original = pixels(field(noise: 0.002), bounds: bounds, context: context)
+        let before = stride(from: 0, to: original.count, by: 4).reduce(0.0) { $0 + Double(original[$1]) }
+        let bias = (noise.reduce(0.0) { $0 + Double($1) } - before) / Double(noise.count)
+        #expect(abs(bias) < 0.01 * 0.002, "\(bias)")
+    }
+
     @Test func olderProjectsFollowTheCurrentDefaultSampling() throws {
         func decode(_ name: String) throws -> StarProtection.Sampling {
             try JSONDecoder().decode([StarProtection.Sampling].self, from: Data("[\"\(name)\"]".utf8))[0]

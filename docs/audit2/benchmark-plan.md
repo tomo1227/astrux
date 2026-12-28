@@ -29,6 +29,7 @@ cd docs/audit2/verification
 | `raw_check.py`、`raw_linearity.py`、`post.py raw`(引数にARW) | RAWの線形性 | A02 |
 | `denoise_limits.py` | 淡い星、相関した雑音、星雲でのノイズ除去 | A12 |
 | `chroma.py` | 色ずれ補正後の残差と光量 | A15 |
+| `ringing.py`、`ringing_rules.py` | 補間の輪、光量、背景の偏り | A25 |
 | `registration_speed.py` | 三角形照合の結果の一致と時間 | A16 |
 | `e2e.py 15 outliers [方式/補間,…]` | 全工程の画質、時間、メモリ。3番目の引数で条件を絞れる | 全体 |
 

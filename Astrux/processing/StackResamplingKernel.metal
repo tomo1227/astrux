@@ -65,6 +65,7 @@ float4 sampleStack(sampler image, float3 ia, float3 ib, float3 ic, float3 fa, fl
     if (nearest.a < 0.999f) return float4(0.0f);
     float4 low = nearest;
     float4 high = nearest;
+    float4 brightest = nearest;
     for (int y = -3; y <= 4; ++y) {
         for (int x = -3; x <= 4; ++x) {
             float2 center = base + float2(x, y);
@@ -75,7 +76,8 @@ float4 sampleStack(sampler image, float3 ia, float3 ib, float3 ic, float3 fa, fl
                 if (pixel.a > 0.999f) {
                     result += pixel * weight;
                     total += weight;
-                    if (mode == 4.0f && (x == 0 || x == 1) && (y == 0 || y == 1)) {
+                    brightest = max(brightest, pixel);
+                    if ((x == 0 || x == 1) && (y == 0 || y == 1)) {
                         low = min(low, pixel);
                         high = max(high, pixel);
                     }
@@ -84,7 +86,10 @@ float4 sampleStack(sampler image, float3 ia, float3 ib, float3 ic, float3 fa, fl
         }
     }
     float4 value = abs(total) > 0.00001f ? result / total : nearest;
-    return mode == 4.0f ? clamp(value, low, high) : value;
+    // Negative weights dig a dark ring around a star. Lift only that ring: noise also dips below its neighbors,
+    // and lifting those dips would brighten the background.
+    float4 contrast = (brightest - high) / max(high - low, 0.000001f);
+    return mix(value, max(value, low), clamp((contrast - 4.0f) / 4.0f, 0.0f, 1.0f));
 }
 
 } // namespace coreimage
