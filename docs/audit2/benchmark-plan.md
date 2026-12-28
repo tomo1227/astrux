@@ -23,6 +23,7 @@ cd docs/audit2/verification
 | `warp.py` | 補間ごとのFWHM、重心、フラックス、雑音 | A08、A25 |
 | `geometry.py`、`geometry_model.py distortion\|limit` | 固定撮影の幾何、歪曲、時間の限界 | A03、A20 |
 | `longseq.py 14 first [frames]` | 長い系列で採用される枚数。`frames` を付けるとコマごとの対応数と誤差 | A16、A20 |
+| `mutations.py <作業ディレクトリ>` | 修正を戻したときにテストが失敗すること | A18 |
 | `false_matches.py` | 誤対応が多い組で誤った変換を採用しないこと | A20 |
 | `stack_stats.py gauss\|blind\|percentile\|precision\|weights` | 効率、偏り、棄却の下限、丸め、重み | A04、A06、A07、A09、A10、A22、A23 |
 | `linearfit_k.py`、`workers.py`、`derivations.py` | 係数、並列化、数式 | A06、A07、A11、A13、A17 |
@@ -88,6 +89,20 @@ GPUへの移行は、画素ごとに独立したσクリップなら技術的に
 - `Statistical Analysis`、`Scientific Visualization`、`Optimize for GPU` のSkillは、このリポジトリに入っていなかった。`statsmodels`、`scientific-critical-thinking`、`sympy`、`astropy` のSkillを参照した。グラフは作成していない。
 
 ### A18 テストが、今回見つかった誤りを検出できない
+
+> **対応済み(2026-12-29)**: roadmapの8項目をすべてテストにした。多くは各指摘の修正と一緒に入っており、今回は、符号化された星を全補間で動かしたときの総フラックスと、色ドリフトと薄雲を含む8枚を全工程に通す試験([StackPipelineTests.swift](../../AstruxTests/StackPipelineTests.swift))を加えた。
+> 検証方法に挙げた「修正前のコードで失敗する」ことは、修正を元の誤りに戻したコピーで確かめた。23件の誤りを、対応するテストがすべて検出した。手順は `verification/mutations.py`、結果は [a18_after.txt](./verification/results/a18_after.txt)。A16は結果を変えない高速化なので対象に含めていない。
+>
+> | roadmapの項目 | テスト |
+> | --- | --- |
+> | 1 補間とフラックス | `movingAnEncodedStarKeepsItsLight` |
+> | 2 両側の歪曲 | `LensDistortionTests` |
+> | 3 棄却の下限枚数 | `StackRejectionTests` |
+> | 4 色ドリフトと透過率 | `keepsColorAndStarLightThroughDriftAndHaze` |
+> | 5 暗い画像のStretch | `measuresTheNoiseOfDarkStacks` |
+> | 6 合成DNG | `stacksRawValuesInProportionToSensorLevels` |
+> | 7 16bitの書き出し | `exportsKeepSixteenBits` |
+> | 8 ワーカー数 | `workerCountDoesNotChangeASingleBit` |
 
 | 項目 | 内容 |
 | --- | --- |

@@ -114,6 +114,8 @@ Drizzle Integrationの倍率選択、ドロップの面積、コマ間の加重�
 | `StackRegistrationTests` | 原寸での重心測定、変換モデルの選択とワープ、外れ値や局所に偏った対応の除外、地上の固定、同梱の実写5枚 |
 | `StackBackgroundNormalizerTests` | マスクと共通領域だけで背景を補正し、星のコントラストを保持 |
 | `StackPixelCombinerTests` | 画素単位の統合、反復クリッピング、欠損と黒の区別 |
+| `StackRejectionTests` | 外れ値を除ける枚数、背景の偏り、枚数不足の警告 |
+| `StackPipelineTests` | 色ドリフトと薄雲を含む合成写真を全工程に通し、背景の色と星の光量を確認 |
 
 コマンドから1スイートだけ実行する例:
 

@@ -185,6 +185,40 @@ struct StarProtectionTests {
         #expect(zip(expected, actual).allSatisfy { abs($0 - $1) < 0.0005 })
     }
 
+    @Test(arguments: StarProtection.Sampling.allCases)
+    func movingAnEncodedStarKeepsItsLight(_ sampling: StarProtection.Sampling) throws {
+        let extent = CGRect(x: 0, y: 0, width: 256, height: 256)
+        let context = CIContext(options: [.cacheIntermediates: false])
+        let photo = CIImage(cgImage: try encodedImage(linearStar(extent: extent), extent: extent, context: context))
+        let matches = (0..<25).map { index -> StarAlignment.Match in
+            let moving = CGPoint(x: 30 + index % 5 * 46, y: 30 + index / 5 * 46)
+            return .init(reference: CGPoint(x: moving.x + 0.5, y: moving.y + 0.5), moving: moving)
+        }
+        let alignment = try #require(StarAlignment.refineGlobally(matches, coarse: .identity, extent: extent))
+        func flux(_ image: CIImage, scale: CGFloat) -> Float {
+            let window = CGRect(x: 108, y: 108, width: 40, height: 40)
+            let values = pixels(
+                image, bounds: window.applying(CGAffineTransform(scaleX: scale, y: scale)), context: context)
+            // One drizzled photo leaves gaps, so weigh the light by the covered share.
+            var light: Float = 0
+            var coverage: Float = 0
+            // The intermediate image rounds the background itself by up to 0.1%, so measure the level beside the star.
+            let edge = Int(4 * window.width * scale) * 4
+            let level =
+                stride(from: 0, to: edge, by: 4).reduce(0) { $0 + values[$1] }
+                / stride(from: 0, to: edge, by: 4).reduce(0) { $0 + values[$1 + 3] }
+            for index in stride(from: 0, to: values.count, by: 4) {
+                light += values[index] - level * values[index + 3]
+                coverage += values[index + 3]
+            }
+            return light / coverage * Float(window.width * window.height)
+        }
+        let warped = try #require(
+            StackResampler.warp(photo, alignment: alignment, extent: extent, sampling: sampling))
+        let ratio = flux(warped, scale: sampling.scale) / flux(photo, scale: 1)
+        #expect(abs(ratio - 1) < 0.004, "\(ratio)")
+    }
+
     @Test func defaultSamplingKeepsStarsNarrow() throws {
         let extent = CGRect(x: 0, y: 0, width: 256, height: 256)
         let context = CIContext(options: [.cacheIntermediates: false])
