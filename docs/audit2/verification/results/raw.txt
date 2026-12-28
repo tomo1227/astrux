@@ -1,0 +1,14 @@
+app: 7008x4672 bpc 16 bitmapInfo 4101 space kCGColorSpaceDisplayP3
+CIRAWFilter default: boost 1.0 shadow 0.9 baseline 0.35 exposure 0.0 contrast 0.0 gamut true lumNR 0.1 colNR 0.5 sharp 0.5 moire 0.0 detail 0.0 localTone 0.0 lens false edr 0.0
+アプリ経路 vs CIRAWFilter既定: 相対差の中央値 2.859188e-07
+線形値の分位ごとの 出力/線形 の比 (一定なら線形)
+線形 -0.00091 | app 0.00125 比 -1.374 | def 比 -1.374
+線形 0.00310 | app 0.00445 比 1.435 | def 比 1.435
+線形 0.03065 | app 0.06097 比 1.989 | def 比 1.989
+線形 0.05514 | app 0.12137 比 2.201 | def 比 2.201
+線形 0.06414 | app 0.14685 比 2.290 | def 比 2.290
+線形 0.07156 | app 0.16337 比 2.283 | def 比 2.283
+線形 0.08634 | app 0.19127 比 2.215 | def 比 2.215
+線形 0.27908 | app 0.33202 比 1.190 | def 比 1.190
+log-log 傾き(1なら線形) 1.0401937003089647
+負値の割合 app/lin 0.014003753662109375 0.0799093246459961 最大 app 1.0129415

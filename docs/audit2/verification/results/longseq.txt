@@ -1,0 +1,3 @@
+14.0mm 基準=first 星168個/枚 全34.5分: included 22 of 24 seconds 22.305126375 displayBits 8
+24.0mm 基準=first 星212個/枚 全34.5分: included 24 of 24 seconds 27.191555875 displayBits 8
+14.0mm 基準=middle 星168個/枚 全34.5分: included 20 of 24 seconds 19.560660958 displayBits 8

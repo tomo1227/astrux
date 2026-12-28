@@ -1,0 +1,7 @@
+母SD D*sqrt(N - 1)/N 標本SD D/sqrt(N)
+median中心/母SD N/sqrt(N - 1)  mean中心/母SD sqrt(N - 1)  median中心/標本SD sqrt(N)
+5/2 [6, 8, 7]
+3 [8, 11, 10]
+horizon bias -0.2744804582909665
+f(m)= t  f(m/(1-b))= t*(1 - m)/(D*t - D - m + 1)
+check .2/.02 0.2277992277992278

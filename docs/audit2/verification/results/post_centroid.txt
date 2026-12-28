@@ -1,0 +1,20 @@
+## StarCentroid: FWHM, ピークSNR → 測定率, バイアス, 1軸σ px, CRLB(ガウス星, 白色雑音)
+1.8 15 1.00 [-0.0025  0.0017] 0.0629 CRLB 0.0532
+1.8 30 1.00 [0.0006 0.0015] 0.0327 CRLB 0.0266
+1.8 100 1.00 [-0.0008 -0.0004] 0.0130 CRLB 0.0080
+2.5 15 1.00 [0.0055 0.0012] 0.0602 CRLB 0.0532
+2.5 30 1.00 [-0.0015  0.0001] 0.0318 CRLB 0.0266
+2.5 100 1.00 [-0.0011  0.0002] 0.0134 CRLB 0.0080
+4.0 15 1.00 [-0.0025  0.0003] 0.0608 CRLB 0.0532
+4.0 30 1.00 [ 0.0001 -0.003 ] 0.0326 CRLB 0.0266
+4.0 100 1.00 [0.0005 0.0003] 0.0096 CRLB 0.0080
+## detectStars: 星密度と検出率 (上位制限なし, ピークSNR 8〜100の対数一様, FWHM 3px)
+50 検出数 14753 偽検出 14697 検出率 SNR8-20 1.00 20-50 1.00 50-100 1.00
+200 検出数 14830 偽検出 14611 検出率 SNR8-20 1.00 20-50 1.00 50-100 1.00
+800 検出数 2644 偽検出 1787 検出率 SNR8-20 0.98 20-50 0.99 50-100 1.00
+2000 検出数 2002 偽検出 13 検出率 SNR8-20 0.91 20-50 0.99 50-100 1.00
+## StackFrameQuality: 同じPSF(FWHM 3px)でSNRだけを変えたときのFWHM推定
+12 StackFrameQuality(fwhm: 3.5511913, hfd: 3.0394552, roundness: 0.77330005, snr: 11.213255, concentration: 9.0967865, count: 64, alignmentP90: nil)
+25 StackFrameQuality(fwhm: 3.306735, hfd: 3.120903, roundness: 0.8438983, snr: 22.334627, concentration: 22.784653, count: 64, alignmentP90: nil)
+50 StackFrameQuality(fwhm: 3.1053305, hfd: 3.1463685, roundness: 0.9215399, snr: 43.776436, concentration: 51.623222, count: 64, alignmentP90: nil)
+200 StackFrameQuality(fwhm: 3.0281758, hfd: 3.155408, roundness: 0.97263795, snr: 172.21573, concentration: 222.28705, count: 64, alignmentP90: nil)

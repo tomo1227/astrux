@@ -1,0 +1,18 @@
+## percentileClipMean: 背景レベル/σ と bias/σ, 効率 (N=20)
+0.5 bias -0.021 eff 0.724
+1 bias -0.040 eff 0.670
+2 bias -0.080 eff 0.615
+5 bias -0.188 eff 0.532
+10 bias -0.224 eff 0.591
+20 bias -0.056 eff 0.848
+50 bias -0.001 eff 0.989
+## Poisson(平均λ電子): bias/σ, 効率 (N=20, k=2.5)
+2 mean:+0.001/0.99 median:-0.101/0.53 sigmaClipMean:-0.067/0.78 kappaSigmaClipping:-0.043/0.87 percentileClipMean:-0.118/0.59 madClipMean:-0.080/0.69 medianSigmaClipMean:-0.061/0.77 winsorizedSigmaClipMean:-0.086/0.67 linearFitClipMean:-0.093/0.81 generalizedESDMean:-0.030/0.86 minHorizonNoise:-0.374/0.83 maxHorizonAccuracy:-0.374/0.83
+5 mean:-0.000/1.00 median:-0.069/0.61 sigmaClipMean:-0.043/0.85 kappaSigmaClipping:-0.029/0.91 percentileClipMean:-0.195/0.59 madClipMean:-0.063/0.70 medianSigmaClipMean:-0.038/0.86 winsorizedSigmaClipMean:-0.051/0.80 linearFitClipMean:-0.073/0.73 generalizedESDMean:-0.018/0.92 minHorizonNoise:-0.334/0.82 maxHorizonAccuracy:-0.334/0.82
+20 mean:-0.000/0.99 median:-0.034/0.66 sigmaClipMean:-0.022/0.88 kappaSigmaClipping:-0.015/0.92 percentileClipMean:-0.231/0.51 madClipMean:-0.030/0.75 medianSigmaClipMean:-0.019/0.89 winsorizedSigmaClipMean:-0.025/0.83 linearFitClipMean:-0.039/0.70 generalizedESDMean:-0.009/0.95 minHorizonNoise:-0.300/0.80 maxHorizonAccuracy:-0.300/0.80
+100 mean:-0.002/1.00 median:-0.016/0.68 sigmaClipMean:-0.010/0.89 kappaSigmaClipping:-0.008/0.94 percentileClipMean:-0.242/0.60 madClipMean:-0.014/0.76 medianSigmaClipMean:-0.009/0.91 winsorizedSigmaClipMean:-0.012/0.85 linearFitClipMean:-0.018/0.69 generalizedESDMean:-0.005/0.96 minHorizonNoise:-0.281/0.77 maxHorizonAccuracy:-0.281/0.77
+## 8bit sRGB量子化入力 (線形背景B, σ): bias/σ, RMSE/meanのRMSE (N=20)
+0.02 0.0004 mean:+0.005/1.00 median:+0.051/2.50 sigmaClipMean:+0.009/1.07 kappaSigmaClipping:+0.003/1.03 percentileClipMean:+0.005/1.00 madClipMean:+0.050/2.43 medianSigmaClipMean:+0.007/1.07 winsorizedSigmaClipMean:+0.047/2.34 linearFitClipMean:+0.005/1.03 generalizedESDMean:+0.014/1.21 minHorizonNoise:-0.244/1.80 maxHorizonAccuracy:-0.244/1.80
+0.02 0.0008 mean:+0.002/1.00 median:+0.014/1.69 sigmaClipMean:-0.001/1.08 kappaSigmaClipping:+0.001/1.03 percentileClipMean:-0.009/1.02 madClipMean:+0.010/1.39 medianSigmaClipMean:+0.001/1.07 winsorizedSigmaClipMean:+0.001/1.25 linearFitClipMean:-0.001/1.06 generalizedESDMean:+0.001/1.02 minHorizonNoise:-0.263/1.66 maxHorizonAccuracy:-0.263/1.66
+0.02 0.0016 mean:-0.000/1.00 median:+0.002/1.33 sigmaClipMean:-0.001/1.06 kappaSigmaClipping:-0.001/1.03 percentileClipMean:-0.144/1.38 madClipMean:+0.013/1.15 medianSigmaClipMean:-0.001/1.05 winsorizedSigmaClipMean:-0.000/1.10 linearFitClipMean:-0.006/1.13 generalizedESDMean:-0.001/1.02 minHorizonNoise:-0.266/1.65 maxHorizonAccuracy:-0.266/1.65
+0.02 0.004 mean:+0.001/1.00 median:+0.001/1.23 sigmaClipMean:+0.001/1.06 kappaSigmaClipping:+0.001/1.03 percentileClipMean:-0.181/1.61 madClipMean:-0.001/1.15 medianSigmaClipMean:+0.001/1.05 winsorizedSigmaClipMean:+0.001/1.08 linearFitClipMean:-0.005/1.19 generalizedESDMean:+0.001/1.02 minHorizonNoise:-0.264/1.65 maxHorizonAccuracy:-0.264/1.65

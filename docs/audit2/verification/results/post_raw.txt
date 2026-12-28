@@ -1,0 +1,6 @@
+raw (5120, 7168) black [512, 512, 512, 512] white 16383 WB [2517.0, 1024.0, 1705.0, 1024.0] sizes ImageSizes(raw_height=5120, raw_width=7168, height=5120, width=7168, top_margin=0, left_margin=0, iheight=5120, iwidth=7168, pixel_aspect=1.0, flip=0, crop_left_margin=12, crop_top_margin=8, crop_width=7008, crop_height=4672)
+飽和率 0.0005469730922154017
+領域 0 app センサー緑に対するlog-log傾き 1.414 相関 0.9944 センサー中央値 142.3
+領域 0 lin センサー緑に対するlog-log傾き 1.923 相関 0.9991 センサー中央値 142.3
+領域 1 app センサー緑に対するlog-log傾き 1.370 相関 0.9378 センサー中央値 1021.6
+領域 1 lin センサー緑に対するlog-log傾き 1.027 相関 0.9374 センサー中央値 1021.6

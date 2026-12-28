@@ -1,0 +1,5 @@
+既定 True {'median': 0.627, 'sigmaClipMean': 1.026, 'winsorizedSigmaClipMean': 1.338}
+1 True {'median': 1.181, 'sigmaClipMean': 2.395, 'winsorizedSigmaClipMean': 3.248}
+2 True {'median': 0.781, 'sigmaClipMean': 1.345, 'winsorizedSigmaClipMean': 2.156}
+4 True {'median': 0.429, 'sigmaClipMean': 0.949, 'winsorizedSigmaClipMean': 1.254}
+8 True {'median': 0.318, 'sigmaClipMean': 0.656, 'winsorizedSigmaClipMean': 0.823}
