@@ -29,7 +29,7 @@ extension ManualTopic {
                 ("アルゴリズム", "MTF、Asinh、Histogram、Local Contrast、Blanshan Linked／Unlinkedから方式を選びます。"),
                 (
                     "Blanshan Linked／Unlinked",
-                    "背景の中央値とMADから黒点を推定し、背景目標・カーブ・クリップを調整します。LinkedはRGB共通、Unlinkedはチャンネル別に背景基準を計算します。"
+                    "背景の中央値とMADから黒点を推定し、背景目標・カーブ・クリップを調整します。カーブが1のとき背景は背景目標の明るさになり、上げると明るい部分を抑える代わりに背景も目標より暗くなります。LinkedはRGB共通、Unlinkedはチャンネル別に背景基準を計算します。"
                 ),
                 ("比較／リセット", "スタック画像と比較できます。リセットするとLinear画像から調整し直せます。"),
             ]

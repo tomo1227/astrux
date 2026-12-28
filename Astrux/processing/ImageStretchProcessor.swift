@@ -196,7 +196,8 @@ nonisolated enum ImageStretchProcessor {
         guard range > 0 else { return input }
 
         let normalized = max(0, (input - blackPoint) / range)
-        let median = max(0, channelMedian - blackPoint)
+        // The median must pass through the same scaling as the pixels to land on the target.
+        let median = max(0, (channelMedian - blackPoint) / range)
         guard median > Float.ulpOfOne else { return input }
 
         let target = Float(min(max(parameters.blanshanTargetBackground, 0.01), 0.49))

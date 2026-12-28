@@ -98,14 +98,14 @@ $$
 u = \max\left(0,\ \frac{x-\mathrm{black}}{1-\mathrm{black}}\right)
 $$
 
-黒点から測った中央値 $m_0=\max(0,\ \mathrm{channelMedian}-\mathrm{black})$ が、変換後のターゲット背景(既定 0.2、0.01...0.49 にクランプ)へ向くように、2 段の MTF を組む(L193-206)。第 1 段はチャンネル中央値をターゲットへ、第 2 段は画素 $u$ を中間調 $m$ へ写す:
+画素と同じ正規化をした中央値 $m_0=\max(0,\ (\mathrm{channelMedian}-\mathrm{black})/(1-\mathrm{black}))$ が、変換後のターゲット背景(既定 0.2、0.01...0.49 にクランプ)へ向くように、2 段の MTF を組む(L193-206)。第 1 段はチャンネル中央値をターゲットへ、第 2 段は画素 $u$ を中間調 $m$ へ写す:
 
 $$
 \mathrm{Blanshan}(u) = \mathrm{MTF}\left(\mathrm{MTF}(m_0,\ e),\ \mathrm{MTF}(u,\ e)\right),\qquad
 e=\min\left(1,\ \frac{1}{\mathrm{curve}}\right)
 $$
 
-curve は 1...4 にクランプし、大きいほどハイライトを圧縮する。linked は 3 チャンネルの中央値と MAD の平均で共通の黒点を作り([applyBlanshan](../../Astrux/processing/ImageStretchProcessor.swift#L216) L217-224)、unlinked はチャンネルごとに黒点を作る。どちらも元の Linear スタックは保持する。
+curve が1のとき、背景の中央値はターゲット背景に一致する。curve は 1...4 にクランプし、大きいほどハイライトを圧縮する。1より大きいと背景もターゲットより暗くなる。正規化後の中央値が $m_0$ のとき、この関数形で到達できる背景は $m_0^{1-e}$ までで、暗い画像では補正しても届かないためである。linked は 3 チャンネルの中央値と MAD の平均で共通の黒点を作り([applyBlanshan](../../Astrux/processing/ImageStretchProcessor.swift#L216) L217-224)、unlinked はチャンネルごとに黒点を作る。どちらも元の Linear スタックは保持する。
 
 ### 3.6 前後処理
 

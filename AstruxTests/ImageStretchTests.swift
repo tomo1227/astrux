@@ -97,15 +97,26 @@ struct ImageStretchTests {
         #expect(compressedHighlight < normalHighlight)
     }
 
+    @Test(arguments: [(Float(0.002), Float(0.0001)), (0.05, 0.002), (0.2, 0.02), (0.6, 0.05)], [0.1, 0.2, 0.4])
+    func blanshanMovesTheBackgroundToTheTarget(background: (median: Float, deviation: Float), target: Double) {
+        var parameters = StretchParameters()
+        parameters.blanshanTargetBackground = target
+        let output = ImageStretchProcessor.blanshanTransfer(
+            background.median, channelMedian: background.median, channelDeviation: background.deviation,
+            parameters: parameters)
+        #expect(abs(Double(output) - target) < 0.002, "\(output)")
+    }
+
     @Test func linkedBlanshanUsesSharedChannelBackgroundStatistics() {
-        let linked = ImageStretchProcessor.blanshanTransfer(
-            0.2, channelMedian: 0.2, channelDeviation: 0.02,
-            referenceMedian: 0.1, referenceDeviation: 0.01,
-            parameters: StretchParameters())
-        let unlinked = ImageStretchProcessor.blanshanTransfer(
-            0.2, channelMedian: 0.2, channelDeviation: 0.02,
-            parameters: StretchParameters())
-        #expect(linked != unlinked)
+        func transfer(_ value: Float, linked: Bool) -> Float {
+            ImageStretchProcessor.blanshanTransfer(
+                value, channelMedian: 0.2, channelDeviation: 0.02,
+                referenceMedian: linked ? 0.1 : nil, referenceDeviation: linked ? 0.01 : nil,
+                parameters: StretchParameters())
+        }
+        // The black point differs, but both keep the background of the channel on the target.
+        #expect(abs(transfer(0.2, linked: true) - transfer(0.2, linked: false)) < 0.001)
+        #expect(abs(transfer(0.18, linked: true) - transfer(0.18, linked: false)) > 0.01)
     }
 
     @Test func decodesStretchParametersWithoutBlanshanSettings() throws {
