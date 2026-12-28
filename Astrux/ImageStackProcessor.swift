@@ -123,7 +123,7 @@ nonisolated struct ImageStackProcessor {
         guard
             let sky = StackBackgroundNormalizer.normalize(
                 aligned.images, mask: skyMask, extent: targetExtent, context: context,
-                fractionalCoverage: fractionalCoverage
+                fractionalCoverage: fractionalCoverage, scales: aligned.scales
             )
         else { return nil }
         try Task.checkCancellation()
@@ -262,6 +262,8 @@ nonisolated struct ImageStackProcessor {
     private struct ProtectedSky {
         let images: [CIImage]
         let weights: [Float]
+        /// Multipliers that match each photo's star light to the first image.
+        let scales: [Float]
         let fallback: CIImage?
     }
 
@@ -280,7 +282,7 @@ nonisolated struct ImageStackProcessor {
                 prepared.images, skyMask: skyMask, context: context, extent: prepared.extent,
                 sampling: .automatic, options: options, alignmentSolver: alignmentSolver),
             let normalized = StackBackgroundNormalizer.normalize(
-                aligned.images, mask: skyMask, extent: prepared.extent, context: context)
+                aligned.images, mask: skyMask, extent: prepared.extent, context: context, scales: aligned.scales)
         else { return nil }
         return normalized.images
     }
@@ -355,8 +357,14 @@ nonisolated struct ImageStackProcessor {
                 images[firstIndex], alignment: estimates[firstIndex], extent: extent,
                 sampling: .automatic, reduceDistortion: false
             )?.transformed(by: CGAffineTransform(scaleX: scale, y: scale)) : nil
+        let transparency = selection.map { index, _ in
+            estimates[index].map {
+                StarPhotometry.scale(reference: reference, moving: images[index], matches: $0.matches, context: context)
+            } ?? 1
+        }
         return ProtectedSky(
-            images: warped, weights: selection.map(\.1), fallback: fallback
+            images: warped, weights: selection.map(\.1), scales: transparency.map { $0 / transparency[0] },
+            fallback: fallback
         )
     }
 

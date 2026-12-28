@@ -21,7 +21,7 @@ hot = rng.integers(0, [HH, W], (150, 2)); dead = rng.integers(0, [HH, W], (150, 
 for f in range(N):
     th = 2e-4 * f; dx, dy = 1.37 * f, -.61 * f; c, s = np.cos(th), np.sin(th)
     X, Y = c * (sx - W / 2) - s * (sy - HH / 2) + W / 2 + dx, s * (sx - W / 2) + c * (sy - HH / 2) + HH / 2 + dy; tr.append((X, Y))
-    im = render(X, Y) + sky * (1 + (.25 * f / N if "drift" in case else 0) * np.array([1, .6, .2]))
+    im = render(X, Y) * (.7 if "haze" in case and f in (5, 6, 7, 8) else 1) + sky * (1 + (.25 * f / N if "drift" in case else 0) * np.array([1, .6, .2]))
     e = 6000 * np.array([.6, 1, .5]); im = rng.poisson(im * e) / e + .0012 * np.array([1.2, 1, 1.4]) * rng.standard_normal(im.shape)
     if "clean" not in case:
         im[hot[:, 0], hot[:, 1]] = .8; im[dead[:, 0], dead[:, 1]] = 0

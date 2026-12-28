@@ -842,6 +842,76 @@ struct StackBackgroundNormalizerTests {
         #expect(abs(rgba(corrected, at: CGPoint(x: 5, y: 6), context: context)[0] - 0.7) < 0.001)
         #expect(rgba(corrected, at: CGPoint(x: 0, y: 6), context: context)[3] == 0)
     }
+
+    @Test func matchesEachColorChannelToTheBase() throws {
+        let base = colorImage([0.05, 0.06, 0.08])
+        let moving = colorImage([0.07, 0.068, 0.08])
+        let context = CIContext()
+        let result = try #require(
+            StackBackgroundNormalizer.normalize([base, moving], mask: nil, extent: base.extent, context: context))
+        let corrected = rgba(result.images[1], at: CGPoint(x: 8, y: 8), context: context)
+        #expect(zip(corrected, [0.05, 0.06, 0.08] as [Float]).allSatisfy { abs($0 - $1) < 0.0002 }, "\(corrected)")
+    }
+
+    @Test func appliesTransparencyBeforeMatchingTheBackground() throws {
+        let width = 32
+        var values = Array(repeating: Float(0.05), count: width * width)
+        values[width * 16 + 16] = 0.35
+        let base = grayImage(values, width: width, height: width)
+        let hazy = grayImage(values.map { 0.7 * $0 + 0.03 }, width: width, height: width)
+        let context = CIContext()
+        let result = try #require(
+            StackBackgroundNormalizer.normalize(
+                [base, hazy], mask: nil, extent: base.extent, context: context, scales: [1, 1 / 0.7]))
+        #expect(abs(rgba(result.images[1], at: CGPoint(x: 16, y: 15), context: context)[0] - 0.35) < 0.001)
+        #expect(abs(rgba(result.images[1], at: CGPoint(x: 4, y: 4), context: context)[0] - 0.05) < 0.001)
+        #expect(result.weights[1] < 0.5)
+    }
+
+    @Test(arguments: [Float(0.7), 1, 1.3])
+    func measuresTransparencyFromMatchedStars(_ transparency: Float) {
+        let context = CIContext()
+        let base = photometryField(transparency: 1, seed: 1)
+        let moving = photometryField(transparency: transparency, seed: 2)
+        let matches = (0..<25).map { index -> StarAlignment.Match in
+            let point = CGPoint(x: 24.5 + Double(index % 5) * 40, y: 24.5 + Double(index / 5) * 40)
+            return .init(reference: point, moving: point)
+        }
+        let scale = StarPhotometry.scale(reference: base, moving: moving, matches: matches, context: context)
+        if transparency == 1 {
+            #expect(scale == 1, "Noise alone must not change the exposure")
+        } else {
+            #expect(abs(scale * transparency - 1) < 0.02, "\(scale)")
+        }
+    }
+
+    private func colorImage(_ color: [Float]) -> CIImage {
+        let pixels: [Float] = (0..<256).flatMap { _ -> [Float] in color + [1] }
+        return CIImage(
+            bitmapData: pixels.withUnsafeBytes { Data($0) }, bytesPerRow: 256,
+            size: CGSize(width: 16, height: 16), format: .RGBAf, colorSpace: StackPixelCombiner.colorSpace)
+    }
+
+    private func photometryField(transparency: Float, seed: UInt64) -> CIImage {
+        let width = 210
+        var state = seed
+        var values = (0..<(width * width)).map { _ -> Float in
+            state = state &* 6_364_136_223_846_793_005 &+ 1
+            return 0.04 + 0.004 * (Float(state >> 40) / Float(1 << 24) - 0.5)
+        }
+        for star in 0..<25 {
+            let amplitude = transparency * (0.15 + 0.02 * Float(star))
+            for offset in 0..<169 {
+                let x = offset % 13 - 6
+                let y = offset / 13 - 6
+                values[(24 + star / 5 * 40 + y) * width + 24 + star % 5 * 40 + x] +=
+                    amplitude * exp(-Float(x * x + y * y) / 4)
+            }
+        }
+        return grayImage(values, width: width, height: width)
+            .transformed(by: CGAffineTransform(scaleX: 1, y: -1))
+            .transformed(by: CGAffineTransform(translationX: 0, y: CGFloat(width)))
+    }
 }
 
 @MainActor

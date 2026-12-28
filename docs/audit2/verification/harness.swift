@@ -64,6 +64,12 @@ case "normalize":  // N W H in out
     let v = StackBackgroundNormalizer.normalize(images, mask: nil, extent: r, context: ctx)!
     writeF(v.images.flatMap { out($0, r) }, a[6])
     print(v.weights.map { "\($0)" }.joined(separator: ","))
+case "rawscales":  // files... (実写で推定した透過率の倍率)
+    let images = a[2...].map { StackImage(data: try! Data(contentsOf: URL(fileURLWithPath: $0)), fileName: $0)! }
+    let p = try! await ImageStackProcessor.makeAlignmentPreview(from: images, groundBrushMask: [], brushMaskResolution: 8)
+    let t = DispatchTime.now()
+    let scales = p.estimates.enumerated().map { i, e in e.map { StarPhotometry.scale(reference: images[0].stackingCIImage, moving: images[i + 1].stackingCIImage, matches: $0.matches, context: ctx) } ?? .nan }
+    print("倍率 \(scales) 1枚あたり \(Double(DispatchTime.now().uptimeNanoseconds - t.uptimeNanoseconds) / 1e9 / Double(scales.count))秒")
 case "warp":  // W H in matches samplings(comma) outPrefix reduceDistortion(0/1)
     let (w, h) = (Int(a[2])!, Int(a[3])!)
     let r = CGRect(x: 0, y: 0, width: w, height: h)
