@@ -1,0 +1,3 @@
+interface:
+  display_name: "Graphics"
+  short_description: "Render with Metal, RealityKit, AR and USD"

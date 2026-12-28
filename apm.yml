@@ -8,6 +8,7 @@ author: tomo1227
 # Accepted values: agent-skills, antigravity, claude, codex, copilot, cursor, gemini, grok-bot, grok-build, hermes, kiro, opencode, windsurf
 targets:
   - copilot
+  - claude
 dependencies:
   apm:
     - microsoft/apm/packages/apm-guide#v0.36.0

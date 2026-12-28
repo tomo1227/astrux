@@ -1,6 +1,7 @@
 lockfile_version: '4'
 apm_version: 0.40.3
 manifest_targets:
+- claude
 - copilot
 dependencies:
 - repo_url: anthropics/skills
@@ -16,9 +17,14 @@ dependencies:
   - .agents/skills/frontend-design
   - .agents/skills/frontend-design/LICENSE.txt
   - .agents/skills/frontend-design/SKILL.md
+  - .claude/skills/frontend-design
+  - .claude/skills/frontend-design/LICENSE.txt
+  - .claude/skills/frontend-design/SKILL.md
   deployed_file_hashes:
     .agents/skills/frontend-design/LICENSE.txt: sha256:0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594
     .agents/skills/frontend-design/SKILL.md: sha256:d91970639e9f5c37682ac7ab60094d35f1c7c1f38d731bd56396563aee10c1d3
+    .claude/skills/frontend-design/LICENSE.txt: sha256:0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594
+    .claude/skills/frontend-design/SKILL.md: sha256:d91970639e9f5c37682ac7ab60094d35f1c7c1f38d731bd56396563aee10c1d3
   content_hash: sha256:d43ace63d22e3502ab5c53b63138dafd0431ed5fd2fa63320285c8167ab27de6
 - repo_url: avdlee/swift-concurrency-agent-skill
   materialization_repo_url: AvdLee/Swift-Concurrency-Agent-Skill
@@ -53,6 +59,28 @@ dependencies:
   - .agents/skills/swift-concurrency/references/tasks.md
   - .agents/skills/swift-concurrency/references/testing.md
   - .agents/skills/swift-concurrency/references/threading.md
+  - .claude/skills/swift-concurrency
+  - .claude/skills/swift-concurrency/LICENSE
+  - .claude/skills/swift-concurrency/SKILL.md
+  - .claude/skills/swift-concurrency/agents/openai.yaml
+  - .claude/skills/swift-concurrency/assets/logo-small.png
+  - .claude/skills/swift-concurrency/assets/logo.png
+  - .claude/skills/swift-concurrency/references/_index.md
+  - .claude/skills/swift-concurrency/references/actors.md
+  - .claude/skills/swift-concurrency/references/async-algorithms.md
+  - .claude/skills/swift-concurrency/references/async-await-basics.md
+  - .claude/skills/swift-concurrency/references/async-sequences.md
+  - .claude/skills/swift-concurrency/references/core-data.md
+  - .claude/skills/swift-concurrency/references/glossary.md
+  - .claude/skills/swift-concurrency/references/linting.md
+  - .claude/skills/swift-concurrency/references/memory-management.md
+  - .claude/skills/swift-concurrency/references/migration.md
+  - .claude/skills/swift-concurrency/references/observation.md
+  - .claude/skills/swift-concurrency/references/performance.md
+  - .claude/skills/swift-concurrency/references/sendable.md
+  - .claude/skills/swift-concurrency/references/tasks.md
+  - .claude/skills/swift-concurrency/references/testing.md
+  - .claude/skills/swift-concurrency/references/threading.md
   deployed_file_hashes:
     .agents/skills/swift-concurrency/LICENSE: sha256:8f5fd8e5cddb015b5627e45e68b256356586144288a4a0a3db87e38bcb0c9155
     .agents/skills/swift-concurrency/SKILL.md: sha256:8c667b2ff988251c7c291abe046b77d7b8fcfbe3b5ed36961e25e224b1ead491
@@ -75,6 +103,27 @@ dependencies:
     .agents/skills/swift-concurrency/references/tasks.md: sha256:0401a762683454149d5ca532684901f4fb5597a6821acacc8d49d037db9a37e9
     .agents/skills/swift-concurrency/references/testing.md: sha256:3df9e839b3338dd473115d9ac8787a42d91b50a537fe40c55cf66d21034679db
     .agents/skills/swift-concurrency/references/threading.md: sha256:0a4e44bd27fdf852cf5f8f5aa64cfe15ba229fb7c885b3f69ed2afdbfac8752a
+    .claude/skills/swift-concurrency/LICENSE: sha256:8f5fd8e5cddb015b5627e45e68b256356586144288a4a0a3db87e38bcb0c9155
+    .claude/skills/swift-concurrency/SKILL.md: sha256:8c667b2ff988251c7c291abe046b77d7b8fcfbe3b5ed36961e25e224b1ead491
+    .claude/skills/swift-concurrency/agents/openai.yaml: sha256:ee6afe3f6c048fa77f73510f5536abc8f399bc48c8641dc308343ed37ee53cfc
+    .claude/skills/swift-concurrency/assets/logo-small.png: sha256:f1f69d278df362306d16809151486fad79fc08d6b3018aeabea4580507392f93
+    .claude/skills/swift-concurrency/assets/logo.png: sha256:7eeb6005c4ce9d1ab514418cc645c463fa6b84536527dfac715676ee878cf7b1
+    .claude/skills/swift-concurrency/references/_index.md: sha256:7e9e076d885ef05402a67aa8a84b83e63a3c29b3d005816f6acb4c30b6d76531
+    .claude/skills/swift-concurrency/references/actors.md: sha256:2de7cebbdd1cbc2b7c9312c7b59a3f44ada0456b6e74579aae7fba3e02b0b5fe
+    .claude/skills/swift-concurrency/references/async-algorithms.md: sha256:9e16790e9b81850a37b3de995220074491f3efd5accab1f5daa0a633625fed40
+    .claude/skills/swift-concurrency/references/async-await-basics.md: sha256:e550aba692af77cf660ad6f754a65c52b01505cad234d159a6d47a919faaf536
+    .claude/skills/swift-concurrency/references/async-sequences.md: sha256:33d853118e37c1ac380c253200571efa44fe7127b9b6512ba95b43e670a5f453
+    .claude/skills/swift-concurrency/references/core-data.md: sha256:c89c4846fa64a2389abf807684ed373a6c0e6d16351dfa051e1fd71b85444d00
+    .claude/skills/swift-concurrency/references/glossary.md: sha256:20dd1f05717810944af675db215d758efa5d1c7b487ee007faae1ec4e2a7c36f
+    .claude/skills/swift-concurrency/references/linting.md: sha256:ead994f6e254208acf298a588ad9a49bbd9779530f31e01c74c4d32d06a7bd4a
+    .claude/skills/swift-concurrency/references/memory-management.md: sha256:28dcb8a7ff7411390ca0b7f1b0db16d6b00c3705bd6ed1f9b649c476bf0a7554
+    .claude/skills/swift-concurrency/references/migration.md: sha256:9115da8228d3a19426869627c28b7ed444f8d783723039293cceb46a1fc1c570
+    .claude/skills/swift-concurrency/references/observation.md: sha256:5f08a877b7e29220acbbbec4cecdea5e3a0daa55b4fcdc390d0d46547ac33d8b
+    .claude/skills/swift-concurrency/references/performance.md: sha256:dfd74c1c592ce42c520b54a309ba2b50e228608efa055fd6b597067e9ad71668
+    .claude/skills/swift-concurrency/references/sendable.md: sha256:af8e026b3c205d3c3acb58bf9a59e456f063f564845f38020a91cac511a08ca8
+    .claude/skills/swift-concurrency/references/tasks.md: sha256:0401a762683454149d5ca532684901f4fb5597a6821acacc8d49d037db9a37e9
+    .claude/skills/swift-concurrency/references/testing.md: sha256:3df9e839b3338dd473115d9ac8787a42d91b50a537fe40c55cf66d21034679db
+    .claude/skills/swift-concurrency/references/threading.md: sha256:0a4e44bd27fdf852cf5f8f5aa64cfe15ba229fb7c885b3f69ed2afdbfac8752a
   content_hash: sha256:8636b14bd0e6bd840a9f1e1b29db6915af1f316257f1213e9c0d9bba5bd2324c
   carried_licenses:
   - path: LICENSE
@@ -100,6 +149,15 @@ dependencies:
   - .agents/skills/axiom-build/skills/lldb-ref.md
   - .agents/skills/axiom-build/skills/lldb.md
   - .agents/skills/axiom-build/skills/xcode-debugging.md
+  - .claude/skills/axiom-build
+  - .claude/skills/axiom-build/LICENSE
+  - .claude/skills/axiom-build/SKILL.md
+  - .claude/skills/axiom-build/agents/openai.yaml
+  - .claude/skills/axiom-build/skills/build-debugging.md
+  - .claude/skills/axiom-build/skills/build-performance.md
+  - .claude/skills/axiom-build/skills/lldb-ref.md
+  - .claude/skills/axiom-build/skills/lldb.md
+  - .claude/skills/axiom-build/skills/xcode-debugging.md
   deployed_file_hashes:
     .agents/skills/axiom-build/LICENSE: sha256:1deacd2e90d0a75c5e5472ce62bd07c18a540cc2d14cd5d004fb84b308ee4c45
     .agents/skills/axiom-build/SKILL.md: sha256:3bb2722342ec6f381bd890821a08889744953b993709f5d3d59f626593bdd5d1
@@ -109,6 +167,14 @@ dependencies:
     .agents/skills/axiom-build/skills/lldb-ref.md: sha256:4327b81f892f5335a2aacec36f271c36443a5891ebdd79c375f32eaa9a2d5aee
     .agents/skills/axiom-build/skills/lldb.md: sha256:3e6a25a41ef0fdae1818c30bb9c30b35a2cdc19cd985b02f68525e0c0df7a454
     .agents/skills/axiom-build/skills/xcode-debugging.md: sha256:bd337e5ee733ac0b783d2fb69a6067500f90981b2a5f5751760e533efc8add1f
+    .claude/skills/axiom-build/LICENSE: sha256:1deacd2e90d0a75c5e5472ce62bd07c18a540cc2d14cd5d004fb84b308ee4c45
+    .claude/skills/axiom-build/SKILL.md: sha256:3bb2722342ec6f381bd890821a08889744953b993709f5d3d59f626593bdd5d1
+    .claude/skills/axiom-build/agents/openai.yaml: sha256:96e99818d5f86292fe642001556368cedfb4e9f51d03269970cdf1207c49a00d
+    .claude/skills/axiom-build/skills/build-debugging.md: sha256:0b8bec1446ac0320c327657734966797d921cd6387fd861aae80186cae60f635
+    .claude/skills/axiom-build/skills/build-performance.md: sha256:a1b45ecf8a23a3a29e4455bc8e4ddff1c81a896b7343d1063d380e8aa40c2aa0
+    .claude/skills/axiom-build/skills/lldb-ref.md: sha256:4327b81f892f5335a2aacec36f271c36443a5891ebdd79c375f32eaa9a2d5aee
+    .claude/skills/axiom-build/skills/lldb.md: sha256:3e6a25a41ef0fdae1818c30bb9c30b35a2cdc19cd985b02f68525e0c0df7a454
+    .claude/skills/axiom-build/skills/xcode-debugging.md: sha256:bd337e5ee733ac0b783d2fb69a6067500f90981b2a5f5751760e533efc8add1f
   content_hash: sha256:2b0a3d66e3aed77afc8be1a3bffbaf488bc7e6ea2adb4deb8602b3d46286c8b8
   carried_licenses:
   - path: LICENSE
@@ -135,6 +201,16 @@ dependencies:
   - .agents/skills/axiom-concurrency/skills/swift-concurrency-ref.md
   - .agents/skills/axiom-concurrency/skills/swift-concurrency.md
   - .agents/skills/axiom-concurrency/skills/synchronization.md
+  - .claude/skills/axiom-concurrency
+  - .claude/skills/axiom-concurrency/LICENSE
+  - .claude/skills/axiom-concurrency/SKILL.md
+  - .claude/skills/axiom-concurrency/agents/openai.yaml
+  - .claude/skills/axiom-concurrency/skills/assume-isolated.md
+  - .claude/skills/axiom-concurrency/skills/concurrency-profiling.md
+  - .claude/skills/axiom-concurrency/skills/isolation-inheritance-diag.md
+  - .claude/skills/axiom-concurrency/skills/swift-concurrency-ref.md
+  - .claude/skills/axiom-concurrency/skills/swift-concurrency.md
+  - .claude/skills/axiom-concurrency/skills/synchronization.md
   deployed_file_hashes:
     .agents/skills/axiom-concurrency/LICENSE: sha256:1deacd2e90d0a75c5e5472ce62bd07c18a540cc2d14cd5d004fb84b308ee4c45
     .agents/skills/axiom-concurrency/SKILL.md: sha256:d6aecfb4a45a1bb5f9d37004947dffe953575f2837eaf359a86bd5bb01efc580
@@ -145,6 +221,15 @@ dependencies:
     .agents/skills/axiom-concurrency/skills/swift-concurrency-ref.md: sha256:71908c9c3045d87aa5cfb1b789b1e57d310b990a449ef6df9cbc49980b5c1822
     .agents/skills/axiom-concurrency/skills/swift-concurrency.md: sha256:433505a6ba254777711ea5e2ac7a4658e0442c6b658528727481077c969cf3f1
     .agents/skills/axiom-concurrency/skills/synchronization.md: sha256:b89fc180fa7b0ce0d622127f86f48659bfaf960bf77439c9527eac4a2a3c3b73
+    .claude/skills/axiom-concurrency/LICENSE: sha256:1deacd2e90d0a75c5e5472ce62bd07c18a540cc2d14cd5d004fb84b308ee4c45
+    .claude/skills/axiom-concurrency/SKILL.md: sha256:d6aecfb4a45a1bb5f9d37004947dffe953575f2837eaf359a86bd5bb01efc580
+    .claude/skills/axiom-concurrency/agents/openai.yaml: sha256:c7a07d77bdc9607d9d8106210d91ee8a1de3a861879e057fc6b00a0bfd94ea50
+    .claude/skills/axiom-concurrency/skills/assume-isolated.md: sha256:306347c6dc3edd2db34ce8c6025a2512dff3808d5a047d70062679efe681c847
+    .claude/skills/axiom-concurrency/skills/concurrency-profiling.md: sha256:0a76b48a6e7ed09e7de0b829ed1b99bbb8fffd46aaa19d4d9e4a2464ccb5f11e
+    .claude/skills/axiom-concurrency/skills/isolation-inheritance-diag.md: sha256:16de0106f20fa48a951376330822c8335cb85f5a2600325dfa16b2acdae1cd68
+    .claude/skills/axiom-concurrency/skills/swift-concurrency-ref.md: sha256:71908c9c3045d87aa5cfb1b789b1e57d310b990a449ef6df9cbc49980b5c1822
+    .claude/skills/axiom-concurrency/skills/swift-concurrency.md: sha256:433505a6ba254777711ea5e2ac7a4658e0442c6b658528727481077c969cf3f1
+    .claude/skills/axiom-concurrency/skills/synchronization.md: sha256:b89fc180fa7b0ce0d622127f86f48659bfaf960bf77439c9527eac4a2a3c3b73
   content_hash: sha256:01c5b1a6c00483acf4c15963085a92c701e95e0b7b2fa472085e747cba1818b2
   carried_licenses:
   - path: LICENSE
@@ -177,6 +262,22 @@ dependencies:
   - .agents/skills/axiom-graphics/skills/scenekit-ref.md
   - .agents/skills/axiom-graphics/skills/scenekit.md
   - .agents/skills/axiom-graphics/skills/usdkit.md
+  - .claude/skills/axiom-graphics
+  - .claude/skills/axiom-graphics/LICENSE
+  - .claude/skills/axiom-graphics/SKILL.md
+  - .claude/skills/axiom-graphics/agents/openai.yaml
+  - .claude/skills/axiom-graphics/skills/display-performance.md
+  - .claude/skills/axiom-graphics/skills/hdr-color-ref.md
+  - .claude/skills/axiom-graphics/skills/metal-migration-diag.md
+  - .claude/skills/axiom-graphics/skills/metal-migration-ref.md
+  - .claude/skills/axiom-graphics/skills/metal-migration.md
+  - .claude/skills/axiom-graphics/skills/realitykit-diag.md
+  - .claude/skills/axiom-graphics/skills/realitykit-ref.md
+  - .claude/skills/axiom-graphics/skills/realitykit.md
+  - .claude/skills/axiom-graphics/skills/resizable-rendering.md
+  - .claude/skills/axiom-graphics/skills/scenekit-ref.md
+  - .claude/skills/axiom-graphics/skills/scenekit.md
+  - .claude/skills/axiom-graphics/skills/usdkit.md
   deployed_file_hashes:
     .agents/skills/axiom-graphics/LICENSE: sha256:1deacd2e90d0a75c5e5472ce62bd07c18a540cc2d14cd5d004fb84b308ee4c45
     .agents/skills/axiom-graphics/SKILL.md: sha256:360b2eaae65a8118d1a44d50e0e163e879640211aca85ddf47acf015e743b647
@@ -193,6 +294,21 @@ dependencies:
     .agents/skills/axiom-graphics/skills/scenekit-ref.md: sha256:ea47499ea789a6272bd636344133fba0469d453fe4bf69b943cbe0815b6cea76
     .agents/skills/axiom-graphics/skills/scenekit.md: sha256:add04f51db29f5eac21a3b1acede8efb4a9de828379a712d06c8776aec80695f
     .agents/skills/axiom-graphics/skills/usdkit.md: sha256:930ebb3f7709d28304d36accc348b97c679fce3f4a907dd7674793165d3e62a6
+    .claude/skills/axiom-graphics/LICENSE: sha256:1deacd2e90d0a75c5e5472ce62bd07c18a540cc2d14cd5d004fb84b308ee4c45
+    .claude/skills/axiom-graphics/SKILL.md: sha256:360b2eaae65a8118d1a44d50e0e163e879640211aca85ddf47acf015e743b647
+    .claude/skills/axiom-graphics/agents/openai.yaml: sha256:166b72986c7677eb47f5768f34cfb679740264df514834858a7a1be47fd0ea16
+    .claude/skills/axiom-graphics/skills/display-performance.md: sha256:cc8886b03bee969606b57ecc3b6c542fe212e707e719830ff6c020e1499c8ac1
+    .claude/skills/axiom-graphics/skills/hdr-color-ref.md: sha256:6ae30c0a8e1e68cce8d4e93c3bc4f0a3611bbb50a3627afbd5ec0577d40f8436
+    .claude/skills/axiom-graphics/skills/metal-migration-diag.md: sha256:27fadb8c2b6a048f67d132b3c83575755a548a0ff8450d7ba66061b632e614a4
+    .claude/skills/axiom-graphics/skills/metal-migration-ref.md: sha256:9db070a885bcce6a69150f390ee0bf659abfbfa9158ce2ac4989265c2b682aea
+    .claude/skills/axiom-graphics/skills/metal-migration.md: sha256:8c952a020371fcd4fbba052dbf253175a8d8286230126a1003487e7cf20afd2f
+    .claude/skills/axiom-graphics/skills/realitykit-diag.md: sha256:11416296a2a2485c44ef1a7b81fb51e3aee35992ec3899435568ec8b91c533ad
+    .claude/skills/axiom-graphics/skills/realitykit-ref.md: sha256:0aa0beed5a998f22c96401d916e0429e2d331c02c4631a535066b6a704a5a9b9
+    .claude/skills/axiom-graphics/skills/realitykit.md: sha256:6cf1892d91af8fdebe5f0266490c310997afa9a826274fe532023c2cf99181bc
+    .claude/skills/axiom-graphics/skills/resizable-rendering.md: sha256:236358e9017e7a7dffa77ec31a1081975cd1be75eb01b0174a393b8980e5a266
+    .claude/skills/axiom-graphics/skills/scenekit-ref.md: sha256:ea47499ea789a6272bd636344133fba0469d453fe4bf69b943cbe0815b6cea76
+    .claude/skills/axiom-graphics/skills/scenekit.md: sha256:add04f51db29f5eac21a3b1acede8efb4a9de828379a712d06c8776aec80695f
+    .claude/skills/axiom-graphics/skills/usdkit.md: sha256:930ebb3f7709d28304d36accc348b97c679fce3f4a907dd7674793165d3e62a6
   content_hash: sha256:d0fc4cc98d4a4760437d4ba61987439ed350aeed08a0888a01e7481f86780b7c
   carried_licenses:
   - path: LICENSE
@@ -225,6 +341,22 @@ dependencies:
   - .agents/skills/axiom-performance/skills/swift-performance.md
   - .agents/skills/axiom-performance/skills/trace-comparison.md
   - .agents/skills/axiom-performance/skills/xctrace-ref.md
+  - .claude/skills/axiom-performance
+  - .claude/skills/axiom-performance/LICENSE
+  - .claude/skills/axiom-performance/SKILL.md
+  - .claude/skills/axiom-performance/agents/openai.yaml
+  - .claude/skills/axiom-performance/skills/app-launch.md
+  - .claude/skills/axiom-performance/skills/energy-diag.md
+  - .claude/skills/axiom-performance/skills/energy-ref.md
+  - .claude/skills/axiom-performance/skills/energy.md
+  - .claude/skills/axiom-performance/skills/hang-diagnostics.md
+  - .claude/skills/axiom-performance/skills/memory-debugging.md
+  - .claude/skills/axiom-performance/skills/metrickit-ref.md
+  - .claude/skills/axiom-performance/skills/objc-block-retain-cycles.md
+  - .claude/skills/axiom-performance/skills/performance-profiling.md
+  - .claude/skills/axiom-performance/skills/swift-performance.md
+  - .claude/skills/axiom-performance/skills/trace-comparison.md
+  - .claude/skills/axiom-performance/skills/xctrace-ref.md
   deployed_file_hashes:
     .agents/skills/axiom-performance/LICENSE: sha256:1deacd2e90d0a75c5e5472ce62bd07c18a540cc2d14cd5d004fb84b308ee4c45
     .agents/skills/axiom-performance/SKILL.md: sha256:eaf89e33019be40c7e5ee5a3a9eaf838604eb6aecb4ee66cabaa45ae0c18b640
@@ -241,6 +373,21 @@ dependencies:
     .agents/skills/axiom-performance/skills/swift-performance.md: sha256:627729c6379e6be8b52e8b0a0d1508a5ce5f2c7add197bf6042b6ff7d1011f4f
     .agents/skills/axiom-performance/skills/trace-comparison.md: sha256:4c6d073a78defe36c7e9e3742e985ad28aa4875118351cb767e3526e742a3ed2
     .agents/skills/axiom-performance/skills/xctrace-ref.md: sha256:c3aced617449a7e171b3b549f15a428e35a50bb1d99417b65ee7e89888ec3fe6
+    .claude/skills/axiom-performance/LICENSE: sha256:1deacd2e90d0a75c5e5472ce62bd07c18a540cc2d14cd5d004fb84b308ee4c45
+    .claude/skills/axiom-performance/SKILL.md: sha256:eaf89e33019be40c7e5ee5a3a9eaf838604eb6aecb4ee66cabaa45ae0c18b640
+    .claude/skills/axiom-performance/agents/openai.yaml: sha256:4a60019ff7ef756929cec55444c5ed8bd3e58019bedd8b2c61cfbf54c38ccf95
+    .claude/skills/axiom-performance/skills/app-launch.md: sha256:1a43353c6b2527f7ff0f38aa73f2f5d4827e245fa088f472285f6eecf715c7c9
+    .claude/skills/axiom-performance/skills/energy-diag.md: sha256:b7025b0350f8b3a85c22a4878b2c3e77aabd501dee504e37feded1ccebc548df
+    .claude/skills/axiom-performance/skills/energy-ref.md: sha256:4d3383cc5df7ba1d9e6799fa9f361873e0860370c7b7eeb6c5a272886a9cbfb0
+    .claude/skills/axiom-performance/skills/energy.md: sha256:98009eff47637f56788252b5e9cf9532534dce4c1c194e46e5e0384fbc98002a
+    .claude/skills/axiom-performance/skills/hang-diagnostics.md: sha256:46439f996e0a86cb7b18d015b24449142b4f043dff4a2dc789340209f374a175
+    .claude/skills/axiom-performance/skills/memory-debugging.md: sha256:131471392a390b1e7e17ade71d8c327c18fc038aecf81997ab65aca26625f555
+    .claude/skills/axiom-performance/skills/metrickit-ref.md: sha256:76ba8b47d6cc141fb833e0b35815197fa2e6296396edb46e930bf39b34243d82
+    .claude/skills/axiom-performance/skills/objc-block-retain-cycles.md: sha256:3290e13e3fad7cd86471b98d62b5b2d2e0dd127de99f827fdf8957d953932816
+    .claude/skills/axiom-performance/skills/performance-profiling.md: sha256:c67e249af1f275c872936bdd1894f2cf6b1988bdc0c27bbc21d8e287bec1f790
+    .claude/skills/axiom-performance/skills/swift-performance.md: sha256:627729c6379e6be8b52e8b0a0d1508a5ce5f2c7add197bf6042b6ff7d1011f4f
+    .claude/skills/axiom-performance/skills/trace-comparison.md: sha256:4c6d073a78defe36c7e9e3742e985ad28aa4875118351cb767e3526e742a3ed2
+    .claude/skills/axiom-performance/skills/xctrace-ref.md: sha256:c3aced617449a7e171b3b549f15a428e35a50bb1d99417b65ee7e89888ec3fe6
   content_hash: sha256:e5ad426e0f87c0302d3b411e86675a5bcba9d6ec7bd7f167b285e895646b3693
   carried_licenses:
   - path: LICENSE
@@ -266,6 +413,15 @@ dependencies:
   - .agents/skills/axiom-swift/skills/swift-modern.md
   - .agents/skills/axiom-swift/skills/transferable-ref.md
   - .agents/skills/axiom-swift/skills/tvos.md
+  - .claude/skills/axiom-swift
+  - .claude/skills/axiom-swift/LICENSE
+  - .claude/skills/axiom-swift/SKILL.md
+  - .claude/skills/axiom-swift/agents/openai.yaml
+  - .claude/skills/axiom-swift/skills/deep-link-debugging.md
+  - .claude/skills/axiom-swift/skills/ownership-conventions.md
+  - .claude/skills/axiom-swift/skills/swift-modern.md
+  - .claude/skills/axiom-swift/skills/transferable-ref.md
+  - .claude/skills/axiom-swift/skills/tvos.md
   deployed_file_hashes:
     .agents/skills/axiom-swift/LICENSE: sha256:1deacd2e90d0a75c5e5472ce62bd07c18a540cc2d14cd5d004fb84b308ee4c45
     .agents/skills/axiom-swift/SKILL.md: sha256:10f491bc2bee94b07fb70ec4c0d1edf387ac2c9f084dbdc7ca4b7e5bcd0496ac
@@ -275,6 +431,14 @@ dependencies:
     .agents/skills/axiom-swift/skills/swift-modern.md: sha256:87899931b3b72a327ba041e6063cbbd7ae10a685180a3367d3d4bbbdacaa6002
     .agents/skills/axiom-swift/skills/transferable-ref.md: sha256:1d7513b691901c59ffdfec831ed41502cf70d73b1b521f8c74b3e4683ced6885
     .agents/skills/axiom-swift/skills/tvos.md: sha256:5b2560000b76939fcdd2fd9e9daa74700735fd5f0ee4eee386d8efb03a370547
+    .claude/skills/axiom-swift/LICENSE: sha256:1deacd2e90d0a75c5e5472ce62bd07c18a540cc2d14cd5d004fb84b308ee4c45
+    .claude/skills/axiom-swift/SKILL.md: sha256:10f491bc2bee94b07fb70ec4c0d1edf387ac2c9f084dbdc7ca4b7e5bcd0496ac
+    .claude/skills/axiom-swift/agents/openai.yaml: sha256:d546f7fba385d215843211a0c81a05dcd7241cd9c8b461e5c5b049b3bd9cf3ad
+    .claude/skills/axiom-swift/skills/deep-link-debugging.md: sha256:127073dafc07256a7f2f7909f97140091d44289f262f429b1fe1ba2e02efd9ae
+    .claude/skills/axiom-swift/skills/ownership-conventions.md: sha256:9862ef47c74946768b5a43bff390046097dacd0677d4f1bffc40d88de3bbce7c
+    .claude/skills/axiom-swift/skills/swift-modern.md: sha256:87899931b3b72a327ba041e6063cbbd7ae10a685180a3367d3d4bbbdacaa6002
+    .claude/skills/axiom-swift/skills/transferable-ref.md: sha256:1d7513b691901c59ffdfec831ed41502cf70d73b1b521f8c74b3e4683ced6885
+    .claude/skills/axiom-swift/skills/tvos.md: sha256:5b2560000b76939fcdd2fd9e9daa74700735fd5f0ee4eee386d8efb03a370547
   content_hash: sha256:b0a73713371467ef4910444e5af8290581a9480aedc23b06874cab71d7f9dc9b
   carried_licenses:
   - path: LICENSE
@@ -315,6 +479,30 @@ dependencies:
   - .agents/skills/axiom-swiftui/skills/search-ref.md
   - .agents/skills/axiom-swiftui/skills/swiftui-performance.md
   - .agents/skills/axiom-swiftui/skills/toolbars.md
+  - .claude/skills/axiom-swiftui
+  - .claude/skills/axiom-swiftui/LICENSE
+  - .claude/skills/axiom-swiftui/SKILL.md
+  - .claude/skills/axiom-swiftui/agents/openai.yaml
+  - .claude/skills/axiom-swiftui/skills/26-ref.md
+  - .claude/skills/axiom-swiftui/skills/animation-ref.md
+  - .claude/skills/axiom-swiftui/skills/architecture.md
+  - .claude/skills/axiom-swiftui/skills/containers-ref.md
+  - .claude/skills/axiom-swiftui/skills/debugging-diag.md
+  - .claude/skills/axiom-swiftui/skills/debugging.md
+  - .claude/skills/axiom-swiftui/skills/gestures.md
+  - .claude/skills/axiom-swiftui/skills/hot-reload.md
+  - .claude/skills/axiom-swiftui/skills/iphone-duo.md
+  - .claude/skills/axiom-swiftui/skills/layout-ref.md
+  - .claude/skills/axiom-swiftui/skills/layout.md
+  - .claude/skills/axiom-swiftui/skills/nav-diag.md
+  - .claude/skills/axiom-swiftui/skills/nav-ref.md
+  - .claude/skills/axiom-swiftui/skills/nav.md
+  - .claude/skills/axiom-swiftui/skills/presentations.md
+  - .claude/skills/axiom-swiftui/skills/previews-ref.md
+  - .claude/skills/axiom-swiftui/skills/previews.md
+  - .claude/skills/axiom-swiftui/skills/search-ref.md
+  - .claude/skills/axiom-swiftui/skills/swiftui-performance.md
+  - .claude/skills/axiom-swiftui/skills/toolbars.md
   deployed_file_hashes:
     .agents/skills/axiom-swiftui/LICENSE: sha256:1deacd2e90d0a75c5e5472ce62bd07c18a540cc2d14cd5d004fb84b308ee4c45
     .agents/skills/axiom-swiftui/SKILL.md: sha256:20ac32c78ac7eb1beb6afb951f30954879e73bcfd4bbb870d2d98774b6a98526
@@ -339,6 +527,29 @@ dependencies:
     .agents/skills/axiom-swiftui/skills/search-ref.md: sha256:be50ca8d30355d5d3581b1d06a50bfac8d3c8d6f11f63630aeeed30d0ef742a9
     .agents/skills/axiom-swiftui/skills/swiftui-performance.md: sha256:9d2533679a94a40bb35c00cc8664db253151977face2262bbaac03ea847de937
     .agents/skills/axiom-swiftui/skills/toolbars.md: sha256:82376f1312213f1e7ea26e3f5fe41f7097f9581ab82e0e8f276cd7a36b31ea25
+    .claude/skills/axiom-swiftui/LICENSE: sha256:1deacd2e90d0a75c5e5472ce62bd07c18a540cc2d14cd5d004fb84b308ee4c45
+    .claude/skills/axiom-swiftui/SKILL.md: sha256:20ac32c78ac7eb1beb6afb951f30954879e73bcfd4bbb870d2d98774b6a98526
+    .claude/skills/axiom-swiftui/agents/openai.yaml: sha256:f336b53d7b1aa27e7804d7edd05f7dac346b05f709f642ae58f1e3703d994ff3
+    .claude/skills/axiom-swiftui/skills/26-ref.md: sha256:d23ebf2cb340b7f506c85c6bccb821a9001eda4e347e27183b5dca1a4630065b
+    .claude/skills/axiom-swiftui/skills/animation-ref.md: sha256:55086e4afcbd130ed586c60f584c4f7dc3cf1a4fabfe8e638f2029398eb6806d
+    .claude/skills/axiom-swiftui/skills/architecture.md: sha256:1d2814e299bfc9e788d7ae143a37ae8401229b50599356ff836a20a3dfdab798
+    .claude/skills/axiom-swiftui/skills/containers-ref.md: sha256:f623644b1d16c3ffd788c6fcb4d8e83dfbc8ed40d5e484588ce0c8e63c9b1db7
+    .claude/skills/axiom-swiftui/skills/debugging-diag.md: sha256:9ae386529c73501d00e6a516e3775df2a9b338014ce8152234ba526b57fddea8
+    .claude/skills/axiom-swiftui/skills/debugging.md: sha256:defd9b3d0b17641b82d06c95caac62e00c77d5df3b2d1b04a413f6abed18f650
+    .claude/skills/axiom-swiftui/skills/gestures.md: sha256:7e5afbb887366ac766ba29787dd8a26bb1ac7b1eba999a0f96216ce3936395c1
+    .claude/skills/axiom-swiftui/skills/hot-reload.md: sha256:3bd4d7c349b11ff336e7d47e34cd3e79cd6aad54c2bc70aff51291fc2e39f256
+    .claude/skills/axiom-swiftui/skills/iphone-duo.md: sha256:10802f223a955e3bc9331183f60313a6ae0729d20b6adb17ecaa3a35817ea95f
+    .claude/skills/axiom-swiftui/skills/layout-ref.md: sha256:107af10b52ec27f8cf81f08ce0d8eb4cde23b20d779083c4412b9f8648f75e60
+    .claude/skills/axiom-swiftui/skills/layout.md: sha256:845afb0bc7f985cf125a306a2e4ef954bf09b96344c1aec7d792f73e51efadd2
+    .claude/skills/axiom-swiftui/skills/nav-diag.md: sha256:8a06aad1b7c71f4b38b476e737a13bb73debfdb06176d8c183f0401d88c6a4ce
+    .claude/skills/axiom-swiftui/skills/nav-ref.md: sha256:e1d9e3e9ff67bf577a2ba940d55049475fc60bdaa613878884942dbe7195dd01
+    .claude/skills/axiom-swiftui/skills/nav.md: sha256:61317e4d6f9122da6cef2b0292de6026a6206aaaea8eed89e274119d9ce2d8c5
+    .claude/skills/axiom-swiftui/skills/presentations.md: sha256:07bd525aa183d5fa8cd878c8131ed71f977cb4d14cecb65736acc6be25fbfb94
+    .claude/skills/axiom-swiftui/skills/previews-ref.md: sha256:27ef717036f669ae240ec23de74e8b879e81d84c524df5cea5d7e42ce90bf27f
+    .claude/skills/axiom-swiftui/skills/previews.md: sha256:019fc3563051f5ed33426f6dd7a2038008e7508c46d5a8a63d78d37384306450
+    .claude/skills/axiom-swiftui/skills/search-ref.md: sha256:be50ca8d30355d5d3581b1d06a50bfac8d3c8d6f11f63630aeeed30d0ef742a9
+    .claude/skills/axiom-swiftui/skills/swiftui-performance.md: sha256:9d2533679a94a40bb35c00cc8664db253151977face2262bbaac03ea847de937
+    .claude/skills/axiom-swiftui/skills/toolbars.md: sha256:82376f1312213f1e7ea26e3f5fe41f7097f9581ab82e0e8f276cd7a36b31ea25
   content_hash: sha256:cfdd5fca94976b4120c2b03d4aad7336d453455677eb5585bc3f2da2db9a904f
   carried_licenses:
   - path: LICENSE
@@ -364,6 +575,15 @@ dependencies:
   - .agents/skills/axiom-testing/skills/ui-recording.md
   - .agents/skills/axiom-testing/skills/ui-testing.md
   - .agents/skills/axiom-testing/skills/xctest-automation.md
+  - .claude/skills/axiom-testing
+  - .claude/skills/axiom-testing/LICENSE
+  - .claude/skills/axiom-testing/SKILL.md
+  - .claude/skills/axiom-testing/agents/openai.yaml
+  - .claude/skills/axiom-testing/skills/swift-testing.md
+  - .claude/skills/axiom-testing/skills/testing-async.md
+  - .claude/skills/axiom-testing/skills/ui-recording.md
+  - .claude/skills/axiom-testing/skills/ui-testing.md
+  - .claude/skills/axiom-testing/skills/xctest-automation.md
   deployed_file_hashes:
     .agents/skills/axiom-testing/LICENSE: sha256:1deacd2e90d0a75c5e5472ce62bd07c18a540cc2d14cd5d004fb84b308ee4c45
     .agents/skills/axiom-testing/SKILL.md: sha256:9d8da22e245ca9358d91021b315ec790e1ca9a2f927ec21deaa8a88ed6b84b2f
@@ -373,6 +593,14 @@ dependencies:
     .agents/skills/axiom-testing/skills/ui-recording.md: sha256:278bbd26241edc645653b12a0e6399ad4ae01757c39f95dca308e6060b37155f
     .agents/skills/axiom-testing/skills/ui-testing.md: sha256:12887db94de9196eca072b8646f60983831010807f517f2b01a26e73db122a5a
     .agents/skills/axiom-testing/skills/xctest-automation.md: sha256:42c89fceab32c5cefb25329c1bdc557e60836f92c025087f227a6637990a5ad9
+    .claude/skills/axiom-testing/LICENSE: sha256:1deacd2e90d0a75c5e5472ce62bd07c18a540cc2d14cd5d004fb84b308ee4c45
+    .claude/skills/axiom-testing/SKILL.md: sha256:9d8da22e245ca9358d91021b315ec790e1ca9a2f927ec21deaa8a88ed6b84b2f
+    .claude/skills/axiom-testing/agents/openai.yaml: sha256:6b3dbef24aab2d373ec23df682e9534eef7960af037bc859685d87fec4ff7e37
+    .claude/skills/axiom-testing/skills/swift-testing.md: sha256:ba6b0dbc6ec2a23829be5cee7582d5f937a54844915abbaa549fd1448456878e
+    .claude/skills/axiom-testing/skills/testing-async.md: sha256:5aab5baf5db94620dbd8ff2d11220eb714a6eac5f43f867061041ec94fc099f4
+    .claude/skills/axiom-testing/skills/ui-recording.md: sha256:278bbd26241edc645653b12a0e6399ad4ae01757c39f95dca308e6060b37155f
+    .claude/skills/axiom-testing/skills/ui-testing.md: sha256:12887db94de9196eca072b8646f60983831010807f517f2b01a26e73db122a5a
+    .claude/skills/axiom-testing/skills/xctest-automation.md: sha256:42c89fceab32c5cefb25329c1bdc557e60836f92c025087f227a6637990a5ad9
   content_hash: sha256:30a3673b657f41ee91712c54b52e1f4936b07416c4b3f56f8cd4e7e4d3bcf12b
   carried_licenses:
   - path: LICENSE
@@ -410,6 +638,28 @@ dependencies:
   - .agents/skills/natural-japanese/scripts/semantic.py
   - .agents/skills/natural-japanese/scripts/terms.py
   - .agents/skills/natural-japanese/scripts/textcore.py
+  - .claude/skills/natural-japanese
+  - .claude/skills/natural-japanese/LICENSE
+  - .claude/skills/natural-japanese/SKILL.md
+  - .claude/skills/natural-japanese/assets/style-profile-template.md
+  - .claude/skills/natural-japanese/references/diagnose.md
+  - .claude/skills/natural-japanese/references/doctypes/guide.md
+  - .claude/skills/natural-japanese/references/doctypes/memo.md
+  - .claude/skills/natural-japanese/references/doctypes/minutes.md
+  - .claude/skills/natural-japanese/references/doctypes/report.md
+  - .claude/skills/natural-japanese/references/doctypes/slide.md
+  - .claude/skills/natural-japanese/references/manual-checklist.md
+  - .claude/skills/natural-japanese/scripts/calibrate.py
+  - .claude/skills/natural-japanese/scripts/calques.py
+  - .claude/skills/natural-japanese/scripts/fixtures/ai-smelly.md
+  - .claude/skills/natural-japanese/scripts/fixtures/natural.md
+  - .claude/skills/natural-japanese/scripts/lint.py
+  - .claude/skills/natural-japanese/scripts/newfacts.py
+  - .claude/skills/natural-japanese/scripts/outline.py
+  - .claude/skills/natural-japanese/scripts/paragraphs.py
+  - .claude/skills/natural-japanese/scripts/semantic.py
+  - .claude/skills/natural-japanese/scripts/terms.py
+  - .claude/skills/natural-japanese/scripts/textcore.py
   deployed_file_hashes:
     .agents/skills/natural-japanese/LICENSE: sha256:fb3dd814f7b2807de2a812446c61643cf235e731bbf8cf908c0a5962d8917121
     .agents/skills/natural-japanese/SKILL.md: sha256:b8bfe51c441e6cff0dbbd3cc562d49e642aa884488585ac1d6f0ff0826d037c6
@@ -432,6 +682,27 @@ dependencies:
     .agents/skills/natural-japanese/scripts/semantic.py: sha256:47c1faebe503821c1c55d3b42703bc870f6b936deee0a7eccad5b8438e3b7ce8
     .agents/skills/natural-japanese/scripts/terms.py: sha256:75d935ee37c597946838f62d888563074ae60012fa24bdcf9cb580052f90b19c
     .agents/skills/natural-japanese/scripts/textcore.py: sha256:eee242215e94dfbd2340ccb682b3253546152848c973846d6ea86555469be721
+    .claude/skills/natural-japanese/LICENSE: sha256:fb3dd814f7b2807de2a812446c61643cf235e731bbf8cf908c0a5962d8917121
+    .claude/skills/natural-japanese/SKILL.md: sha256:b8bfe51c441e6cff0dbbd3cc562d49e642aa884488585ac1d6f0ff0826d037c6
+    .claude/skills/natural-japanese/assets/style-profile-template.md: sha256:8f27705f5a39729b4ed20f553294f4ae5b4b370e0b1eb0bdf46535137c87692e
+    .claude/skills/natural-japanese/references/diagnose.md: sha256:2b6aa6fe17699eb9c62b45ae2c2adfc97d2f65c5e2e6415422f479c6dacad54c
+    .claude/skills/natural-japanese/references/doctypes/guide.md: sha256:6910c2b9cef8614ae5664156cf0fdf9b00e23c380477247d91477b6917e17ca5
+    .claude/skills/natural-japanese/references/doctypes/memo.md: sha256:2a318a8e5792032901822b5e3c6853dbfec1e54707f8110620bf5c993b9bc1ae
+    .claude/skills/natural-japanese/references/doctypes/minutes.md: sha256:c57ab1b8cebff9b9370e6709058a58f755cda818e9dd45d6e70be0587450fb64
+    .claude/skills/natural-japanese/references/doctypes/report.md: sha256:1d5aba2507581c5c945578783411f47a1afb5d11de82136751fbb7d48d6d763d
+    .claude/skills/natural-japanese/references/doctypes/slide.md: sha256:628b4e46620a1b7606070fcf4840795f43ecbe029f81a6f76e61b6e00cea199c
+    .claude/skills/natural-japanese/references/manual-checklist.md: sha256:5b47290aee250991184363225fd55eb2d8d42729aca30d17558b8404a150eab4
+    .claude/skills/natural-japanese/scripts/calibrate.py: sha256:ec0f52c5590c528660b150d519c388b5862f9b4a120ebdf25411811993672131
+    .claude/skills/natural-japanese/scripts/calques.py: sha256:e3118180f49f9ddc77ad3013256fd067e2f3bc1635909f357fcc69471b6f8875
+    .claude/skills/natural-japanese/scripts/fixtures/ai-smelly.md: sha256:c84979246c11005139ba35afe4e6c5f0a716cf2f8d7e9ac647efffe1b1c5c558
+    .claude/skills/natural-japanese/scripts/fixtures/natural.md: sha256:218c4e52cf0e231ba8c9192fc8f23b49de40d0b3463419a6697dea787862572e
+    .claude/skills/natural-japanese/scripts/lint.py: sha256:f68f769faf1efdf6072debfc101ca5f83d123227e74cfe5abc221072b4561ae3
+    .claude/skills/natural-japanese/scripts/newfacts.py: sha256:2859c3c1c890f62130b038729b3955baf7ab934afbcee4852963fcae45c2996d
+    .claude/skills/natural-japanese/scripts/outline.py: sha256:5cd5610182a65b8d3d0028f0ebd8ff86e90b5ce1fc47ac0d57d59e698bcbf874
+    .claude/skills/natural-japanese/scripts/paragraphs.py: sha256:745d0f80fb7de3263202f98a47782dfdc77f34acd3a09d30abd57bb6b4b0f9a1
+    .claude/skills/natural-japanese/scripts/semantic.py: sha256:47c1faebe503821c1c55d3b42703bc870f6b936deee0a7eccad5b8438e3b7ce8
+    .claude/skills/natural-japanese/scripts/terms.py: sha256:75d935ee37c597946838f62d888563074ae60012fa24bdcf9cb580052f90b19c
+    .claude/skills/natural-japanese/scripts/textcore.py: sha256:eee242215e94dfbd2340ccb682b3253546152848c973846d6ea86555469be721
   content_hash: sha256:eaa53d80ac36ba184b6ea60de632d3645ed7cfc375b4cea1b3cbf602080e5783
   carried_licenses:
   - path: LICENSE
@@ -459,6 +730,17 @@ dependencies:
   - .agents/skills/swiftui-performance-audit/references/report-template.md
   - .agents/skills/swiftui-performance-audit/references/understanding-hangs-in-your-app.md
   - .agents/skills/swiftui-performance-audit/references/understanding-improving-swiftui-performance.md
+  - .claude/skills/swiftui-performance-audit
+  - .claude/skills/swiftui-performance-audit/LICENSE
+  - .claude/skills/swiftui-performance-audit/SKILL.md
+  - .claude/skills/swiftui-performance-audit/agents/openai.yaml
+  - .claude/skills/swiftui-performance-audit/references/code-smells.md
+  - .claude/skills/swiftui-performance-audit/references/demystify-swiftui-performance-wwdc23.md
+  - .claude/skills/swiftui-performance-audit/references/optimizing-swiftui-performance-instruments.md
+  - .claude/skills/swiftui-performance-audit/references/profiling-intake.md
+  - .claude/skills/swiftui-performance-audit/references/report-template.md
+  - .claude/skills/swiftui-performance-audit/references/understanding-hangs-in-your-app.md
+  - .claude/skills/swiftui-performance-audit/references/understanding-improving-swiftui-performance.md
   deployed_file_hashes:
     .agents/skills/swiftui-performance-audit/LICENSE: sha256:df17aae89ce4705d0a6e5f7b46eeea3b9023967ecad948f8779b47039eb55a8b
     .agents/skills/swiftui-performance-audit/SKILL.md: sha256:6cfb3f9f3e1938aca3eb1cf3ac9f265cca15559b0c9b3dcd3ab2e580be3cea2f
@@ -470,6 +752,16 @@ dependencies:
     .agents/skills/swiftui-performance-audit/references/report-template.md: sha256:c09e67323c3c0ebcacd647be9117f258d11ec58001ba0e5683c13c2bc4d21ff2
     .agents/skills/swiftui-performance-audit/references/understanding-hangs-in-your-app.md: sha256:3631b56751e5853fd04c1397f7cc5eb9f8d7f057a83509244fa82a4b57fc56fc
     .agents/skills/swiftui-performance-audit/references/understanding-improving-swiftui-performance.md: sha256:fd7a624c10af787c5673b748dee95d789ead1329e69f6471a9495682d0775643
+    .claude/skills/swiftui-performance-audit/LICENSE: sha256:df17aae89ce4705d0a6e5f7b46eeea3b9023967ecad948f8779b47039eb55a8b
+    .claude/skills/swiftui-performance-audit/SKILL.md: sha256:6cfb3f9f3e1938aca3eb1cf3ac9f265cca15559b0c9b3dcd3ab2e580be3cea2f
+    .claude/skills/swiftui-performance-audit/agents/openai.yaml: sha256:64d8aba830402802fe9d01bdea7745ab249eae0e734e248c3c348c899a79ab9a
+    .claude/skills/swiftui-performance-audit/references/code-smells.md: sha256:c9834da9bde40952100147c7fa0dab12c21bcd762878da7c07b6cd260093ebb8
+    .claude/skills/swiftui-performance-audit/references/demystify-swiftui-performance-wwdc23.md: sha256:7cffafe3903293479b73f71d822fe5209d307645d55f18d4fbbdf90a5f708d52
+    .claude/skills/swiftui-performance-audit/references/optimizing-swiftui-performance-instruments.md: sha256:f3980f725406cd4158ace27e058b7b7a57478025f48d50512e99a20f9fa0fa9b
+    .claude/skills/swiftui-performance-audit/references/profiling-intake.md: sha256:636ae046936183a7ac5412458926d0a8babe4e05396955d3608f9a7320913bcd
+    .claude/skills/swiftui-performance-audit/references/report-template.md: sha256:c09e67323c3c0ebcacd647be9117f258d11ec58001ba0e5683c13c2bc4d21ff2
+    .claude/skills/swiftui-performance-audit/references/understanding-hangs-in-your-app.md: sha256:3631b56751e5853fd04c1397f7cc5eb9f8d7f057a83509244fa82a4b57fc56fc
+    .claude/skills/swiftui-performance-audit/references/understanding-improving-swiftui-performance.md: sha256:fd7a624c10af787c5673b748dee95d789ead1329e69f6471a9495682d0775643
   content_hash: sha256:47c869f3b761a357234ef9f52a97cab109e093a15236f2cd6070cad7c6ccb9c2
   carried_licenses:
   - path: LICENSE
@@ -491,11 +783,20 @@ dependencies:
   - .agents/skills/swiftui-view-refactor/SKILL.md
   - .agents/skills/swiftui-view-refactor/agents/openai.yaml
   - .agents/skills/swiftui-view-refactor/references/mv-patterns.md
+  - .claude/skills/swiftui-view-refactor
+  - .claude/skills/swiftui-view-refactor/LICENSE
+  - .claude/skills/swiftui-view-refactor/SKILL.md
+  - .claude/skills/swiftui-view-refactor/agents/openai.yaml
+  - .claude/skills/swiftui-view-refactor/references/mv-patterns.md
   deployed_file_hashes:
     .agents/skills/swiftui-view-refactor/LICENSE: sha256:df17aae89ce4705d0a6e5f7b46eeea3b9023967ecad948f8779b47039eb55a8b
     .agents/skills/swiftui-view-refactor/SKILL.md: sha256:5a9bac2cc642e97253891285a553b8cc3ffa31b46d6573c4c9d37eb7735d0083
     .agents/skills/swiftui-view-refactor/agents/openai.yaml: sha256:31e4415b55e1f04b29fb4a2c3c8267adaa3c7089ec21e5072900f38a5c95142e
     .agents/skills/swiftui-view-refactor/references/mv-patterns.md: sha256:8140a642ad16f33d416b987ddcb04755727d2409f535bd1c83ebc7ecfd438515
+    .claude/skills/swiftui-view-refactor/LICENSE: sha256:df17aae89ce4705d0a6e5f7b46eeea3b9023967ecad948f8779b47039eb55a8b
+    .claude/skills/swiftui-view-refactor/SKILL.md: sha256:5a9bac2cc642e97253891285a553b8cc3ffa31b46d6573c4c9d37eb7735d0083
+    .claude/skills/swiftui-view-refactor/agents/openai.yaml: sha256:31e4415b55e1f04b29fb4a2c3c8267adaa3c7089ec21e5072900f38a5c95142e
+    .claude/skills/swiftui-view-refactor/references/mv-patterns.md: sha256:8140a642ad16f33d416b987ddcb04755727d2409f535bd1c83ebc7ecfd438515
   content_hash: sha256:2462eedf86698a82c4aceade043f69ebf0b86d24355f3729ad83dca622fd71d0
   carried_licenses:
   - path: LICENSE
@@ -578,6 +879,75 @@ dependencies:
   - .agents/skills/write-swift
   - .agents/skills/write-swift/LICENSE
   - .agents/skills/write-swift/SKILL.md
+  - .claude/skills/animate
+  - .claude/skills/animate-expo
+  - .claude/skills/animate-expo/LICENSE
+  - .claude/skills/animate-expo/RECIPES.md
+  - .claude/skills/animate-expo/SKILL.md
+  - .claude/skills/animate/LICENSE
+  - .claude/skills/animate/RECIPES.md
+  - .claude/skills/animate/SKILL.md
+  - .claude/skills/animation-performance
+  - .claude/skills/animation-performance/LICENSE
+  - .claude/skills/animation-performance/SKILL.md
+  - .claude/skills/animation-vocabulary
+  - .claude/skills/animation-vocabulary/LICENSE
+  - .claude/skills/animation-vocabulary/SKILL.md
+  - .claude/skills/apple-design
+  - .claude/skills/apple-design/LICENSE
+  - .claude/skills/apple-design/SKILL.md
+  - .claude/skills/ask-emil
+  - .claude/skills/ask-emil/LICENSE
+  - .claude/skills/ask-emil/SKILL.md
+  - .claude/skills/ask-sonner
+  - .claude/skills/ask-sonner/API.md
+  - .claude/skills/ask-sonner/LICENSE
+  - .claude/skills/ask-sonner/SKILL.md
+  - .claude/skills/break-ui
+  - .claude/skills/break-ui/CATALOG.md
+  - .claude/skills/break-ui/LICENSE
+  - .claude/skills/break-ui/SKILL.md
+  - .claude/skills/choreograph
+  - .claude/skills/choreograph/LICENSE
+  - .claude/skills/choreograph/RECIPES.md
+  - .claude/skills/choreograph/SKILL.md
+  - .claude/skills/emil-design-eng
+  - .claude/skills/emil-design-eng/LICENSE
+  - .claude/skills/emil-design-eng/SKILL.md
+  - .claude/skills/find-animation-opportunities
+  - .claude/skills/find-animation-opportunities/LICENSE
+  - .claude/skills/find-animation-opportunities/SKILL.md
+  - .claude/skills/gestures
+  - .claude/skills/gestures/LICENSE
+  - .claude/skills/gestures/SKILL.md
+  - .claude/skills/improve-animations
+  - .claude/skills/improve-animations/AUDIT.md
+  - .claude/skills/improve-animations/LICENSE
+  - .claude/skills/improve-animations/PLAN-TEMPLATE.md
+  - .claude/skills/improve-animations/SKILL.md
+  - .claude/skills/learn-taste
+  - .claude/skills/learn-taste/LICENSE
+  - .claude/skills/learn-taste/SKILL.md
+  - .claude/skills/mobile-native
+  - .claude/skills/mobile-native/LICENSE
+  - .claude/skills/mobile-native/SKILL.md
+  - .claude/skills/pick-ui-library
+  - .claude/skills/pick-ui-library/LICENSE
+  - .claude/skills/pick-ui-library/SKILL.md
+  - .claude/skills/prototype
+  - .claude/skills/prototype/LICENSE
+  - .claude/skills/prototype/PICKER.md
+  - .claude/skills/prototype/SKILL.md
+  - .claude/skills/remove-animations
+  - .claude/skills/remove-animations/LICENSE
+  - .claude/skills/remove-animations/SKILL.md
+  - .claude/skills/review-animations
+  - .claude/skills/review-animations/LICENSE
+  - .claude/skills/review-animations/SKILL.md
+  - .claude/skills/review-animations/STANDARDS.md
+  - .claude/skills/write-swift
+  - .claude/skills/write-swift/LICENSE
+  - .claude/skills/write-swift/SKILL.md
   deployed_file_hashes:
     .agents/skills/animate-expo/LICENSE: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
     .agents/skills/animate-expo/RECIPES.md: sha256:31373774c7eef1d3d9f366b638fa2b722f9c730a98e292cda1aa7df2c2b39a56
@@ -628,6 +998,55 @@ dependencies:
     .agents/skills/review-animations/STANDARDS.md: sha256:2d2c28e9fe98dd55a879bafa1684827c812eb31f6b63fe578141d3978ddc664e
     .agents/skills/write-swift/LICENSE: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
     .agents/skills/write-swift/SKILL.md: sha256:ad8f3af70b627c165ecd73ecdba49449e35301dd845c397cf813f06582bbdac2
+    .claude/skills/animate-expo/LICENSE: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+    .claude/skills/animate-expo/RECIPES.md: sha256:31373774c7eef1d3d9f366b638fa2b722f9c730a98e292cda1aa7df2c2b39a56
+    .claude/skills/animate-expo/SKILL.md: sha256:67e5d2ebe23b3edf52ce9d399532f2ead2bd7eff127919dd1c3bbe489b04dd4d
+    .claude/skills/animate/LICENSE: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+    .claude/skills/animate/RECIPES.md: sha256:129cddcba35dedacd307ef2de7f2c71e6d23efd9c1756dde44168241207581f9
+    .claude/skills/animate/SKILL.md: sha256:4ce49ea635ec175b45552bae070ea07b2d6aa5367047994250c1c095b71c8585
+    .claude/skills/animation-performance/LICENSE: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+    .claude/skills/animation-performance/SKILL.md: sha256:6481e7a611b54c0d1d229ac3ac516c05648e63aa79de88c0a1bdc5ae2666ab80
+    .claude/skills/animation-vocabulary/LICENSE: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+    .claude/skills/animation-vocabulary/SKILL.md: sha256:42df33f1583483cc441fcd76693b3399148602705d2e9b8a26665d6b1951cd0b
+    .claude/skills/apple-design/LICENSE: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+    .claude/skills/apple-design/SKILL.md: sha256:7fbacf928637e136da6d475358d0639667a3637ba772f03f8e815bb4c0b86946
+    .claude/skills/ask-emil/LICENSE: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+    .claude/skills/ask-emil/SKILL.md: sha256:b14d6fec27af1ce59e48c5444520c08abc3ae90e93e1843e19ca382512ac6233
+    .claude/skills/ask-sonner/API.md: sha256:0e0c44a4a28c5f2ceaefc5fb215bf75febe29166066dd502fc7a47ef390c0593
+    .claude/skills/ask-sonner/LICENSE: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+    .claude/skills/ask-sonner/SKILL.md: sha256:4350ebfef0437875de80cc989059900b21ad621ea09f4709cc2917e7dee82d46
+    .claude/skills/break-ui/CATALOG.md: sha256:80522dcc81039bf317bce5adcb7b499e9d9da3c98952abb4dfb34ba6c1c32360
+    .claude/skills/break-ui/LICENSE: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+    .claude/skills/break-ui/SKILL.md: sha256:fb126d176f3b6bf7dfe71f2ae6620ab3dd81e6282c672a1801720055addfce18
+    .claude/skills/choreograph/LICENSE: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+    .claude/skills/choreograph/RECIPES.md: sha256:c256ff760f42d905b19f97becd2c0caaf40a95b41b49770c973281374c9600cf
+    .claude/skills/choreograph/SKILL.md: sha256:0a6802bb2fd5a3993842d48332b8ab56ae5bab369ffa8700f85f6fcff56b8478
+    .claude/skills/emil-design-eng/LICENSE: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+    .claude/skills/emil-design-eng/SKILL.md: sha256:cdbfe467e6c9a4940c3a19e795cecf1ba659378d7412e06c245c6ae49da47da6
+    .claude/skills/find-animation-opportunities/LICENSE: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+    .claude/skills/find-animation-opportunities/SKILL.md: sha256:331479e0d867f90d637ef3ef1bdbbd38498d144ab493442afdfbc138abc751b4
+    .claude/skills/gestures/LICENSE: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+    .claude/skills/gestures/SKILL.md: sha256:1928c86cce924a2a178ddd156ba5ed0f184665a1f95b549724ffb5ae703e994f
+    .claude/skills/improve-animations/AUDIT.md: sha256:90312d201cd8ce7dc8add4147570cd47cdb6c901e9980951d9f7b4851b738524
+    .claude/skills/improve-animations/LICENSE: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+    .claude/skills/improve-animations/PLAN-TEMPLATE.md: sha256:e25250c49937e183cca5bc42a057d9f5407a0cacd30d0aad1a4b6d59d7b2a844
+    .claude/skills/improve-animations/SKILL.md: sha256:632be90e04261192112571b05abd5708fbb846808a4a7780717ee206daa6c6f6
+    .claude/skills/learn-taste/LICENSE: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+    .claude/skills/learn-taste/SKILL.md: sha256:d624b8cd475eec24c5dc3f49b0380b56c8dab8399df11b92d7c9685aa8d4d33e
+    .claude/skills/mobile-native/LICENSE: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+    .claude/skills/mobile-native/SKILL.md: sha256:705e267bc47ea61e4c6f94d121efeebdb994055f482673b8a72f4a0dd62f1968
+    .claude/skills/pick-ui-library/LICENSE: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+    .claude/skills/pick-ui-library/SKILL.md: sha256:db10dc6b2a0c340d873f69e35140ceb3c929e15664b33fcacd1ecb25c5574df3
+    .claude/skills/prototype/LICENSE: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+    .claude/skills/prototype/PICKER.md: sha256:6c1d7a8d1f34dbc83a2e2068cd49f42107f1d02fb4e80369bb4e978d1e026b8d
+    .claude/skills/prototype/SKILL.md: sha256:30def86c5a5a0794a954b2a046d24c847c7129f316d79892abff73d54d79adc0
+    .claude/skills/remove-animations/LICENSE: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+    .claude/skills/remove-animations/SKILL.md: sha256:228d98a3d05637f2ff8fc2d1c2bd88c14783c8c901105cac39a7ae24a4d3e408
+    .claude/skills/review-animations/LICENSE: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+    .claude/skills/review-animations/SKILL.md: sha256:9ceb5072ce5d5e51b07efa60817c66d06fc6492b7900b44dff5ff0f8f7bcf188
+    .claude/skills/review-animations/STANDARDS.md: sha256:2d2c28e9fe98dd55a879bafa1684827c812eb31f6b63fe578141d3978ddc664e
+    .claude/skills/write-swift/LICENSE: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+    .claude/skills/write-swift/SKILL.md: sha256:ad8f3af70b627c165ecd73ecdba49449e35301dd845c397cf813f06582bbdac2
   content_hash: sha256:59d8abda3ccdb759a2068a9c3963429c97ecf68382ffcd39676b267334f7db5f
   carried_licenses:
   - path: skills/animate-expo/LICENSE
@@ -707,6 +1126,14 @@ dependencies:
   - .agents/skills/swiftui-liquid-glass/LICENSE
   - .agents/skills/swiftui-liquid-glass/SKILL.md
   - .agents/skills/swiftui-liquid-glass/reference.md
+  - .claude/skills/swiftui-iphone-duo
+  - .claude/skills/swiftui-iphone-duo/LICENSE
+  - .claude/skills/swiftui-iphone-duo/SKILL.md
+  - .claude/skills/swiftui-iphone-duo/reference.md
+  - .claude/skills/swiftui-liquid-glass
+  - .claude/skills/swiftui-liquid-glass/LICENSE
+  - .claude/skills/swiftui-liquid-glass/SKILL.md
+  - .claude/skills/swiftui-liquid-glass/reference.md
   deployed_file_hashes:
     .agents/skills/swiftui-iphone-duo/LICENSE: sha256:8e9a399801eb1b940c906fb37ddc0df449463044f1fa43a848cb0eb32e49b283
     .agents/skills/swiftui-iphone-duo/SKILL.md: sha256:f0eafc60de6d3d0e5fe8fc26efd9840268f7c9a380e1b89b43349c74472cc7e6
@@ -714,6 +1141,12 @@ dependencies:
     .agents/skills/swiftui-liquid-glass/LICENSE: sha256:8e9a399801eb1b940c906fb37ddc0df449463044f1fa43a848cb0eb32e49b283
     .agents/skills/swiftui-liquid-glass/SKILL.md: sha256:6709806c1c76aa238434dd3a15b2d5430005b6f077830372966debc817542d41
     .agents/skills/swiftui-liquid-glass/reference.md: sha256:97376366dadeb113e1a7bd5dd0e2d65c7af4ecd68f865b7102a259980c3e466c
+    .claude/skills/swiftui-iphone-duo/LICENSE: sha256:8e9a399801eb1b940c906fb37ddc0df449463044f1fa43a848cb0eb32e49b283
+    .claude/skills/swiftui-iphone-duo/SKILL.md: sha256:f0eafc60de6d3d0e5fe8fc26efd9840268f7c9a380e1b89b43349c74472cc7e6
+    .claude/skills/swiftui-iphone-duo/reference.md: sha256:87a4615dd2698e324e7767ff52cd891071be553d920d53dd1f44a03337f63955
+    .claude/skills/swiftui-liquid-glass/LICENSE: sha256:8e9a399801eb1b940c906fb37ddc0df449463044f1fa43a848cb0eb32e49b283
+    .claude/skills/swiftui-liquid-glass/SKILL.md: sha256:6709806c1c76aa238434dd3a15b2d5430005b6f077830372966debc817542d41
+    .claude/skills/swiftui-liquid-glass/reference.md: sha256:97376366dadeb113e1a7bd5dd0e2d65c7af4ecd68f865b7102a259980c3e466c
   content_hash: sha256:e741c867c907e8407662e66a0f1950efe864d1e4372ac2332981b10940c482a8
   carried_licenses:
   - path: .agents/skills/swiftui-iphone-duo/LICENSE
@@ -741,9 +1174,14 @@ dependencies:
   - .agents/skills/git-commit
   - .agents/skills/git-commit/LICENSE
   - .agents/skills/git-commit/SKILL.md
+  - .claude/skills/git-commit
+  - .claude/skills/git-commit/LICENSE
+  - .claude/skills/git-commit/SKILL.md
   deployed_file_hashes:
     .agents/skills/git-commit/LICENSE: sha256:e32449d23085399adc1222f7a17408b730550258e51627c153cb108ca9955823
     .agents/skills/git-commit/SKILL.md: sha256:a95bb7e996516a1c73df745b0598ba650d7161eb1da559712e8fabb5dacb7c5c
+    .claude/skills/git-commit/LICENSE: sha256:e32449d23085399adc1222f7a17408b730550258e51627c153cb108ca9955823
+    .claude/skills/git-commit/SKILL.md: sha256:a95bb7e996516a1c73df745b0598ba650d7161eb1da559712e8fabb5dacb7c5c
   content_hash: sha256:4dd3e1b182db4b2313a255c68bc07abb93a6398c10f3a8b8a75758f77cff99b8
   carried_licenses:
   - path: LICENSE
@@ -771,6 +1209,17 @@ dependencies:
   - .agents/skills/astropy/references/time.md
   - .agents/skills/astropy/references/units.md
   - .agents/skills/astropy/references/wcs_and_other_modules.md
+  - .claude/skills/astropy
+  - .claude/skills/astropy/LICENSE.md
+  - .claude/skills/astropy/SKILL.md
+  - .claude/skills/astropy/references/coordinates.md
+  - .claude/skills/astropy/references/cosmology.md
+  - .claude/skills/astropy/references/fits.md
+  - .claude/skills/astropy/references/review.md
+  - .claude/skills/astropy/references/tables.md
+  - .claude/skills/astropy/references/time.md
+  - .claude/skills/astropy/references/units.md
+  - .claude/skills/astropy/references/wcs_and_other_modules.md
   deployed_file_hashes:
     .agents/skills/astropy/LICENSE.md: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
     .agents/skills/astropy/SKILL.md: sha256:2f9d43ae65766a9715112e3b56cb83fb9c12e4e8b6356c0c4c22131c6cfa536f
@@ -782,6 +1231,16 @@ dependencies:
     .agents/skills/astropy/references/time.md: sha256:4741498365348fd65fda0ff8ddcb57572cd3e5e7d5ff96f965f6567667b8b987
     .agents/skills/astropy/references/units.md: sha256:1df6212fab813f85dd6788551f474a68103ee694051d89194cfe8a09e90a88b0
     .agents/skills/astropy/references/wcs_and_other_modules.md: sha256:5201dfc5450a4648a3c550cf58444f209bcff9b082ece4354e3dbf9becb13cc8
+    .claude/skills/astropy/LICENSE.md: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+    .claude/skills/astropy/SKILL.md: sha256:2f9d43ae65766a9715112e3b56cb83fb9c12e4e8b6356c0c4c22131c6cfa536f
+    .claude/skills/astropy/references/coordinates.md: sha256:2773d6f4086c287436a4b5a4100fd74a951a1688b09cd307bd2afc2945cc27fb
+    .claude/skills/astropy/references/cosmology.md: sha256:71b7e19b9861147480f5a62a34e692d4caf90cfd0ab4bd1fcca765a9cbb6001f
+    .claude/skills/astropy/references/fits.md: sha256:27ee0335641eadc71a62551d7d58d0cb2b5b651b4b4dbbfca42a40f78be4e836
+    .claude/skills/astropy/references/review.md: sha256:d508fe2c8f2969a3aecfd615088b06159b2f653c4b378f1e7bfc83d76db75986
+    .claude/skills/astropy/references/tables.md: sha256:b2cc2a568ca4b0d514346d1db5b2e8d704fbd181cb56dc1b1edae86fb9c06dae
+    .claude/skills/astropy/references/time.md: sha256:4741498365348fd65fda0ff8ddcb57572cd3e5e7d5ff96f965f6567667b8b987
+    .claude/skills/astropy/references/units.md: sha256:1df6212fab813f85dd6788551f474a68103ee694051d89194cfe8a09e90a88b0
+    .claude/skills/astropy/references/wcs_and_other_modules.md: sha256:5201dfc5450a4648a3c550cf58444f209bcff9b082ece4354e3dbf9becb13cc8
   content_hash: sha256:35a014e920e0b9d796444080700eeb96c65495092ca2bf4af9beef025c50e87d
   carried_licenses:
   - path: LICENSE.md
@@ -807,6 +1266,15 @@ dependencies:
   - .agents/skills/experimental-design/references/sequential_and_adaptive.md
   - .agents/skills/experimental-design/scripts/doe_designs.py
   - .agents/skills/experimental-design/scripts/randomization.py
+  - .claude/skills/experimental-design
+  - .claude/skills/experimental-design/LICENSE.md
+  - .claude/skills/experimental-design/SKILL.md
+  - .claude/skills/experimental-design/references/design_types.md
+  - .claude/skills/experimental-design/references/factorial_and_doe.md
+  - .claude/skills/experimental-design/references/randomization_and_blocking.md
+  - .claude/skills/experimental-design/references/sequential_and_adaptive.md
+  - .claude/skills/experimental-design/scripts/doe_designs.py
+  - .claude/skills/experimental-design/scripts/randomization.py
   deployed_file_hashes:
     .agents/skills/experimental-design/LICENSE.md: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
     .agents/skills/experimental-design/SKILL.md: sha256:db2de0f3d29b7729776a91e923c9c83801298f5ad8e88fe44570045fbefcc248
@@ -816,6 +1284,14 @@ dependencies:
     .agents/skills/experimental-design/references/sequential_and_adaptive.md: sha256:83085e2cde0942de23670d3aabb30768fb576a6aa99c2e4ac6f7790b00977051
     .agents/skills/experimental-design/scripts/doe_designs.py: sha256:916996b5e6a5dbb9a408aa1e755a95800af70231e46d12c8c5efddb9e3e30683
     .agents/skills/experimental-design/scripts/randomization.py: sha256:c7c2eab469618a4b27548058b924ec3f4aafaf635d3797af920b9058e700bce4
+    .claude/skills/experimental-design/LICENSE.md: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+    .claude/skills/experimental-design/SKILL.md: sha256:db2de0f3d29b7729776a91e923c9c83801298f5ad8e88fe44570045fbefcc248
+    .claude/skills/experimental-design/references/design_types.md: sha256:1f36f14160bc9895773a2922402869202866410c9130f2b32c5a54e5f5a6e71b
+    .claude/skills/experimental-design/references/factorial_and_doe.md: sha256:a59fa2279c439c096a66955b4923ad68c00d6046570665e6f6d36e807fa1de63
+    .claude/skills/experimental-design/references/randomization_and_blocking.md: sha256:fabcfae913397fb8c3018b959b67ddf8fe47322b40cbf4155d898fa11738e9ae
+    .claude/skills/experimental-design/references/sequential_and_adaptive.md: sha256:83085e2cde0942de23670d3aabb30768fb576a6aa99c2e4ac6f7790b00977051
+    .claude/skills/experimental-design/scripts/doe_designs.py: sha256:916996b5e6a5dbb9a408aa1e755a95800af70231e46d12c8c5efddb9e3e30683
+    .claude/skills/experimental-design/scripts/randomization.py: sha256:c7c2eab469618a4b27548058b924ec3f4aafaf635d3797af920b9058e700bce4
   content_hash: sha256:c202131384dbea10587ae02cca23d10ef3fee330d575cbf860cee79ea6b5f001
   carried_licenses:
   - path: LICENSE.md
@@ -843,6 +1319,17 @@ dependencies:
   - .agents/skills/scientific-critical-thinking/references/review_sources.md
   - .agents/skills/scientific-critical-thinking/references/scientific_method.md
   - .agents/skills/scientific-critical-thinking/references/statistical_pitfalls.md
+  - .claude/skills/scientific-critical-thinking
+  - .claude/skills/scientific-critical-thinking/LICENSE.md
+  - .claude/skills/scientific-critical-thinking/SKILL.md
+  - .claude/skills/scientific-critical-thinking/references/common_biases.md
+  - .claude/skills/scientific-critical-thinking/references/core_capabilities.md
+  - .claude/skills/scientific-critical-thinking/references/evidence_hierarchy.md
+  - .claude/skills/scientific-critical-thinking/references/experimental_design.md
+  - .claude/skills/scientific-critical-thinking/references/logical_fallacies.md
+  - .claude/skills/scientific-critical-thinking/references/review_sources.md
+  - .claude/skills/scientific-critical-thinking/references/scientific_method.md
+  - .claude/skills/scientific-critical-thinking/references/statistical_pitfalls.md
   deployed_file_hashes:
     .agents/skills/scientific-critical-thinking/LICENSE.md: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
     .agents/skills/scientific-critical-thinking/SKILL.md: sha256:563af70571b7dcd6a96bf2e303bedfdcba623b4e9f082d58f04aacbc961fdae4
@@ -854,6 +1341,16 @@ dependencies:
     .agents/skills/scientific-critical-thinking/references/review_sources.md: sha256:71e75106f36f3e69b28959ad1fec503ccdb21b7f5361ab230173e4812accbf62
     .agents/skills/scientific-critical-thinking/references/scientific_method.md: sha256:5aa925b97c7a916f819dafc8b42a9c24e4bd3eb2836594e724f1e7f9ae75ea0f
     .agents/skills/scientific-critical-thinking/references/statistical_pitfalls.md: sha256:0c43204a0a81110cfeb7c982fa4caa89f274bdcebf096e09e5adfccf31241cb9
+    .claude/skills/scientific-critical-thinking/LICENSE.md: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+    .claude/skills/scientific-critical-thinking/SKILL.md: sha256:563af70571b7dcd6a96bf2e303bedfdcba623b4e9f082d58f04aacbc961fdae4
+    .claude/skills/scientific-critical-thinking/references/common_biases.md: sha256:641e8e8e6dfadac1643ea8691b7d3e4e58cf013f134cd42c71301878096a5a39
+    .claude/skills/scientific-critical-thinking/references/core_capabilities.md: sha256:0f337b96aa2d7453433a17824368fbd0638b9469d4f90a5fd23f4167c9dee180
+    .claude/skills/scientific-critical-thinking/references/evidence_hierarchy.md: sha256:534fbe991ecfb2d162f755004dc528118ce74a78862917c2911595a522d76e6c
+    .claude/skills/scientific-critical-thinking/references/experimental_design.md: sha256:eca7e42025393984c07676f3d4bc354d217e5604dc2209c76215d31953a7c74c
+    .claude/skills/scientific-critical-thinking/references/logical_fallacies.md: sha256:becfc5bfac7b831dca67cc442cd0fcb42d8eea527a6fc2921c1b704e592ff593
+    .claude/skills/scientific-critical-thinking/references/review_sources.md: sha256:71e75106f36f3e69b28959ad1fec503ccdb21b7f5361ab230173e4812accbf62
+    .claude/skills/scientific-critical-thinking/references/scientific_method.md: sha256:5aa925b97c7a916f819dafc8b42a9c24e4bd3eb2836594e724f1e7f9ae75ea0f
+    .claude/skills/scientific-critical-thinking/references/statistical_pitfalls.md: sha256:0c43204a0a81110cfeb7c982fa4caa89f274bdcebf096e09e5adfccf31241cb9
   content_hash: sha256:3213c64d92aa6d0f64ba1d18c825037ea634155e76a003f5cec4be5203395198
   carried_licenses:
   - path: LICENSE.md
@@ -882,6 +1379,18 @@ dependencies:
   - .agents/skills/statsmodels/references/review.md
   - .agents/skills/statsmodels/references/stats_diagnostics.md
   - .agents/skills/statsmodels/references/time_series.md
+  - .claude/skills/statsmodels
+  - .claude/skills/statsmodels/LICENSE.md
+  - .claude/skills/statsmodels/SKILL.md
+  - .claude/skills/statsmodels/references/discrete_choice.md
+  - .claude/skills/statsmodels/references/glm.md
+  - .claude/skills/statsmodels/references/linear_models.md
+  - .claude/skills/statsmodels/references/model_selection.md
+  - .claude/skills/statsmodels/references/modeling_capabilities.md
+  - .claude/skills/statsmodels/references/quick_start_guide.md
+  - .claude/skills/statsmodels/references/review.md
+  - .claude/skills/statsmodels/references/stats_diagnostics.md
+  - .claude/skills/statsmodels/references/time_series.md
   deployed_file_hashes:
     .agents/skills/statsmodels/LICENSE.md: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
     .agents/skills/statsmodels/SKILL.md: sha256:9e6c034bb4acbf0972fda18892d2feea907885ac5ad7194d220182d8810295a3
@@ -894,6 +1403,17 @@ dependencies:
     .agents/skills/statsmodels/references/review.md: sha256:38d49c7d705d250376c013be489bc5dad2b94b9373e1c7aaa0afe51980af29da
     .agents/skills/statsmodels/references/stats_diagnostics.md: sha256:23fd23d9b415b9060151409220f03f203cc1775d517b51d978d5ffe8edad009e
     .agents/skills/statsmodels/references/time_series.md: sha256:29b97f1de7fedd5be582cd6e4168403978a5094f54211ccfc53b896f3bece04e
+    .claude/skills/statsmodels/LICENSE.md: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+    .claude/skills/statsmodels/SKILL.md: sha256:9e6c034bb4acbf0972fda18892d2feea907885ac5ad7194d220182d8810295a3
+    .claude/skills/statsmodels/references/discrete_choice.md: sha256:30422e14c2e05bfc4a3da924086c8f067b6e4eb9c1c828ec7f25ab79ed16d54e
+    .claude/skills/statsmodels/references/glm.md: sha256:dca241c58df3b08c05aa4f0a96e4efd8ebb24ce37c57dd23402c236f86db57e4
+    .claude/skills/statsmodels/references/linear_models.md: sha256:a14ce5ba795442bc8805f6d59e9a397efe9e6587b09b19dcaba40e88d3c4654c
+    .claude/skills/statsmodels/references/model_selection.md: sha256:5666665df87dccdb82ddae0d2ffcf13c7e681fee6b410ea279a8edf4688ad75a
+    .claude/skills/statsmodels/references/modeling_capabilities.md: sha256:7794c4a3d7c82e647f4705caa47614796f34cc07db9d11bc057dec2310e9787c
+    .claude/skills/statsmodels/references/quick_start_guide.md: sha256:202c61810e3bb59a72f1736c6624899c8ad0c2eabffbf11eff98a987f13eaa2d
+    .claude/skills/statsmodels/references/review.md: sha256:38d49c7d705d250376c013be489bc5dad2b94b9373e1c7aaa0afe51980af29da
+    .claude/skills/statsmodels/references/stats_diagnostics.md: sha256:23fd23d9b415b9060151409220f03f203cc1775d517b51d978d5ffe8edad009e
+    .claude/skills/statsmodels/references/time_series.md: sha256:29b97f1de7fedd5be582cd6e4168403978a5094f54211ccfc53b896f3bece04e
   content_hash: sha256:8cf247b1677b5cd614b3e002dbd4a68d852d37b06efbe64b6f374d64946cfa72
   carried_licenses:
   - path: LICENSE.md
@@ -920,6 +1440,16 @@ dependencies:
   - .agents/skills/sympy/references/matrices-linear-algebra.md
   - .agents/skills/sympy/references/physics-mechanics.md
   - .agents/skills/sympy/references/review.md
+  - .claude/skills/sympy
+  - .claude/skills/sympy/LICENSE.md
+  - .claude/skills/sympy/SKILL.md
+  - .claude/skills/sympy/references/advanced-topics.md
+  - .claude/skills/sympy/references/code-generation-printing.md
+  - .claude/skills/sympy/references/core-capabilities.md
+  - .claude/skills/sympy/references/core_capabilities.md
+  - .claude/skills/sympy/references/matrices-linear-algebra.md
+  - .claude/skills/sympy/references/physics-mechanics.md
+  - .claude/skills/sympy/references/review.md
   deployed_file_hashes:
     .agents/skills/sympy/LICENSE.md: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
     .agents/skills/sympy/SKILL.md: sha256:bb97087bdddccc845401737ddc7f7a8da1c14ced5e8d40da01271c991ac46e23
@@ -930,6 +1460,15 @@ dependencies:
     .agents/skills/sympy/references/matrices-linear-algebra.md: sha256:fd64e48e917cf0a71bb0d744e8cfee345a98284256a84fb55793fe4d9783272d
     .agents/skills/sympy/references/physics-mechanics.md: sha256:0d015cf60861aa5fe1598a76e08d612a758f0c0895bbd1ce1dcbfbc9d4bfaf8c
     .agents/skills/sympy/references/review.md: sha256:03d4db2d0432cf7ec3a21b2746da7b96809aa7613d17c101d16460f5ec732ab1
+    .claude/skills/sympy/LICENSE.md: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+    .claude/skills/sympy/SKILL.md: sha256:bb97087bdddccc845401737ddc7f7a8da1c14ced5e8d40da01271c991ac46e23
+    .claude/skills/sympy/references/advanced-topics.md: sha256:cff0c044c5d7c7f65235f35a7c0fe19e41a42c27393c9aa7f38a31f00ed28e81
+    .claude/skills/sympy/references/code-generation-printing.md: sha256:6a547f4dfd6975762d61d7effd47c9613e16d345e2e1dab89549bfc465f7e404
+    .claude/skills/sympy/references/core-capabilities.md: sha256:2c7d55c127ccd5d4d0792892025979c421573f2662c5cededb6cbcf80ee61888
+    .claude/skills/sympy/references/core_capabilities.md: sha256:69fffa94caf62276112108bbeff5b7dd4281a5b40c07e44eea381f46f00a6011
+    .claude/skills/sympy/references/matrices-linear-algebra.md: sha256:fd64e48e917cf0a71bb0d744e8cfee345a98284256a84fb55793fe4d9783272d
+    .claude/skills/sympy/references/physics-mechanics.md: sha256:0d015cf60861aa5fe1598a76e08d612a758f0c0895bbd1ce1dcbfbc9d4bfaf8c
+    .claude/skills/sympy/references/review.md: sha256:03d4db2d0432cf7ec3a21b2746da7b96809aa7613d17c101d16460f5ec732ab1
   content_hash: sha256:614ce9b6551638a2f9541631b3f20393981c45dbe748e9aa78aa2343d0114243
   carried_licenses:
   - path: LICENSE.md
@@ -963,6 +1502,23 @@ dependencies:
   - .agents/skills/uncertainty-and-units/scripts/format_result.py
   - .agents/skills/uncertainty-and-units/scripts/propagate_uncertainty.py
   - .agents/skills/uncertainty-and-units/scripts/uncertainty_budget.py
+  - .claude/skills/uncertainty-and-units
+  - .claude/skills/uncertainty-and-units/LICENSE.md
+  - .claude/skills/uncertainty-and-units/SKILL.md
+  - .claude/skills/uncertainty-and-units/references/domain-conversions.md
+  - .claude/skills/uncertainty-and-units/references/gum-methodology.md
+  - .claude/skills/uncertainty-and-units/references/pint-recipes.md
+  - .claude/skills/uncertainty-and-units/references/plausibility-scales.md
+  - .claude/skills/uncertainty-and-units/references/reporting-rules.md
+  - .claude/skills/uncertainty-and-units/references/review.md
+  - .claude/skills/uncertainty-and-units/references/uncertainties-recipes.md
+  - .claude/skills/uncertainty-and-units/scripts/_common.py
+  - .claude/skills/uncertainty-and-units/scripts/audit_units.py
+  - .claude/skills/uncertainty-and-units/scripts/check_plausibility.py
+  - .claude/skills/uncertainty-and-units/scripts/convert_units.py
+  - .claude/skills/uncertainty-and-units/scripts/format_result.py
+  - .claude/skills/uncertainty-and-units/scripts/propagate_uncertainty.py
+  - .claude/skills/uncertainty-and-units/scripts/uncertainty_budget.py
   deployed_file_hashes:
     .agents/skills/uncertainty-and-units/LICENSE.md: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
     .agents/skills/uncertainty-and-units/SKILL.md: sha256:caaafa079a4eaac6012717bcf705dec0417b5434f5dbd1af934a3a36ad375722
@@ -980,6 +1536,22 @@ dependencies:
     .agents/skills/uncertainty-and-units/scripts/format_result.py: sha256:a839041c3f31a67cffda00e895bfed612cbc5748e83c41da83c17ff8f7b17302
     .agents/skills/uncertainty-and-units/scripts/propagate_uncertainty.py: sha256:6c555f3fc7095ac340d11e8dd69f29f483f309b91af4b3489cd4c5ea468ceb86
     .agents/skills/uncertainty-and-units/scripts/uncertainty_budget.py: sha256:162699fd5336fca43489757a1c63e81c89deb46aefb51ceb99a24682fde14b44
+    .claude/skills/uncertainty-and-units/LICENSE.md: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+    .claude/skills/uncertainty-and-units/SKILL.md: sha256:caaafa079a4eaac6012717bcf705dec0417b5434f5dbd1af934a3a36ad375722
+    .claude/skills/uncertainty-and-units/references/domain-conversions.md: sha256:7ab73bbd69acbd23fac74ae9f3ad570a6f1501c1a5fd22998cfcd01c725441ca
+    .claude/skills/uncertainty-and-units/references/gum-methodology.md: sha256:def9b0ac9ff3d2912922d121062559b22ff3ec36aed94e183eef3338b4e0430f
+    .claude/skills/uncertainty-and-units/references/pint-recipes.md: sha256:9fbc1bc7b12267777a0359bf252e52415e6e1683cd8c4c3a6582ddca6cd51baa
+    .claude/skills/uncertainty-and-units/references/plausibility-scales.md: sha256:b9ef8acbc0ff6948ec7dca027cd31b7d73d2157b18bcf0c8e92d60c0029e8131
+    .claude/skills/uncertainty-and-units/references/reporting-rules.md: sha256:8d302b26e0792b866d3249955250e9132c09337639abb8cf36ac3f5cdaf4648e
+    .claude/skills/uncertainty-and-units/references/review.md: sha256:59c605f037739927495f0323246168abf9cd2bae5511b1566bb13e775bf00868
+    .claude/skills/uncertainty-and-units/references/uncertainties-recipes.md: sha256:2125796d070c4b13ed007e6d8f498c69698a1ce4917ece4cdda32a887dd7c214
+    .claude/skills/uncertainty-and-units/scripts/_common.py: sha256:9d6b9ecabf92759a5d9f017ae3174673f827328b76cde238d07089f2d99c9323
+    .claude/skills/uncertainty-and-units/scripts/audit_units.py: sha256:2b891065c8b801f4a16b8dca2b73a6348c3ecf3fc88569936ded5e7f86a1e429
+    .claude/skills/uncertainty-and-units/scripts/check_plausibility.py: sha256:f4c1bff54a483d08f794f205454ed03fa263008b26cee772bd04d417cc86384f
+    .claude/skills/uncertainty-and-units/scripts/convert_units.py: sha256:89a9a0aa40a8158d2a739270115778fc1415f1a3cb207a6f17be14278872473a
+    .claude/skills/uncertainty-and-units/scripts/format_result.py: sha256:a839041c3f31a67cffda00e895bfed612cbc5748e83c41da83c17ff8f7b17302
+    .claude/skills/uncertainty-and-units/scripts/propagate_uncertainty.py: sha256:6c555f3fc7095ac340d11e8dd69f29f483f309b91af4b3489cd4c5ea468ceb86
+    .claude/skills/uncertainty-and-units/scripts/uncertainty_budget.py: sha256:162699fd5336fca43489757a1c63e81c89deb46aefb51ceb99a24682fde14b44
   content_hash: sha256:03a4eb134b8e52cd0371dba0c57ddf26b30e52cca94f788e18e00f723842882c
   carried_licenses:
   - path: LICENSE.md
@@ -1006,6 +1578,18 @@ dependencies:
   - .agents/skills/apm-usage/package-authoring.md
   - .agents/skills/apm-usage/troubleshooting.md
   - .agents/skills/apm-usage/workflow.md
+  - .claude/agents/apm-expert.md
+  - .claude/skills/apm-usage
+  - .claude/skills/apm-usage/LICENSE
+  - .claude/skills/apm-usage/SKILL.md
+  - .claude/skills/apm-usage/authentication.md
+  - .claude/skills/apm-usage/commands.md
+  - .claude/skills/apm-usage/dependencies.md
+  - .claude/skills/apm-usage/governance.md
+  - .claude/skills/apm-usage/installation.md
+  - .claude/skills/apm-usage/package-authoring.md
+  - .claude/skills/apm-usage/troubleshooting.md
+  - .claude/skills/apm-usage/workflow.md
   - .github/agents/apm-expert.agent.md
   deployed_file_hashes:
     .agents/skills/apm-usage/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
@@ -1018,6 +1602,17 @@ dependencies:
     .agents/skills/apm-usage/package-authoring.md: sha256:3aa51296a70099a81feed7447ac21bc82dceb79b8bdf18ce547fd4667691ea29
     .agents/skills/apm-usage/troubleshooting.md: sha256:dae797b388dcb591c2276e8d2c07aee2a5313c5188aae15c4486bb7fee4065cd
     .agents/skills/apm-usage/workflow.md: sha256:1bbb710fa9fd710aa2258aea52f6d905c6a2b3d366a1fdc723b028b4bfd2dbae
+    .claude/agents/apm-expert.md: sha256:e710ff88b7e4a96b55cb6a636bdc256b0b255492a87b3a5b008112d01ca441e5
+    .claude/skills/apm-usage/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+    .claude/skills/apm-usage/SKILL.md: sha256:715b6d3497d5ca30f4751463091b8ff7cd85dc51e375d2176aea8f0867081c38
+    .claude/skills/apm-usage/authentication.md: sha256:96a12c079ca1bcda3e06da3c2171c4dc897f185116b65c5953003524e582330e
+    .claude/skills/apm-usage/commands.md: sha256:d37472aba7fc3ffc7e5fe7c6ceda2bfaf760bb6a5f39411d3537fad4c07d55c6
+    .claude/skills/apm-usage/dependencies.md: sha256:677279e74665bcffc8fe4a5bc9290a38bd26a24534952ef1aa5e01858fc0de32
+    .claude/skills/apm-usage/governance.md: sha256:7489356994e05d984348af6b37504b40971a80dcccde12c25cf2398926ea1aeb
+    .claude/skills/apm-usage/installation.md: sha256:a8d33ceeb41626d809ed07e0cdd16ba74f0510b5842bab64b7f6dc3e3fdb1057
+    .claude/skills/apm-usage/package-authoring.md: sha256:3aa51296a70099a81feed7447ac21bc82dceb79b8bdf18ce547fd4667691ea29
+    .claude/skills/apm-usage/troubleshooting.md: sha256:dae797b388dcb591c2276e8d2c07aee2a5313c5188aae15c4486bb7fee4065cd
+    .claude/skills/apm-usage/workflow.md: sha256:1bbb710fa9fd710aa2258aea52f6d905c6a2b3d366a1fdc723b028b4bfd2dbae
     .github/agents/apm-expert.agent.md: sha256:aecc7ce509b98322b8391b96f813234b6584c4889f5b6da8c5e9f230f07f643e
   content_hash: sha256:48d1efb200892808001a09321e78e8f6f02696738dd1b603ada5a7d85df0b893
   declared_license: Apache-2.0
@@ -1057,6 +1652,24 @@ dependencies:
   - .agents/skills/swiftui-pro/references/resizability.md
   - .agents/skills/swiftui-pro/references/swift.md
   - .agents/skills/swiftui-pro/references/views.md
+  - .claude/skills/swiftui-pro
+  - .claude/skills/swiftui-pro/LICENSE
+  - .claude/skills/swiftui-pro/SKILL.md
+  - .claude/skills/swiftui-pro/agents/openai.yaml
+  - .claude/skills/swiftui-pro/assets/swiftui-pro-icon.png
+  - .claude/skills/swiftui-pro/assets/swiftui-pro-icon.svg
+  - .claude/skills/swiftui-pro/references/accessibility.md
+  - .claude/skills/swiftui-pro/references/api.md
+  - .claude/skills/swiftui-pro/references/data.md
+  - .claude/skills/swiftui-pro/references/design.md
+  - .claude/skills/swiftui-pro/references/hygiene.md
+  - .claude/skills/swiftui-pro/references/localization.md
+  - .claude/skills/swiftui-pro/references/navigation.md
+  - .claude/skills/swiftui-pro/references/performance-plus.md
+  - .claude/skills/swiftui-pro/references/performance.md
+  - .claude/skills/swiftui-pro/references/resizability.md
+  - .claude/skills/swiftui-pro/references/swift.md
+  - .claude/skills/swiftui-pro/references/views.md
   deployed_file_hashes:
     .agents/skills/swiftui-pro/LICENSE: sha256:b9b479e6df9f27cbc8e7abe91f771b396f3f0fa114d070c7c0b02c820c6b74dc
     .agents/skills/swiftui-pro/SKILL.md: sha256:fc62139e262bd364cbbcab9b9f97557cd3fd6d2d4f73c4fab039d562fc324643
@@ -1075,12 +1688,3053 @@ dependencies:
     .agents/skills/swiftui-pro/references/resizability.md: sha256:2e1a88a675fe2eaf326fb1a50fafae4123725e6b4278c311c875335651a60226
     .agents/skills/swiftui-pro/references/swift.md: sha256:fda431d8d1cc58bddc38a2075d5818b3d41df9b69886e8b1f6e0370ba1f9f773
     .agents/skills/swiftui-pro/references/views.md: sha256:e9c7ce9ef17e23b713a2565ee9d7f5db11e036adbae1a6b9c14d21d8b3dddce7
+    .claude/skills/swiftui-pro/LICENSE: sha256:b9b479e6df9f27cbc8e7abe91f771b396f3f0fa114d070c7c0b02c820c6b74dc
+    .claude/skills/swiftui-pro/SKILL.md: sha256:fc62139e262bd364cbbcab9b9f97557cd3fd6d2d4f73c4fab039d562fc324643
+    .claude/skills/swiftui-pro/agents/openai.yaml: sha256:429c39b71692d4dc86e2b616f28b7e7f56207361c5b5a0b06df4746af96d5fa3
+    .claude/skills/swiftui-pro/assets/swiftui-pro-icon.png: sha256:51a28a5834e6d251def3c562712db1e2124e6d67b62be89fe4c1ca628e37a70a
+    .claude/skills/swiftui-pro/assets/swiftui-pro-icon.svg: sha256:a15c0a3030f08ffcc442aed9b7f2f19840877e43f980ad4dfdef515e9aeb44b3
+    .claude/skills/swiftui-pro/references/accessibility.md: sha256:46f865d3e5cf63f4394e8d55628e06897bf9eec7409d69331931225eac69a198
+    .claude/skills/swiftui-pro/references/api.md: sha256:a12fb9dcc02093b560dd82e2882556d7cd2d6652edc0006eb24ebc14bc669448
+    .claude/skills/swiftui-pro/references/data.md: sha256:291a81fb0fc1befebcafe576d9e35cc8d47bb4d63baef50f6f2292300be797dd
+    .claude/skills/swiftui-pro/references/design.md: sha256:8f2d05504e4d51dc2a0d91d2b0a580457cd98d0145826e4c0bc35dc67f006793
+    .claude/skills/swiftui-pro/references/hygiene.md: sha256:18c945717a842912180c218c10e7e76b496c11a87a77c1be65a504c70850877c
+    .claude/skills/swiftui-pro/references/localization.md: sha256:54f1d15bd8f726409a72622964005d2732148da614dc022bf7729f68ab246571
+    .claude/skills/swiftui-pro/references/navigation.md: sha256:24b95bbaa01970ff0a6625a7a201d81191ab1746dbe317bd7583d1f3f7ce53a3
+    .claude/skills/swiftui-pro/references/performance-plus.md: sha256:b7c77ac07548f9f8b6440daab607b0fa22796fc498ca644e3fa9890ee7912068
+    .claude/skills/swiftui-pro/references/performance.md: sha256:82ee00cc74109dd7e6296dc872d410742a8584ad6d0bc4ae902fad0220392e38
+    .claude/skills/swiftui-pro/references/resizability.md: sha256:2e1a88a675fe2eaf326fb1a50fafae4123725e6b4278c311c875335651a60226
+    .claude/skills/swiftui-pro/references/swift.md: sha256:fda431d8d1cc58bddc38a2075d5818b3d41df9b69886e8b1f6e0370ba1f9f773
+    .claude/skills/swiftui-pro/references/views.md: sha256:e9c7ce9ef17e23b713a2565ee9d7f5db11e036adbae1a6b9c14d21d8b3dddce7
   content_hash: sha256:771a8656c998b7c7bc37963d2ebc30f939f45d7917e72400f81ccd1df595d87b
   carried_licenses:
   - path: LICENSE
     source: LICENSE
     hash: sha256:b9b479e6df9f27cbc8e7abe91f771b396f3f0fa114d070c7c0b02c820c6b74dc
 deployments:
+- kind: project-relative
+  target: claude
+  value: .claude/agents/apm-expert.md
+  runtime: null
+  scope: project
+  owners:
+  - microsoft/apm/packages/apm-guide
+  active_owner: microsoft/apm/packages/apm-guide
+  content_hash: sha256:e710ff88b7e4a96b55cb6a636bdc256b0b255492a87b3a5b008112d01ca441e5
+- kind: project-relative
+  target: claude
+  value: .claude/skills/animate
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/animate-expo
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/animate-expo/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/animate-expo/RECIPES.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:31373774c7eef1d3d9f366b638fa2b722f9c730a98e292cda1aa7df2c2b39a56
+- kind: project-relative
+  target: claude
+  value: .claude/skills/animate-expo/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:67e5d2ebe23b3edf52ce9d399532f2ead2bd7eff127919dd1c3bbe489b04dd4d
+- kind: project-relative
+  target: claude
+  value: .claude/skills/animate/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/animate/RECIPES.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:129cddcba35dedacd307ef2de7f2c71e6d23efd9c1756dde44168241207581f9
+- kind: project-relative
+  target: claude
+  value: .claude/skills/animate/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:4ce49ea635ec175b45552bae070ea07b2d6aa5367047994250c1c095b71c8585
+- kind: project-relative
+  target: claude
+  value: .claude/skills/animation-performance
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/animation-performance/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/animation-performance/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:6481e7a611b54c0d1d229ac3ac516c05648e63aa79de88c0a1bdc5ae2666ab80
+- kind: project-relative
+  target: claude
+  value: .claude/skills/animation-vocabulary
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/animation-vocabulary/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/animation-vocabulary/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:42df33f1583483cc441fcd76693b3399148602705d2e9b8a26665d6b1951cd0b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/apm-usage
+  runtime: null
+  scope: project
+  owners:
+  - microsoft/apm/packages/apm-guide
+  active_owner: microsoft/apm/packages/apm-guide
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/apm-usage/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - microsoft/apm/packages/apm-guide
+  active_owner: microsoft/apm/packages/apm-guide
+  content_hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+- kind: project-relative
+  target: claude
+  value: .claude/skills/apm-usage/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - microsoft/apm/packages/apm-guide
+  active_owner: microsoft/apm/packages/apm-guide
+  content_hash: sha256:715b6d3497d5ca30f4751463091b8ff7cd85dc51e375d2176aea8f0867081c38
+- kind: project-relative
+  target: claude
+  value: .claude/skills/apm-usage/authentication.md
+  runtime: null
+  scope: project
+  owners:
+  - microsoft/apm/packages/apm-guide
+  active_owner: microsoft/apm/packages/apm-guide
+  content_hash: sha256:96a12c079ca1bcda3e06da3c2171c4dc897f185116b65c5953003524e582330e
+- kind: project-relative
+  target: claude
+  value: .claude/skills/apm-usage/commands.md
+  runtime: null
+  scope: project
+  owners:
+  - microsoft/apm/packages/apm-guide
+  active_owner: microsoft/apm/packages/apm-guide
+  content_hash: sha256:d37472aba7fc3ffc7e5fe7c6ceda2bfaf760bb6a5f39411d3537fad4c07d55c6
+- kind: project-relative
+  target: claude
+  value: .claude/skills/apm-usage/dependencies.md
+  runtime: null
+  scope: project
+  owners:
+  - microsoft/apm/packages/apm-guide
+  active_owner: microsoft/apm/packages/apm-guide
+  content_hash: sha256:677279e74665bcffc8fe4a5bc9290a38bd26a24534952ef1aa5e01858fc0de32
+- kind: project-relative
+  target: claude
+  value: .claude/skills/apm-usage/governance.md
+  runtime: null
+  scope: project
+  owners:
+  - microsoft/apm/packages/apm-guide
+  active_owner: microsoft/apm/packages/apm-guide
+  content_hash: sha256:7489356994e05d984348af6b37504b40971a80dcccde12c25cf2398926ea1aeb
+- kind: project-relative
+  target: claude
+  value: .claude/skills/apm-usage/installation.md
+  runtime: null
+  scope: project
+  owners:
+  - microsoft/apm/packages/apm-guide
+  active_owner: microsoft/apm/packages/apm-guide
+  content_hash: sha256:a8d33ceeb41626d809ed07e0cdd16ba74f0510b5842bab64b7f6dc3e3fdb1057
+- kind: project-relative
+  target: claude
+  value: .claude/skills/apm-usage/package-authoring.md
+  runtime: null
+  scope: project
+  owners:
+  - microsoft/apm/packages/apm-guide
+  active_owner: microsoft/apm/packages/apm-guide
+  content_hash: sha256:3aa51296a70099a81feed7447ac21bc82dceb79b8bdf18ce547fd4667691ea29
+- kind: project-relative
+  target: claude
+  value: .claude/skills/apm-usage/troubleshooting.md
+  runtime: null
+  scope: project
+  owners:
+  - microsoft/apm/packages/apm-guide
+  active_owner: microsoft/apm/packages/apm-guide
+  content_hash: sha256:dae797b388dcb591c2276e8d2c07aee2a5313c5188aae15c4486bb7fee4065cd
+- kind: project-relative
+  target: claude
+  value: .claude/skills/apm-usage/workflow.md
+  runtime: null
+  scope: project
+  owners:
+  - microsoft/apm/packages/apm-guide
+  active_owner: microsoft/apm/packages/apm-guide
+  content_hash: sha256:1bbb710fa9fd710aa2258aea52f6d905c6a2b3d366a1fdc723b028b4bfd2dbae
+- kind: project-relative
+  target: claude
+  value: .claude/skills/apple-design
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/apple-design/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/apple-design/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:7fbacf928637e136da6d475358d0639667a3637ba772f03f8e815bb4c0b86946
+- kind: project-relative
+  target: claude
+  value: .claude/skills/ask-emil
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/ask-emil/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/ask-emil/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:b14d6fec27af1ce59e48c5444520c08abc3ae90e93e1843e19ca382512ac6233
+- kind: project-relative
+  target: claude
+  value: .claude/skills/ask-sonner
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/ask-sonner/API.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:0e0c44a4a28c5f2ceaefc5fb215bf75febe29166066dd502fc7a47ef390c0593
+- kind: project-relative
+  target: claude
+  value: .claude/skills/ask-sonner/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/ask-sonner/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:4350ebfef0437875de80cc989059900b21ad621ea09f4709cc2917e7dee82d46
+- kind: project-relative
+  target: claude
+  value: .claude/skills/astropy
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/astropy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/astropy
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/astropy/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/astropy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/astropy
+  content_hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+- kind: project-relative
+  target: claude
+  value: .claude/skills/astropy/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/astropy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/astropy
+  content_hash: sha256:2f9d43ae65766a9715112e3b56cb83fb9c12e4e8b6356c0c4c22131c6cfa536f
+- kind: project-relative
+  target: claude
+  value: .claude/skills/astropy/references/coordinates.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/astropy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/astropy
+  content_hash: sha256:2773d6f4086c287436a4b5a4100fd74a951a1688b09cd307bd2afc2945cc27fb
+- kind: project-relative
+  target: claude
+  value: .claude/skills/astropy/references/cosmology.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/astropy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/astropy
+  content_hash: sha256:71b7e19b9861147480f5a62a34e692d4caf90cfd0ab4bd1fcca765a9cbb6001f
+- kind: project-relative
+  target: claude
+  value: .claude/skills/astropy/references/fits.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/astropy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/astropy
+  content_hash: sha256:27ee0335641eadc71a62551d7d58d0cb2b5b651b4b4dbbfca42a40f78be4e836
+- kind: project-relative
+  target: claude
+  value: .claude/skills/astropy/references/review.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/astropy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/astropy
+  content_hash: sha256:d508fe2c8f2969a3aecfd615088b06159b2f653c4b378f1e7bfc83d76db75986
+- kind: project-relative
+  target: claude
+  value: .claude/skills/astropy/references/tables.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/astropy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/astropy
+  content_hash: sha256:b2cc2a568ca4b0d514346d1db5b2e8d704fbd181cb56dc1b1edae86fb9c06dae
+- kind: project-relative
+  target: claude
+  value: .claude/skills/astropy/references/time.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/astropy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/astropy
+  content_hash: sha256:4741498365348fd65fda0ff8ddcb57572cd3e5e7d5ff96f965f6567667b8b987
+- kind: project-relative
+  target: claude
+  value: .claude/skills/astropy/references/units.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/astropy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/astropy
+  content_hash: sha256:1df6212fab813f85dd6788551f474a68103ee694051d89194cfe8a09e90a88b0
+- kind: project-relative
+  target: claude
+  value: .claude/skills/astropy/references/wcs_and_other_modules.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/astropy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/astropy
+  content_hash: sha256:5201dfc5450a4648a3c550cf58444f209bcff9b082ece4354e3dbf9becb13cc8
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-build
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-build
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-build
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-build/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-build
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-build
+  content_hash: sha256:1deacd2e90d0a75c5e5472ce62bd07c18a540cc2d14cd5d004fb84b308ee4c45
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-build/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-build
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-build
+  content_hash: sha256:3bb2722342ec6f381bd890821a08889744953b993709f5d3d59f626593bdd5d1
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-build/agents/openai.yaml
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-build
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-build
+  content_hash: sha256:96e99818d5f86292fe642001556368cedfb4e9f51d03269970cdf1207c49a00d
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-build/skills/build-debugging.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-build
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-build
+  content_hash: sha256:0b8bec1446ac0320c327657734966797d921cd6387fd861aae80186cae60f635
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-build/skills/build-performance.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-build
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-build
+  content_hash: sha256:a1b45ecf8a23a3a29e4455bc8e4ddff1c81a896b7343d1063d380e8aa40c2aa0
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-build/skills/lldb-ref.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-build
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-build
+  content_hash: sha256:4327b81f892f5335a2aacec36f271c36443a5891ebdd79c375f32eaa9a2d5aee
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-build/skills/lldb.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-build
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-build
+  content_hash: sha256:3e6a25a41ef0fdae1818c30bb9c30b35a2cdc19cd985b02f68525e0c0df7a454
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-build/skills/xcode-debugging.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-build
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-build
+  content_hash: sha256:bd337e5ee733ac0b783d2fb69a6067500f90981b2a5f5751760e533efc8add1f
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-concurrency
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-concurrency
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-concurrency
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-concurrency/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-concurrency
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-concurrency
+  content_hash: sha256:1deacd2e90d0a75c5e5472ce62bd07c18a540cc2d14cd5d004fb84b308ee4c45
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-concurrency/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-concurrency
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-concurrency
+  content_hash: sha256:d6aecfb4a45a1bb5f9d37004947dffe953575f2837eaf359a86bd5bb01efc580
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-concurrency/agents/openai.yaml
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-concurrency
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-concurrency
+  content_hash: sha256:c7a07d77bdc9607d9d8106210d91ee8a1de3a861879e057fc6b00a0bfd94ea50
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-concurrency/skills/assume-isolated.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-concurrency
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-concurrency
+  content_hash: sha256:306347c6dc3edd2db34ce8c6025a2512dff3808d5a047d70062679efe681c847
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-concurrency/skills/concurrency-profiling.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-concurrency
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-concurrency
+  content_hash: sha256:0a76b48a6e7ed09e7de0b829ed1b99bbb8fffd46aaa19d4d9e4a2464ccb5f11e
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-concurrency/skills/isolation-inheritance-diag.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-concurrency
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-concurrency
+  content_hash: sha256:16de0106f20fa48a951376330822c8335cb85f5a2600325dfa16b2acdae1cd68
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-concurrency/skills/swift-concurrency-ref.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-concurrency
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-concurrency
+  content_hash: sha256:71908c9c3045d87aa5cfb1b789b1e57d310b990a449ef6df9cbc49980b5c1822
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-concurrency/skills/swift-concurrency.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-concurrency
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-concurrency
+  content_hash: sha256:433505a6ba254777711ea5e2ac7a4658e0442c6b658528727481077c969cf3f1
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-concurrency/skills/synchronization.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-concurrency
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-concurrency
+  content_hash: sha256:b89fc180fa7b0ce0d622127f86f48659bfaf960bf77439c9527eac4a2a3c3b73
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-graphics
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-graphics/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  content_hash: sha256:1deacd2e90d0a75c5e5472ce62bd07c18a540cc2d14cd5d004fb84b308ee4c45
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-graphics/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  content_hash: sha256:360b2eaae65a8118d1a44d50e0e163e879640211aca85ddf47acf015e743b647
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-graphics/agents/openai.yaml
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  content_hash: sha256:166b72986c7677eb47f5768f34cfb679740264df514834858a7a1be47fd0ea16
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-graphics/skills/display-performance.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  content_hash: sha256:cc8886b03bee969606b57ecc3b6c542fe212e707e719830ff6c020e1499c8ac1
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-graphics/skills/hdr-color-ref.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  content_hash: sha256:6ae30c0a8e1e68cce8d4e93c3bc4f0a3611bbb50a3627afbd5ec0577d40f8436
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-graphics/skills/metal-migration-diag.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  content_hash: sha256:27fadb8c2b6a048f67d132b3c83575755a548a0ff8450d7ba66061b632e614a4
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-graphics/skills/metal-migration-ref.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  content_hash: sha256:9db070a885bcce6a69150f390ee0bf659abfbfa9158ce2ac4989265c2b682aea
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-graphics/skills/metal-migration.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  content_hash: sha256:8c952a020371fcd4fbba052dbf253175a8d8286230126a1003487e7cf20afd2f
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-graphics/skills/realitykit-diag.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  content_hash: sha256:11416296a2a2485c44ef1a7b81fb51e3aee35992ec3899435568ec8b91c533ad
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-graphics/skills/realitykit-ref.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  content_hash: sha256:0aa0beed5a998f22c96401d916e0429e2d331c02c4631a535066b6a704a5a9b9
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-graphics/skills/realitykit.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  content_hash: sha256:6cf1892d91af8fdebe5f0266490c310997afa9a826274fe532023c2cf99181bc
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-graphics/skills/resizable-rendering.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  content_hash: sha256:236358e9017e7a7dffa77ec31a1081975cd1be75eb01b0174a393b8980e5a266
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-graphics/skills/scenekit-ref.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  content_hash: sha256:ea47499ea789a6272bd636344133fba0469d453fe4bf69b943cbe0815b6cea76
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-graphics/skills/scenekit.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  content_hash: sha256:add04f51db29f5eac21a3b1acede8efb4a9de828379a712d06c8776aec80695f
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-graphics/skills/usdkit.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-graphics
+  content_hash: sha256:930ebb3f7709d28304d36accc348b97c679fce3f4a907dd7674793165d3e62a6
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-performance
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-performance/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  content_hash: sha256:1deacd2e90d0a75c5e5472ce62bd07c18a540cc2d14cd5d004fb84b308ee4c45
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-performance/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  content_hash: sha256:eaf89e33019be40c7e5ee5a3a9eaf838604eb6aecb4ee66cabaa45ae0c18b640
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-performance/agents/openai.yaml
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  content_hash: sha256:4a60019ff7ef756929cec55444c5ed8bd3e58019bedd8b2c61cfbf54c38ccf95
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-performance/skills/app-launch.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  content_hash: sha256:1a43353c6b2527f7ff0f38aa73f2f5d4827e245fa088f472285f6eecf715c7c9
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-performance/skills/energy-diag.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  content_hash: sha256:b7025b0350f8b3a85c22a4878b2c3e77aabd501dee504e37feded1ccebc548df
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-performance/skills/energy-ref.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  content_hash: sha256:4d3383cc5df7ba1d9e6799fa9f361873e0860370c7b7eeb6c5a272886a9cbfb0
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-performance/skills/energy.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  content_hash: sha256:98009eff47637f56788252b5e9cf9532534dce4c1c194e46e5e0384fbc98002a
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-performance/skills/hang-diagnostics.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  content_hash: sha256:46439f996e0a86cb7b18d015b24449142b4f043dff4a2dc789340209f374a175
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-performance/skills/memory-debugging.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  content_hash: sha256:131471392a390b1e7e17ade71d8c327c18fc038aecf81997ab65aca26625f555
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-performance/skills/metrickit-ref.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  content_hash: sha256:76ba8b47d6cc141fb833e0b35815197fa2e6296396edb46e930bf39b34243d82
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-performance/skills/objc-block-retain-cycles.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  content_hash: sha256:3290e13e3fad7cd86471b98d62b5b2d2e0dd127de99f827fdf8957d953932816
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-performance/skills/performance-profiling.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  content_hash: sha256:c67e249af1f275c872936bdd1894f2cf6b1988bdc0c27bbc21d8e287bec1f790
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-performance/skills/swift-performance.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  content_hash: sha256:627729c6379e6be8b52e8b0a0d1508a5ce5f2c7add197bf6042b6ff7d1011f4f
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-performance/skills/trace-comparison.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  content_hash: sha256:4c6d073a78defe36c7e9e3742e985ad28aa4875118351cb767e3526e742a3ed2
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-performance/skills/xctrace-ref.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-performance
+  content_hash: sha256:c3aced617449a7e171b3b549f15a428e35a50bb1d99417b65ee7e89888ec3fe6
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swift
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swift
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swift
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swift/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swift
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swift
+  content_hash: sha256:1deacd2e90d0a75c5e5472ce62bd07c18a540cc2d14cd5d004fb84b308ee4c45
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swift/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swift
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swift
+  content_hash: sha256:10f491bc2bee94b07fb70ec4c0d1edf387ac2c9f084dbdc7ca4b7e5bcd0496ac
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swift/agents/openai.yaml
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swift
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swift
+  content_hash: sha256:d546f7fba385d215843211a0c81a05dcd7241cd9c8b461e5c5b049b3bd9cf3ad
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swift/skills/deep-link-debugging.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swift
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swift
+  content_hash: sha256:127073dafc07256a7f2f7909f97140091d44289f262f429b1fe1ba2e02efd9ae
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swift/skills/ownership-conventions.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swift
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swift
+  content_hash: sha256:9862ef47c74946768b5a43bff390046097dacd0677d4f1bffc40d88de3bbce7c
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swift/skills/swift-modern.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swift
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swift
+  content_hash: sha256:87899931b3b72a327ba041e6063cbbd7ae10a685180a3367d3d4bbbdacaa6002
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swift/skills/transferable-ref.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swift
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swift
+  content_hash: sha256:1d7513b691901c59ffdfec831ed41502cf70d73b1b521f8c74b3e4683ced6885
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swift/skills/tvos.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swift
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swift
+  content_hash: sha256:5b2560000b76939fcdd2fd9e9daa74700735fd5f0ee4eee386d8efb03a370547
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swiftui
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swiftui/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  content_hash: sha256:1deacd2e90d0a75c5e5472ce62bd07c18a540cc2d14cd5d004fb84b308ee4c45
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swiftui/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  content_hash: sha256:20ac32c78ac7eb1beb6afb951f30954879e73bcfd4bbb870d2d98774b6a98526
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swiftui/agents/openai.yaml
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  content_hash: sha256:f336b53d7b1aa27e7804d7edd05f7dac346b05f709f642ae58f1e3703d994ff3
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swiftui/skills/26-ref.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  content_hash: sha256:d23ebf2cb340b7f506c85c6bccb821a9001eda4e347e27183b5dca1a4630065b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swiftui/skills/animation-ref.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  content_hash: sha256:55086e4afcbd130ed586c60f584c4f7dc3cf1a4fabfe8e638f2029398eb6806d
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swiftui/skills/architecture.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  content_hash: sha256:1d2814e299bfc9e788d7ae143a37ae8401229b50599356ff836a20a3dfdab798
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swiftui/skills/containers-ref.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  content_hash: sha256:f623644b1d16c3ffd788c6fcb4d8e83dfbc8ed40d5e484588ce0c8e63c9b1db7
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swiftui/skills/debugging-diag.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  content_hash: sha256:9ae386529c73501d00e6a516e3775df2a9b338014ce8152234ba526b57fddea8
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swiftui/skills/debugging.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  content_hash: sha256:defd9b3d0b17641b82d06c95caac62e00c77d5df3b2d1b04a413f6abed18f650
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swiftui/skills/gestures.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  content_hash: sha256:7e5afbb887366ac766ba29787dd8a26bb1ac7b1eba999a0f96216ce3936395c1
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swiftui/skills/hot-reload.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  content_hash: sha256:3bd4d7c349b11ff336e7d47e34cd3e79cd6aad54c2bc70aff51291fc2e39f256
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swiftui/skills/iphone-duo.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  content_hash: sha256:10802f223a955e3bc9331183f60313a6ae0729d20b6adb17ecaa3a35817ea95f
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swiftui/skills/layout-ref.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  content_hash: sha256:107af10b52ec27f8cf81f08ce0d8eb4cde23b20d779083c4412b9f8648f75e60
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swiftui/skills/layout.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  content_hash: sha256:845afb0bc7f985cf125a306a2e4ef954bf09b96344c1aec7d792f73e51efadd2
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swiftui/skills/nav-diag.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  content_hash: sha256:8a06aad1b7c71f4b38b476e737a13bb73debfdb06176d8c183f0401d88c6a4ce
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swiftui/skills/nav-ref.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  content_hash: sha256:e1d9e3e9ff67bf577a2ba940d55049475fc60bdaa613878884942dbe7195dd01
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swiftui/skills/nav.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  content_hash: sha256:61317e4d6f9122da6cef2b0292de6026a6206aaaea8eed89e274119d9ce2d8c5
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swiftui/skills/presentations.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  content_hash: sha256:07bd525aa183d5fa8cd878c8131ed71f977cb4d14cecb65736acc6be25fbfb94
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swiftui/skills/previews-ref.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  content_hash: sha256:27ef717036f669ae240ec23de74e8b879e81d84c524df5cea5d7e42ce90bf27f
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swiftui/skills/previews.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  content_hash: sha256:019fc3563051f5ed33426f6dd7a2038008e7508c46d5a8a63d78d37384306450
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swiftui/skills/search-ref.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  content_hash: sha256:be50ca8d30355d5d3581b1d06a50bfac8d3c8d6f11f63630aeeed30d0ef742a9
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swiftui/skills/swiftui-performance.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  content_hash: sha256:9d2533679a94a40bb35c00cc8664db253151977face2262bbaac03ea847de937
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-swiftui/skills/toolbars.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-swiftui
+  content_hash: sha256:82376f1312213f1e7ea26e3f5fe41f7097f9581ab82e0e8f276cd7a36b31ea25
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-testing
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-testing
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-testing
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-testing/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-testing
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-testing
+  content_hash: sha256:1deacd2e90d0a75c5e5472ce62bd07c18a540cc2d14cd5d004fb84b308ee4c45
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-testing/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-testing
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-testing
+  content_hash: sha256:9d8da22e245ca9358d91021b315ec790e1ca9a2f927ec21deaa8a88ed6b84b2f
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-testing/agents/openai.yaml
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-testing
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-testing
+  content_hash: sha256:6b3dbef24aab2d373ec23df682e9534eef7960af037bc859685d87fec4ff7e37
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-testing/skills/swift-testing.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-testing
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-testing
+  content_hash: sha256:ba6b0dbc6ec2a23829be5cee7582d5f937a54844915abbaa549fd1448456878e
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-testing/skills/testing-async.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-testing
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-testing
+  content_hash: sha256:5aab5baf5db94620dbd8ff2d11220eb714a6eac5f43f867061041ec94fc099f4
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-testing/skills/ui-recording.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-testing
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-testing
+  content_hash: sha256:278bbd26241edc645653b12a0e6399ad4ae01757c39f95dca308e6060b37155f
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-testing/skills/ui-testing.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-testing
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-testing
+  content_hash: sha256:12887db94de9196eca072b8646f60983831010807f517f2b01a26e73db122a5a
+- kind: project-relative
+  target: claude
+  value: .claude/skills/axiom-testing/skills/xctest-automation.md
+  runtime: null
+  scope: project
+  owners:
+  - charleswiltgen/axiom/axiom-codex/skills/axiom-testing
+  active_owner: charleswiltgen/axiom/axiom-codex/skills/axiom-testing
+  content_hash: sha256:42c89fceab32c5cefb25329c1bdc557e60836f92c025087f227a6637990a5ad9
+- kind: project-relative
+  target: claude
+  value: .claude/skills/break-ui
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/break-ui/CATALOG.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:80522dcc81039bf317bce5adcb7b499e9d9da3c98952abb4dfb34ba6c1c32360
+- kind: project-relative
+  target: claude
+  value: .claude/skills/break-ui/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/break-ui/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:fb126d176f3b6bf7dfe71f2ae6620ab3dd81e6282c672a1801720055addfce18
+- kind: project-relative
+  target: claude
+  value: .claude/skills/choreograph
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/choreograph/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/choreograph/RECIPES.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:c256ff760f42d905b19f97becd2c0caaf40a95b41b49770c973281374c9600cf
+- kind: project-relative
+  target: claude
+  value: .claude/skills/choreograph/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:0a6802bb2fd5a3993842d48332b8ab56ae5bab369ffa8700f85f6fcff56b8478
+- kind: project-relative
+  target: claude
+  value: .claude/skills/emil-design-eng
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/emil-design-eng/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/emil-design-eng/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:cdbfe467e6c9a4940c3a19e795cecf1ba659378d7412e06c245c6ae49da47da6
+- kind: project-relative
+  target: claude
+  value: .claude/skills/experimental-design
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/experimental-design
+  active_owner: k-dense-ai/scientific-agent-skills/skills/experimental-design
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/experimental-design/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/experimental-design
+  active_owner: k-dense-ai/scientific-agent-skills/skills/experimental-design
+  content_hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+- kind: project-relative
+  target: claude
+  value: .claude/skills/experimental-design/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/experimental-design
+  active_owner: k-dense-ai/scientific-agent-skills/skills/experimental-design
+  content_hash: sha256:db2de0f3d29b7729776a91e923c9c83801298f5ad8e88fe44570045fbefcc248
+- kind: project-relative
+  target: claude
+  value: .claude/skills/experimental-design/references/design_types.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/experimental-design
+  active_owner: k-dense-ai/scientific-agent-skills/skills/experimental-design
+  content_hash: sha256:1f36f14160bc9895773a2922402869202866410c9130f2b32c5a54e5f5a6e71b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/experimental-design/references/factorial_and_doe.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/experimental-design
+  active_owner: k-dense-ai/scientific-agent-skills/skills/experimental-design
+  content_hash: sha256:a59fa2279c439c096a66955b4923ad68c00d6046570665e6f6d36e807fa1de63
+- kind: project-relative
+  target: claude
+  value: .claude/skills/experimental-design/references/randomization_and_blocking.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/experimental-design
+  active_owner: k-dense-ai/scientific-agent-skills/skills/experimental-design
+  content_hash: sha256:fabcfae913397fb8c3018b959b67ddf8fe47322b40cbf4155d898fa11738e9ae
+- kind: project-relative
+  target: claude
+  value: .claude/skills/experimental-design/references/sequential_and_adaptive.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/experimental-design
+  active_owner: k-dense-ai/scientific-agent-skills/skills/experimental-design
+  content_hash: sha256:83085e2cde0942de23670d3aabb30768fb576a6aa99c2e4ac6f7790b00977051
+- kind: project-relative
+  target: claude
+  value: .claude/skills/experimental-design/scripts/doe_designs.py
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/experimental-design
+  active_owner: k-dense-ai/scientific-agent-skills/skills/experimental-design
+  content_hash: sha256:916996b5e6a5dbb9a408aa1e755a95800af70231e46d12c8c5efddb9e3e30683
+- kind: project-relative
+  target: claude
+  value: .claude/skills/experimental-design/scripts/randomization.py
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/experimental-design
+  active_owner: k-dense-ai/scientific-agent-skills/skills/experimental-design
+  content_hash: sha256:c7c2eab469618a4b27548058b924ec3f4aafaf635d3797af920b9058e700bce4
+- kind: project-relative
+  target: claude
+  value: .claude/skills/find-animation-opportunities
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/find-animation-opportunities/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/find-animation-opportunities/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:331479e0d867f90d637ef3ef1bdbbd38498d144ab493442afdfbc138abc751b4
+- kind: project-relative
+  target: claude
+  value: .claude/skills/frontend-design
+  runtime: null
+  scope: project
+  owners:
+  - anthropics/skills/skills/frontend-design
+  active_owner: anthropics/skills/skills/frontend-design
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/frontend-design/LICENSE.txt
+  runtime: null
+  scope: project
+  owners:
+  - anthropics/skills/skills/frontend-design
+  active_owner: anthropics/skills/skills/frontend-design
+  content_hash: sha256:0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594
+- kind: project-relative
+  target: claude
+  value: .claude/skills/frontend-design/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - anthropics/skills/skills/frontend-design
+  active_owner: anthropics/skills/skills/frontend-design
+  content_hash: sha256:d91970639e9f5c37682ac7ab60094d35f1c7c1f38d731bd56396563aee10c1d3
+- kind: project-relative
+  target: claude
+  value: .claude/skills/gestures
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/gestures/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/gestures/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:1928c86cce924a2a178ddd156ba5ed0f184665a1f95b549724ffb5ae703e994f
+- kind: project-relative
+  target: claude
+  value: .claude/skills/git-commit
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/git-commit
+  active_owner: github/awesome-copilot/skills/git-commit
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/git-commit/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/git-commit
+  active_owner: github/awesome-copilot/skills/git-commit
+  content_hash: sha256:e32449d23085399adc1222f7a17408b730550258e51627c153cb108ca9955823
+- kind: project-relative
+  target: claude
+  value: .claude/skills/git-commit/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/git-commit
+  active_owner: github/awesome-copilot/skills/git-commit
+  content_hash: sha256:a95bb7e996516a1c73df745b0598ba650d7161eb1da559712e8fabb5dacb7c5c
+- kind: project-relative
+  target: claude
+  value: .claude/skills/improve-animations
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/improve-animations/AUDIT.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:90312d201cd8ce7dc8add4147570cd47cdb6c901e9980951d9f7b4851b738524
+- kind: project-relative
+  target: claude
+  value: .claude/skills/improve-animations/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/improve-animations/PLAN-TEMPLATE.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:e25250c49937e183cca5bc42a057d9f5407a0cacd30d0aad1a4b6d59d7b2a844
+- kind: project-relative
+  target: claude
+  value: .claude/skills/improve-animations/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:632be90e04261192112571b05abd5708fbb846808a4a7780717ee206daa6c6f6
+- kind: project-relative
+  target: claude
+  value: .claude/skills/learn-taste
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/learn-taste/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/learn-taste/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:d624b8cd475eec24c5dc3f49b0380b56c8dab8399df11b92d7c9685aa8d4d33e
+- kind: project-relative
+  target: claude
+  value: .claude/skills/mobile-native
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/mobile-native/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/mobile-native/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:705e267bc47ea61e4c6f94d121efeebdb994055f482673b8a72f4a0dd62f1968
+- kind: project-relative
+  target: claude
+  value: .claude/skills/natural-japanese
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/natural-japanese/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:fb3dd814f7b2807de2a812446c61643cf235e731bbf8cf908c0a5962d8917121
+- kind: project-relative
+  target: claude
+  value: .claude/skills/natural-japanese/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:b8bfe51c441e6cff0dbbd3cc562d49e642aa884488585ac1d6f0ff0826d037c6
+- kind: project-relative
+  target: claude
+  value: .claude/skills/natural-japanese/assets/style-profile-template.md
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:8f27705f5a39729b4ed20f553294f4ae5b4b370e0b1eb0bdf46535137c87692e
+- kind: project-relative
+  target: claude
+  value: .claude/skills/natural-japanese/references/diagnose.md
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:2b6aa6fe17699eb9c62b45ae2c2adfc97d2f65c5e2e6415422f479c6dacad54c
+- kind: project-relative
+  target: claude
+  value: .claude/skills/natural-japanese/references/doctypes/guide.md
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:6910c2b9cef8614ae5664156cf0fdf9b00e23c380477247d91477b6917e17ca5
+- kind: project-relative
+  target: claude
+  value: .claude/skills/natural-japanese/references/doctypes/memo.md
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:2a318a8e5792032901822b5e3c6853dbfec1e54707f8110620bf5c993b9bc1ae
+- kind: project-relative
+  target: claude
+  value: .claude/skills/natural-japanese/references/doctypes/minutes.md
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:c57ab1b8cebff9b9370e6709058a58f755cda818e9dd45d6e70be0587450fb64
+- kind: project-relative
+  target: claude
+  value: .claude/skills/natural-japanese/references/doctypes/report.md
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:1d5aba2507581c5c945578783411f47a1afb5d11de82136751fbb7d48d6d763d
+- kind: project-relative
+  target: claude
+  value: .claude/skills/natural-japanese/references/doctypes/slide.md
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:628b4e46620a1b7606070fcf4840795f43ecbe029f81a6f76e61b6e00cea199c
+- kind: project-relative
+  target: claude
+  value: .claude/skills/natural-japanese/references/manual-checklist.md
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:5b47290aee250991184363225fd55eb2d8d42729aca30d17558b8404a150eab4
+- kind: project-relative
+  target: claude
+  value: .claude/skills/natural-japanese/scripts/calibrate.py
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:ec0f52c5590c528660b150d519c388b5862f9b4a120ebdf25411811993672131
+- kind: project-relative
+  target: claude
+  value: .claude/skills/natural-japanese/scripts/calques.py
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:e3118180f49f9ddc77ad3013256fd067e2f3bc1635909f357fcc69471b6f8875
+- kind: project-relative
+  target: claude
+  value: .claude/skills/natural-japanese/scripts/fixtures/ai-smelly.md
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:c84979246c11005139ba35afe4e6c5f0a716cf2f8d7e9ac647efffe1b1c5c558
+- kind: project-relative
+  target: claude
+  value: .claude/skills/natural-japanese/scripts/fixtures/natural.md
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:218c4e52cf0e231ba8c9192fc8f23b49de40d0b3463419a6697dea787862572e
+- kind: project-relative
+  target: claude
+  value: .claude/skills/natural-japanese/scripts/lint.py
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:f68f769faf1efdf6072debfc101ca5f83d123227e74cfe5abc221072b4561ae3
+- kind: project-relative
+  target: claude
+  value: .claude/skills/natural-japanese/scripts/newfacts.py
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:2859c3c1c890f62130b038729b3955baf7ab934afbcee4852963fcae45c2996d
+- kind: project-relative
+  target: claude
+  value: .claude/skills/natural-japanese/scripts/outline.py
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:5cd5610182a65b8d3d0028f0ebd8ff86e90b5ce1fc47ac0d57d59e698bcbf874
+- kind: project-relative
+  target: claude
+  value: .claude/skills/natural-japanese/scripts/paragraphs.py
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:745d0f80fb7de3263202f98a47782dfdc77f34acd3a09d30abd57bb6b4b0f9a1
+- kind: project-relative
+  target: claude
+  value: .claude/skills/natural-japanese/scripts/semantic.py
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:47c1faebe503821c1c55d3b42703bc870f6b936deee0a7eccad5b8438e3b7ce8
+- kind: project-relative
+  target: claude
+  value: .claude/skills/natural-japanese/scripts/terms.py
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:75d935ee37c597946838f62d888563074ae60012fa24bdcf9cb580052f90b19c
+- kind: project-relative
+  target: claude
+  value: .claude/skills/natural-japanese/scripts/textcore.py
+  runtime: null
+  scope: project
+  owners:
+  - coji/natural-japanese/skills/natural-japanese
+  active_owner: coji/natural-japanese/skills/natural-japanese
+  content_hash: sha256:eee242215e94dfbd2340ccb682b3253546152848c973846d6ea86555469be721
+- kind: project-relative
+  target: claude
+  value: .claude/skills/pick-ui-library
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/pick-ui-library/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/pick-ui-library/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:db10dc6b2a0c340d873f69e35140ceb3c929e15664b33fcacd1ecb25c5574df3
+- kind: project-relative
+  target: claude
+  value: .claude/skills/prototype
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/prototype/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/prototype/PICKER.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:6c1d7a8d1f34dbc83a2e2068cd49f42107f1d02fb4e80369bb4e978d1e026b8d
+- kind: project-relative
+  target: claude
+  value: .claude/skills/prototype/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:30def86c5a5a0794a954b2a046d24c847c7129f316d79892abff73d54d79adc0
+- kind: project-relative
+  target: claude
+  value: .claude/skills/remove-animations
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/remove-animations/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/remove-animations/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:228d98a3d05637f2ff8fc2d1c2bd88c14783c8c901105cac39a7ae24a4d3e408
+- kind: project-relative
+  target: claude
+  value: .claude/skills/review-animations
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/review-animations/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/review-animations/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:9ceb5072ce5d5e51b07efa60817c66d06fc6492b7900b44dff5ff0f8f7bcf188
+- kind: project-relative
+  target: claude
+  value: .claude/skills/review-animations/STANDARDS.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:2d2c28e9fe98dd55a879bafa1684827c812eb31f6b63fe578141d3978ddc664e
+- kind: project-relative
+  target: claude
+  value: .claude/skills/scientific-critical-thinking
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  active_owner: k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/scientific-critical-thinking/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  active_owner: k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  content_hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+- kind: project-relative
+  target: claude
+  value: .claude/skills/scientific-critical-thinking/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  active_owner: k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  content_hash: sha256:563af70571b7dcd6a96bf2e303bedfdcba623b4e9f082d58f04aacbc961fdae4
+- kind: project-relative
+  target: claude
+  value: .claude/skills/scientific-critical-thinking/references/common_biases.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  active_owner: k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  content_hash: sha256:641e8e8e6dfadac1643ea8691b7d3e4e58cf013f134cd42c71301878096a5a39
+- kind: project-relative
+  target: claude
+  value: .claude/skills/scientific-critical-thinking/references/core_capabilities.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  active_owner: k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  content_hash: sha256:0f337b96aa2d7453433a17824368fbd0638b9469d4f90a5fd23f4167c9dee180
+- kind: project-relative
+  target: claude
+  value: .claude/skills/scientific-critical-thinking/references/evidence_hierarchy.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  active_owner: k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  content_hash: sha256:534fbe991ecfb2d162f755004dc528118ce74a78862917c2911595a522d76e6c
+- kind: project-relative
+  target: claude
+  value: .claude/skills/scientific-critical-thinking/references/experimental_design.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  active_owner: k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  content_hash: sha256:eca7e42025393984c07676f3d4bc354d217e5604dc2209c76215d31953a7c74c
+- kind: project-relative
+  target: claude
+  value: .claude/skills/scientific-critical-thinking/references/logical_fallacies.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  active_owner: k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  content_hash: sha256:becfc5bfac7b831dca67cc442cd0fcb42d8eea527a6fc2921c1b704e592ff593
+- kind: project-relative
+  target: claude
+  value: .claude/skills/scientific-critical-thinking/references/review_sources.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  active_owner: k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  content_hash: sha256:71e75106f36f3e69b28959ad1fec503ccdb21b7f5361ab230173e4812accbf62
+- kind: project-relative
+  target: claude
+  value: .claude/skills/scientific-critical-thinking/references/scientific_method.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  active_owner: k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  content_hash: sha256:5aa925b97c7a916f819dafc8b42a9c24e4bd3eb2836594e724f1e7f9ae75ea0f
+- kind: project-relative
+  target: claude
+  value: .claude/skills/scientific-critical-thinking/references/statistical_pitfalls.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  active_owner: k-dense-ai/scientific-agent-skills/skills/scientific-critical-thinking
+  content_hash: sha256:0c43204a0a81110cfeb7c982fa4caa89f274bdcebf096e09e5adfccf31241cb9
+- kind: project-relative
+  target: claude
+  value: .claude/skills/statsmodels
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/statsmodels
+  active_owner: k-dense-ai/scientific-agent-skills/skills/statsmodels
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/statsmodels/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/statsmodels
+  active_owner: k-dense-ai/scientific-agent-skills/skills/statsmodels
+  content_hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+- kind: project-relative
+  target: claude
+  value: .claude/skills/statsmodels/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/statsmodels
+  active_owner: k-dense-ai/scientific-agent-skills/skills/statsmodels
+  content_hash: sha256:9e6c034bb4acbf0972fda18892d2feea907885ac5ad7194d220182d8810295a3
+- kind: project-relative
+  target: claude
+  value: .claude/skills/statsmodels/references/discrete_choice.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/statsmodels
+  active_owner: k-dense-ai/scientific-agent-skills/skills/statsmodels
+  content_hash: sha256:30422e14c2e05bfc4a3da924086c8f067b6e4eb9c1c828ec7f25ab79ed16d54e
+- kind: project-relative
+  target: claude
+  value: .claude/skills/statsmodels/references/glm.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/statsmodels
+  active_owner: k-dense-ai/scientific-agent-skills/skills/statsmodels
+  content_hash: sha256:dca241c58df3b08c05aa4f0a96e4efd8ebb24ce37c57dd23402c236f86db57e4
+- kind: project-relative
+  target: claude
+  value: .claude/skills/statsmodels/references/linear_models.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/statsmodels
+  active_owner: k-dense-ai/scientific-agent-skills/skills/statsmodels
+  content_hash: sha256:a14ce5ba795442bc8805f6d59e9a397efe9e6587b09b19dcaba40e88d3c4654c
+- kind: project-relative
+  target: claude
+  value: .claude/skills/statsmodels/references/model_selection.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/statsmodels
+  active_owner: k-dense-ai/scientific-agent-skills/skills/statsmodels
+  content_hash: sha256:5666665df87dccdb82ddae0d2ffcf13c7e681fee6b410ea279a8edf4688ad75a
+- kind: project-relative
+  target: claude
+  value: .claude/skills/statsmodels/references/modeling_capabilities.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/statsmodels
+  active_owner: k-dense-ai/scientific-agent-skills/skills/statsmodels
+  content_hash: sha256:7794c4a3d7c82e647f4705caa47614796f34cc07db9d11bc057dec2310e9787c
+- kind: project-relative
+  target: claude
+  value: .claude/skills/statsmodels/references/quick_start_guide.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/statsmodels
+  active_owner: k-dense-ai/scientific-agent-skills/skills/statsmodels
+  content_hash: sha256:202c61810e3bb59a72f1736c6624899c8ad0c2eabffbf11eff98a987f13eaa2d
+- kind: project-relative
+  target: claude
+  value: .claude/skills/statsmodels/references/review.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/statsmodels
+  active_owner: k-dense-ai/scientific-agent-skills/skills/statsmodels
+  content_hash: sha256:38d49c7d705d250376c013be489bc5dad2b94b9373e1c7aaa0afe51980af29da
+- kind: project-relative
+  target: claude
+  value: .claude/skills/statsmodels/references/stats_diagnostics.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/statsmodels
+  active_owner: k-dense-ai/scientific-agent-skills/skills/statsmodels
+  content_hash: sha256:23fd23d9b415b9060151409220f03f203cc1775d517b51d978d5ffe8edad009e
+- kind: project-relative
+  target: claude
+  value: .claude/skills/statsmodels/references/time_series.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/statsmodels
+  active_owner: k-dense-ai/scientific-agent-skills/skills/statsmodels
+  content_hash: sha256:29b97f1de7fedd5be582cd6e4168403978a5094f54211ccfc53b896f3bece04e
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swift-concurrency
+  runtime: null
+  scope: project
+  owners:
+  - avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  active_owner: avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swift-concurrency/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  active_owner: avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  content_hash: sha256:8f5fd8e5cddb015b5627e45e68b256356586144288a4a0a3db87e38bcb0c9155
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swift-concurrency/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  active_owner: avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  content_hash: sha256:8c667b2ff988251c7c291abe046b77d7b8fcfbe3b5ed36961e25e224b1ead491
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swift-concurrency/agents/openai.yaml
+  runtime: null
+  scope: project
+  owners:
+  - avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  active_owner: avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  content_hash: sha256:ee6afe3f6c048fa77f73510f5536abc8f399bc48c8641dc308343ed37ee53cfc
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swift-concurrency/assets/logo-small.png
+  runtime: null
+  scope: project
+  owners:
+  - avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  active_owner: avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  content_hash: sha256:f1f69d278df362306d16809151486fad79fc08d6b3018aeabea4580507392f93
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swift-concurrency/assets/logo.png
+  runtime: null
+  scope: project
+  owners:
+  - avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  active_owner: avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  content_hash: sha256:7eeb6005c4ce9d1ab514418cc645c463fa6b84536527dfac715676ee878cf7b1
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swift-concurrency/references/_index.md
+  runtime: null
+  scope: project
+  owners:
+  - avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  active_owner: avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  content_hash: sha256:7e9e076d885ef05402a67aa8a84b83e63a3c29b3d005816f6acb4c30b6d76531
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swift-concurrency/references/actors.md
+  runtime: null
+  scope: project
+  owners:
+  - avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  active_owner: avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  content_hash: sha256:2de7cebbdd1cbc2b7c9312c7b59a3f44ada0456b6e74579aae7fba3e02b0b5fe
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swift-concurrency/references/async-algorithms.md
+  runtime: null
+  scope: project
+  owners:
+  - avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  active_owner: avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  content_hash: sha256:9e16790e9b81850a37b3de995220074491f3efd5accab1f5daa0a633625fed40
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swift-concurrency/references/async-await-basics.md
+  runtime: null
+  scope: project
+  owners:
+  - avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  active_owner: avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  content_hash: sha256:e550aba692af77cf660ad6f754a65c52b01505cad234d159a6d47a919faaf536
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swift-concurrency/references/async-sequences.md
+  runtime: null
+  scope: project
+  owners:
+  - avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  active_owner: avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  content_hash: sha256:33d853118e37c1ac380c253200571efa44fe7127b9b6512ba95b43e670a5f453
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swift-concurrency/references/core-data.md
+  runtime: null
+  scope: project
+  owners:
+  - avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  active_owner: avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  content_hash: sha256:c89c4846fa64a2389abf807684ed373a6c0e6d16351dfa051e1fd71b85444d00
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swift-concurrency/references/glossary.md
+  runtime: null
+  scope: project
+  owners:
+  - avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  active_owner: avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  content_hash: sha256:20dd1f05717810944af675db215d758efa5d1c7b487ee007faae1ec4e2a7c36f
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swift-concurrency/references/linting.md
+  runtime: null
+  scope: project
+  owners:
+  - avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  active_owner: avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  content_hash: sha256:ead994f6e254208acf298a588ad9a49bbd9779530f31e01c74c4d32d06a7bd4a
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swift-concurrency/references/memory-management.md
+  runtime: null
+  scope: project
+  owners:
+  - avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  active_owner: avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  content_hash: sha256:28dcb8a7ff7411390ca0b7f1b0db16d6b00c3705bd6ed1f9b649c476bf0a7554
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swift-concurrency/references/migration.md
+  runtime: null
+  scope: project
+  owners:
+  - avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  active_owner: avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  content_hash: sha256:9115da8228d3a19426869627c28b7ed444f8d783723039293cceb46a1fc1c570
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swift-concurrency/references/observation.md
+  runtime: null
+  scope: project
+  owners:
+  - avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  active_owner: avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  content_hash: sha256:5f08a877b7e29220acbbbec4cecdea5e3a0daa55b4fcdc390d0d46547ac33d8b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swift-concurrency/references/performance.md
+  runtime: null
+  scope: project
+  owners:
+  - avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  active_owner: avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  content_hash: sha256:dfd74c1c592ce42c520b54a309ba2b50e228608efa055fd6b597067e9ad71668
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swift-concurrency/references/sendable.md
+  runtime: null
+  scope: project
+  owners:
+  - avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  active_owner: avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  content_hash: sha256:af8e026b3c205d3c3acb58bf9a59e456f063f564845f38020a91cac511a08ca8
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swift-concurrency/references/tasks.md
+  runtime: null
+  scope: project
+  owners:
+  - avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  active_owner: avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  content_hash: sha256:0401a762683454149d5ca532684901f4fb5597a6821acacc8d49d037db9a37e9
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swift-concurrency/references/testing.md
+  runtime: null
+  scope: project
+  owners:
+  - avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  active_owner: avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  content_hash: sha256:3df9e839b3338dd473115d9ac8787a42d91b50a537fe40c55cf66d21034679db
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swift-concurrency/references/threading.md
+  runtime: null
+  scope: project
+  owners:
+  - avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  active_owner: avdlee/swift-concurrency-agent-skill/skills/swift-concurrency
+  content_hash: sha256:0a4e44bd27fdf852cf5f8f5aa64cfe15ba229fb7c885b3f69ed2afdbfac8752a
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-iphone-duo
+  runtime: null
+  scope: project
+  owners:
+  - flowritescode/fwc-swiftui-skills
+  active_owner: flowritescode/fwc-swiftui-skills
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-iphone-duo/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - flowritescode/fwc-swiftui-skills
+  active_owner: flowritescode/fwc-swiftui-skills
+  content_hash: sha256:8e9a399801eb1b940c906fb37ddc0df449463044f1fa43a848cb0eb32e49b283
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-iphone-duo/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - flowritescode/fwc-swiftui-skills
+  active_owner: flowritescode/fwc-swiftui-skills
+  content_hash: sha256:f0eafc60de6d3d0e5fe8fc26efd9840268f7c9a380e1b89b43349c74472cc7e6
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-iphone-duo/reference.md
+  runtime: null
+  scope: project
+  owners:
+  - flowritescode/fwc-swiftui-skills
+  active_owner: flowritescode/fwc-swiftui-skills
+  content_hash: sha256:87a4615dd2698e324e7767ff52cd891071be553d920d53dd1f44a03337f63955
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-liquid-glass
+  runtime: null
+  scope: project
+  owners:
+  - flowritescode/fwc-swiftui-skills
+  active_owner: flowritescode/fwc-swiftui-skills
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-liquid-glass/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - flowritescode/fwc-swiftui-skills
+  active_owner: flowritescode/fwc-swiftui-skills
+  content_hash: sha256:8e9a399801eb1b940c906fb37ddc0df449463044f1fa43a848cb0eb32e49b283
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-liquid-glass/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - flowritescode/fwc-swiftui-skills
+  active_owner: flowritescode/fwc-swiftui-skills
+  content_hash: sha256:6709806c1c76aa238434dd3a15b2d5430005b6f077830372966debc817542d41
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-liquid-glass/reference.md
+  runtime: null
+  scope: project
+  owners:
+  - flowritescode/fwc-swiftui-skills
+  active_owner: flowritescode/fwc-swiftui-skills
+  content_hash: sha256:97376366dadeb113e1a7bd5dd0e2d65c7af4ecd68f865b7102a259980c3e466c
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-performance-audit
+  runtime: null
+  scope: project
+  owners:
+  - dimillian/skills/swiftui-performance-audit
+  active_owner: dimillian/skills/swiftui-performance-audit
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-performance-audit/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - dimillian/skills/swiftui-performance-audit
+  active_owner: dimillian/skills/swiftui-performance-audit
+  content_hash: sha256:df17aae89ce4705d0a6e5f7b46eeea3b9023967ecad948f8779b47039eb55a8b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-performance-audit/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - dimillian/skills/swiftui-performance-audit
+  active_owner: dimillian/skills/swiftui-performance-audit
+  content_hash: sha256:6cfb3f9f3e1938aca3eb1cf3ac9f265cca15559b0c9b3dcd3ab2e580be3cea2f
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-performance-audit/agents/openai.yaml
+  runtime: null
+  scope: project
+  owners:
+  - dimillian/skills/swiftui-performance-audit
+  active_owner: dimillian/skills/swiftui-performance-audit
+  content_hash: sha256:64d8aba830402802fe9d01bdea7745ab249eae0e734e248c3c348c899a79ab9a
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-performance-audit/references/code-smells.md
+  runtime: null
+  scope: project
+  owners:
+  - dimillian/skills/swiftui-performance-audit
+  active_owner: dimillian/skills/swiftui-performance-audit
+  content_hash: sha256:c9834da9bde40952100147c7fa0dab12c21bcd762878da7c07b6cd260093ebb8
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-performance-audit/references/demystify-swiftui-performance-wwdc23.md
+  runtime: null
+  scope: project
+  owners:
+  - dimillian/skills/swiftui-performance-audit
+  active_owner: dimillian/skills/swiftui-performance-audit
+  content_hash: sha256:7cffafe3903293479b73f71d822fe5209d307645d55f18d4fbbdf90a5f708d52
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-performance-audit/references/optimizing-swiftui-performance-instruments.md
+  runtime: null
+  scope: project
+  owners:
+  - dimillian/skills/swiftui-performance-audit
+  active_owner: dimillian/skills/swiftui-performance-audit
+  content_hash: sha256:f3980f725406cd4158ace27e058b7b7a57478025f48d50512e99a20f9fa0fa9b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-performance-audit/references/profiling-intake.md
+  runtime: null
+  scope: project
+  owners:
+  - dimillian/skills/swiftui-performance-audit
+  active_owner: dimillian/skills/swiftui-performance-audit
+  content_hash: sha256:636ae046936183a7ac5412458926d0a8babe4e05396955d3608f9a7320913bcd
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-performance-audit/references/report-template.md
+  runtime: null
+  scope: project
+  owners:
+  - dimillian/skills/swiftui-performance-audit
+  active_owner: dimillian/skills/swiftui-performance-audit
+  content_hash: sha256:c09e67323c3c0ebcacd647be9117f258d11ec58001ba0e5683c13c2bc4d21ff2
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-performance-audit/references/understanding-hangs-in-your-app.md
+  runtime: null
+  scope: project
+  owners:
+  - dimillian/skills/swiftui-performance-audit
+  active_owner: dimillian/skills/swiftui-performance-audit
+  content_hash: sha256:3631b56751e5853fd04c1397f7cc5eb9f8d7f057a83509244fa82a4b57fc56fc
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-performance-audit/references/understanding-improving-swiftui-performance.md
+  runtime: null
+  scope: project
+  owners:
+  - dimillian/skills/swiftui-performance-audit
+  active_owner: dimillian/skills/swiftui-performance-audit
+  content_hash: sha256:fd7a624c10af787c5673b748dee95d789ead1329e69f6471a9495682d0775643
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-pro
+  runtime: null
+  scope: project
+  owners:
+  - twostraws/swiftui-agent-skill/swiftui-pro
+  active_owner: twostraws/swiftui-agent-skill/swiftui-pro
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-pro/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - twostraws/swiftui-agent-skill/swiftui-pro
+  active_owner: twostraws/swiftui-agent-skill/swiftui-pro
+  content_hash: sha256:b9b479e6df9f27cbc8e7abe91f771b396f3f0fa114d070c7c0b02c820c6b74dc
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-pro/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - twostraws/swiftui-agent-skill/swiftui-pro
+  active_owner: twostraws/swiftui-agent-skill/swiftui-pro
+  content_hash: sha256:fc62139e262bd364cbbcab9b9f97557cd3fd6d2d4f73c4fab039d562fc324643
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-pro/agents/openai.yaml
+  runtime: null
+  scope: project
+  owners:
+  - twostraws/swiftui-agent-skill/swiftui-pro
+  active_owner: twostraws/swiftui-agent-skill/swiftui-pro
+  content_hash: sha256:429c39b71692d4dc86e2b616f28b7e7f56207361c5b5a0b06df4746af96d5fa3
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-pro/assets/swiftui-pro-icon.png
+  runtime: null
+  scope: project
+  owners:
+  - twostraws/swiftui-agent-skill/swiftui-pro
+  active_owner: twostraws/swiftui-agent-skill/swiftui-pro
+  content_hash: sha256:51a28a5834e6d251def3c562712db1e2124e6d67b62be89fe4c1ca628e37a70a
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-pro/assets/swiftui-pro-icon.svg
+  runtime: null
+  scope: project
+  owners:
+  - twostraws/swiftui-agent-skill/swiftui-pro
+  active_owner: twostraws/swiftui-agent-skill/swiftui-pro
+  content_hash: sha256:a15c0a3030f08ffcc442aed9b7f2f19840877e43f980ad4dfdef515e9aeb44b3
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-pro/references/accessibility.md
+  runtime: null
+  scope: project
+  owners:
+  - twostraws/swiftui-agent-skill/swiftui-pro
+  active_owner: twostraws/swiftui-agent-skill/swiftui-pro
+  content_hash: sha256:46f865d3e5cf63f4394e8d55628e06897bf9eec7409d69331931225eac69a198
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-pro/references/api.md
+  runtime: null
+  scope: project
+  owners:
+  - twostraws/swiftui-agent-skill/swiftui-pro
+  active_owner: twostraws/swiftui-agent-skill/swiftui-pro
+  content_hash: sha256:a12fb9dcc02093b560dd82e2882556d7cd2d6652edc0006eb24ebc14bc669448
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-pro/references/data.md
+  runtime: null
+  scope: project
+  owners:
+  - twostraws/swiftui-agent-skill/swiftui-pro
+  active_owner: twostraws/swiftui-agent-skill/swiftui-pro
+  content_hash: sha256:291a81fb0fc1befebcafe576d9e35cc8d47bb4d63baef50f6f2292300be797dd
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-pro/references/design.md
+  runtime: null
+  scope: project
+  owners:
+  - twostraws/swiftui-agent-skill/swiftui-pro
+  active_owner: twostraws/swiftui-agent-skill/swiftui-pro
+  content_hash: sha256:8f2d05504e4d51dc2a0d91d2b0a580457cd98d0145826e4c0bc35dc67f006793
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-pro/references/hygiene.md
+  runtime: null
+  scope: project
+  owners:
+  - twostraws/swiftui-agent-skill/swiftui-pro
+  active_owner: twostraws/swiftui-agent-skill/swiftui-pro
+  content_hash: sha256:18c945717a842912180c218c10e7e76b496c11a87a77c1be65a504c70850877c
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-pro/references/localization.md
+  runtime: null
+  scope: project
+  owners:
+  - twostraws/swiftui-agent-skill/swiftui-pro
+  active_owner: twostraws/swiftui-agent-skill/swiftui-pro
+  content_hash: sha256:54f1d15bd8f726409a72622964005d2732148da614dc022bf7729f68ab246571
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-pro/references/navigation.md
+  runtime: null
+  scope: project
+  owners:
+  - twostraws/swiftui-agent-skill/swiftui-pro
+  active_owner: twostraws/swiftui-agent-skill/swiftui-pro
+  content_hash: sha256:24b95bbaa01970ff0a6625a7a201d81191ab1746dbe317bd7583d1f3f7ce53a3
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-pro/references/performance-plus.md
+  runtime: null
+  scope: project
+  owners:
+  - twostraws/swiftui-agent-skill/swiftui-pro
+  active_owner: twostraws/swiftui-agent-skill/swiftui-pro
+  content_hash: sha256:b7c77ac07548f9f8b6440daab607b0fa22796fc498ca644e3fa9890ee7912068
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-pro/references/performance.md
+  runtime: null
+  scope: project
+  owners:
+  - twostraws/swiftui-agent-skill/swiftui-pro
+  active_owner: twostraws/swiftui-agent-skill/swiftui-pro
+  content_hash: sha256:82ee00cc74109dd7e6296dc872d410742a8584ad6d0bc4ae902fad0220392e38
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-pro/references/resizability.md
+  runtime: null
+  scope: project
+  owners:
+  - twostraws/swiftui-agent-skill/swiftui-pro
+  active_owner: twostraws/swiftui-agent-skill/swiftui-pro
+  content_hash: sha256:2e1a88a675fe2eaf326fb1a50fafae4123725e6b4278c311c875335651a60226
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-pro/references/swift.md
+  runtime: null
+  scope: project
+  owners:
+  - twostraws/swiftui-agent-skill/swiftui-pro
+  active_owner: twostraws/swiftui-agent-skill/swiftui-pro
+  content_hash: sha256:fda431d8d1cc58bddc38a2075d5818b3d41df9b69886e8b1f6e0370ba1f9f773
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-pro/references/views.md
+  runtime: null
+  scope: project
+  owners:
+  - twostraws/swiftui-agent-skill/swiftui-pro
+  active_owner: twostraws/swiftui-agent-skill/swiftui-pro
+  content_hash: sha256:e9c7ce9ef17e23b713a2565ee9d7f5db11e036adbae1a6b9c14d21d8b3dddce7
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-view-refactor
+  runtime: null
+  scope: project
+  owners:
+  - dimillian/skills/swiftui-view-refactor
+  active_owner: dimillian/skills/swiftui-view-refactor
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-view-refactor/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - dimillian/skills/swiftui-view-refactor
+  active_owner: dimillian/skills/swiftui-view-refactor
+  content_hash: sha256:df17aae89ce4705d0a6e5f7b46eeea3b9023967ecad948f8779b47039eb55a8b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-view-refactor/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - dimillian/skills/swiftui-view-refactor
+  active_owner: dimillian/skills/swiftui-view-refactor
+  content_hash: sha256:5a9bac2cc642e97253891285a553b8cc3ffa31b46d6573c4c9d37eb7735d0083
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-view-refactor/agents/openai.yaml
+  runtime: null
+  scope: project
+  owners:
+  - dimillian/skills/swiftui-view-refactor
+  active_owner: dimillian/skills/swiftui-view-refactor
+  content_hash: sha256:31e4415b55e1f04b29fb4a2c3c8267adaa3c7089ec21e5072900f38a5c95142e
+- kind: project-relative
+  target: claude
+  value: .claude/skills/swiftui-view-refactor/references/mv-patterns.md
+  runtime: null
+  scope: project
+  owners:
+  - dimillian/skills/swiftui-view-refactor
+  active_owner: dimillian/skills/swiftui-view-refactor
+  content_hash: sha256:8140a642ad16f33d416b987ddcb04755727d2409f535bd1c83ebc7ecfd438515
+- kind: project-relative
+  target: claude
+  value: .claude/skills/sympy
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/sympy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/sympy
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/sympy/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/sympy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/sympy
+  content_hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+- kind: project-relative
+  target: claude
+  value: .claude/skills/sympy/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/sympy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/sympy
+  content_hash: sha256:bb97087bdddccc845401737ddc7f7a8da1c14ced5e8d40da01271c991ac46e23
+- kind: project-relative
+  target: claude
+  value: .claude/skills/sympy/references/advanced-topics.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/sympy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/sympy
+  content_hash: sha256:cff0c044c5d7c7f65235f35a7c0fe19e41a42c27393c9aa7f38a31f00ed28e81
+- kind: project-relative
+  target: claude
+  value: .claude/skills/sympy/references/code-generation-printing.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/sympy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/sympy
+  content_hash: sha256:6a547f4dfd6975762d61d7effd47c9613e16d345e2e1dab89549bfc465f7e404
+- kind: project-relative
+  target: claude
+  value: .claude/skills/sympy/references/core-capabilities.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/sympy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/sympy
+  content_hash: sha256:2c7d55c127ccd5d4d0792892025979c421573f2662c5cededb6cbcf80ee61888
+- kind: project-relative
+  target: claude
+  value: .claude/skills/sympy/references/core_capabilities.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/sympy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/sympy
+  content_hash: sha256:69fffa94caf62276112108bbeff5b7dd4281a5b40c07e44eea381f46f00a6011
+- kind: project-relative
+  target: claude
+  value: .claude/skills/sympy/references/matrices-linear-algebra.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/sympy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/sympy
+  content_hash: sha256:fd64e48e917cf0a71bb0d744e8cfee345a98284256a84fb55793fe4d9783272d
+- kind: project-relative
+  target: claude
+  value: .claude/skills/sympy/references/physics-mechanics.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/sympy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/sympy
+  content_hash: sha256:0d015cf60861aa5fe1598a76e08d612a758f0c0895bbd1ce1dcbfbc9d4bfaf8c
+- kind: project-relative
+  target: claude
+  value: .claude/skills/sympy/references/review.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/sympy
+  active_owner: k-dense-ai/scientific-agent-skills/skills/sympy
+  content_hash: sha256:03d4db2d0432cf7ec3a21b2746da7b96809aa7613d17c101d16460f5ec732ab1
+- kind: project-relative
+  target: claude
+  value: .claude/skills/uncertainty-and-units
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/uncertainty-and-units/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1
+- kind: project-relative
+  target: claude
+  value: .claude/skills/uncertainty-and-units/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:caaafa079a4eaac6012717bcf705dec0417b5434f5dbd1af934a3a36ad375722
+- kind: project-relative
+  target: claude
+  value: .claude/skills/uncertainty-and-units/references/domain-conversions.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:7ab73bbd69acbd23fac74ae9f3ad570a6f1501c1a5fd22998cfcd01c725441ca
+- kind: project-relative
+  target: claude
+  value: .claude/skills/uncertainty-and-units/references/gum-methodology.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:def9b0ac9ff3d2912922d121062559b22ff3ec36aed94e183eef3338b4e0430f
+- kind: project-relative
+  target: claude
+  value: .claude/skills/uncertainty-and-units/references/pint-recipes.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:9fbc1bc7b12267777a0359bf252e52415e6e1683cd8c4c3a6582ddca6cd51baa
+- kind: project-relative
+  target: claude
+  value: .claude/skills/uncertainty-and-units/references/plausibility-scales.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:b9ef8acbc0ff6948ec7dca027cd31b7d73d2157b18bcf0c8e92d60c0029e8131
+- kind: project-relative
+  target: claude
+  value: .claude/skills/uncertainty-and-units/references/reporting-rules.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:8d302b26e0792b866d3249955250e9132c09337639abb8cf36ac3f5cdaf4648e
+- kind: project-relative
+  target: claude
+  value: .claude/skills/uncertainty-and-units/references/review.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:59c605f037739927495f0323246168abf9cd2bae5511b1566bb13e775bf00868
+- kind: project-relative
+  target: claude
+  value: .claude/skills/uncertainty-and-units/references/uncertainties-recipes.md
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:2125796d070c4b13ed007e6d8f498c69698a1ce4917ece4cdda32a887dd7c214
+- kind: project-relative
+  target: claude
+  value: .claude/skills/uncertainty-and-units/scripts/_common.py
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:9d6b9ecabf92759a5d9f017ae3174673f827328b76cde238d07089f2d99c9323
+- kind: project-relative
+  target: claude
+  value: .claude/skills/uncertainty-and-units/scripts/audit_units.py
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:2b891065c8b801f4a16b8dca2b73a6348c3ecf3fc88569936ded5e7f86a1e429
+- kind: project-relative
+  target: claude
+  value: .claude/skills/uncertainty-and-units/scripts/check_plausibility.py
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:f4c1bff54a483d08f794f205454ed03fa263008b26cee772bd04d417cc86384f
+- kind: project-relative
+  target: claude
+  value: .claude/skills/uncertainty-and-units/scripts/convert_units.py
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:89a9a0aa40a8158d2a739270115778fc1415f1a3cb207a6f17be14278872473a
+- kind: project-relative
+  target: claude
+  value: .claude/skills/uncertainty-and-units/scripts/format_result.py
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:a839041c3f31a67cffda00e895bfed612cbc5748e83c41da83c17ff8f7b17302
+- kind: project-relative
+  target: claude
+  value: .claude/skills/uncertainty-and-units/scripts/propagate_uncertainty.py
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:6c555f3fc7095ac340d11e8dd69f29f483f309b91af4b3489cd4c5ea468ceb86
+- kind: project-relative
+  target: claude
+  value: .claude/skills/uncertainty-and-units/scripts/uncertainty_budget.py
+  runtime: null
+  scope: project
+  owners:
+  - k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  active_owner: k-dense-ai/scientific-agent-skills/skills/uncertainty-and-units
+  content_hash: sha256:162699fd5336fca43489757a1c63e81c89deb46aefb51ceb99a24682fde14b44
+- kind: project-relative
+  target: claude
+  value: .claude/skills/write-swift
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/write-swift/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/write-swift/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - emilkowalski/skills
+  active_owner: emilkowalski/skills
+  content_hash: sha256:ad8f3af70b627c165ecd73ecdba49449e35301dd845c397cf813f06582bbdac2
 - kind: project-relative
   target: copilot
   value: .agents/skills/animate
