@@ -42,7 +42,7 @@ if part == "percentile":
     dec = lambda v: np.where(v <= .04045, v / 12.92, ((v + .055) / 1.055) ** 2.4)
     for B, s in ((.02, .0004), (.02, .0008), (.02, .0016), (.02, .004)):
         base = B + np.linspace(0, .002, 160)[None, None, :, None]
-        x = dec(np.round(enc(base + s * rng.standard_normal((20, 128, 160, 3))) * 255) / 255); o, _ = combine(x, MODES)
+        x = dec(np.round(enc(base + s * rng.standard_normal((20, 128, 160, 3))) * 255) / 255); o, _ = combine(x, MODES, step=1 / 255)
         e = {m: np.sqrt(((o[m] - base[0]) ** 2).mean()) for m in MODES}
         print(B, s, " ".join(f"{m}:{(o[m]-base[0]).mean()/s:+.3f}/{e[m]/e['mean']:.2f}" for m in MODES))
 if part == "precision":

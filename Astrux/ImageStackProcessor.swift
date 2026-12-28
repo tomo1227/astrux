@@ -100,6 +100,7 @@ nonisolated struct ImageStackProcessor {
             )
         else { return nil }
         let (preparedImages, sourceExtent, sourceGroundMask) = prepared
+        let encodedStep = images.map(\.encodedToneStep).max() ?? 0
         let sampling = skyMode.skySampling(using: starProtection.sampling)
         let scale = sampling.scale
         let upscale = CGAffineTransform(scaleX: scale, y: scale)
@@ -196,7 +197,8 @@ nonisolated struct ImageStackProcessor {
                     guard
                         let combined = StackPixelCombiner.combine(
                             sky, weights: skyWeights, mode: effectiveSkyMode, percentile: percentile,
-                            sigma: sigmaClipSigma, rejection: rejection, extent: bounds, context: context,
+                            sigma: sigmaClipSigma, rejection: rejection, encodedStep: encodedStep, extent: bounds,
+                            context: context,
                             fractionalCoverage: fractionalCoverage, preserveCoverage: maskedSkyCoverage)
                     else { return nil }
                     return aligned.fallback.map { combined.composited(over: $0.cropped(to: bounds)) } ?? combined
@@ -223,7 +225,8 @@ nonisolated struct ImageStackProcessor {
                 guard
                     let groundImage = StackPixelCombiner.combine(
                         ground, weights: groundWeights, mode: groundMode, percentile: percentile,
-                        sigma: sigmaClipSigma, rejection: rejection, extent: bounds, context: context
+                        sigma: sigmaClipSigma, rejection: rejection, encodedStep: encodedStep, extent: bounds,
+                        context: context
                     )
                 else { return nil }
                 if soft?.max == 0, hard?.max == 0 {

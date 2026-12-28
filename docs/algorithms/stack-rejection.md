@@ -47,6 +47,8 @@ Kappa Sigmaは平均を中心にし、`sigmaClipMean` は中央値を中心に�
 | Linear Fit | 昇順の順位 $i$ に対する最小二乗直線 $\hat x_i=a+bi$ を求め、$\lvert x_i-\hat x_i\rvert$ が平均絶対残差の $\kappa_{\mathrm{LF}}$ 倍を超える値を除く。尺度が標準偏差ではなく、正規分布の裾は直線から離れやすいため、他方式と共通の $\kappa$ は使わず、専用の係数（既定5.0、2.5〜10）を持つ。 |
 | Generalized ESD | 平均から最も離れた値について $R=\max_i\lvert x_i-\mu\rvert/s_{N-1}$ を求め、Rosnerの両側検定の臨界値と比較する。有意水準は0.05、候補除外は最大 $\lfloor N/5\rfloor$ 個。最後に有意だった段階の残りを平均する。 |
 
+8bitの写真では、ノイズが1階調より小さいと多くのコマが同じ値になり、MADやWinsorizedの $s$ が0に近づく。そのままでは、四捨五入で隣の階調になっただけの値まで外れ値とみなす。そこで、8bitの写真を含むスタックでは、MADとWinsorized Sigmaの許容幅を、$M$ の明るさでの1階調の幅（sRGBの復号曲線の傾き × 1/255、1割の余裕を含む）より狭くしない。
+
 MAD、Median Sigma、Winsorized Sigmaは3点以上、Linear Fitは4点以上で判定し、外側の除外または置換は最大5回とする。Generalized ESDは途中の段階が非有意でも、次の候補を調べる。手元の枚数が5枚未満では除外候補が0件となり、通常の平均を返す。
 
 ## 枚数と棄却の下限

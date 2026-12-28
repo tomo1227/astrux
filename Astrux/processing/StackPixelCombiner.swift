@@ -108,7 +108,7 @@ nonisolated enum StackPixelCombiner {
 
     static func combine(
         _ images: [CIImage], weights: [Float], mode: StackMode, percentile: Double, sigma: Double,
-        rejection: StackRejectionParameters = StackRejectionParameters(),
+        rejection: StackRejectionParameters = StackRejectionParameters(), encodedStep: Double = 0,
         extent: CGRect, context: CIContext, fractionalCoverage: Bool = false, preserveCoverage: Bool = false,
         memoryBudget: Int? = nil, workerLimit: Int? = nil
     ) -> CIImage? {
@@ -203,7 +203,8 @@ nonisolated enum StackPixelCombiner {
                                 }
                                 let rgb = combineSamples(
                                     samples, count: count, channel: &channel, scratch: &scratch,
-                                    mode: mode, percentile: p, sigma: k, rejection: rejection, esdCritical: critical)
+                                    mode: mode, percentile: p, sigma: k, rejection: rejection,
+                                    encodedStep: encodedStep, esdCritical: critical)
                                 let alpha = preserveCoverage ? maximumCoverage : (count > 0 ? 1 : 0)
                                 tileOutput[offset] = rgb.x * alpha
                                 tileOutput[offset + 1] = rgb.y * alpha
@@ -316,7 +317,7 @@ nonisolated enum StackPixelCombiner {
     static func combineSamples(
         _ samples: [SIMD3<Float>], count: Int, channel: inout [Float], scratch: inout [Float],
         mode: StackMode, percentile: Float, sigma: Float,
-        rejection: StackRejectionParameters, esdCritical: [Double]
+        rejection: StackRejectionParameters, encodedStep: Double = 0, esdCritical: [Double]
     ) -> SIMD3<Float> {
         guard count > 0 else { return .zero }
         var combined = SIMD3<Float>.zero
@@ -360,11 +361,13 @@ nonisolated enum StackPixelCombiner {
                 combined[component] = StackRejection.percentileMean(
                     sorted, width: rejection.percentileClipWidth)
             case .madClipMean:
-                combined[component] = StackRejection.madMean(sorted, k: Double(sigma), scratch: &scratch)
+                combined[component] = StackRejection.madMean(
+                    sorted, k: Double(sigma), encodedStep: encodedStep, scratch: &scratch)
             case .medianSigmaClipMean:
                 combined[component] = StackRejection.medianSigmaMean(sorted, k: Double(sigma), scratch: &scratch)
             case .winsorizedSigmaClipMean:
-                combined[component] = StackRejection.winsorizedMean(sorted, k: Double(sigma))
+                combined[component] = StackRejection.winsorizedMean(
+                    sorted, k: Double(sigma), encodedStep: encodedStep)
             case .linearFitClipMean:
                 combined[component] = StackRejection.linearFitMean(
                     sorted, k: rejection.linearFitFactor, scratch: &scratch)

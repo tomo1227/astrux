@@ -51,7 +51,8 @@ case "combine":  // modes(comma) N W H k p in outPrefix workers [weights]
         let t = DispatchTime.now()
         let image = StackPixelCombiner.combine(images, weights: weights, mode: modes[String(m)]!,
             percentile: Double(a[7])!, sigma: Double(a[6])!,
-            rejection: StackRejectionParameters(linearFitFactor: Double(a[6])!), extent: r, context: ctx,
+            rejection: StackRejectionParameters(linearFitFactor: Double(a[6])!),
+            encodedStep: a.count > 12 ? Double(a[12])! : 0, extent: r, context: ctx,
             workerLimit: a[10] == "0" ? nil : Int(a[10])!)!
         let s = Double(DispatchTime.now().uptimeNanoseconds - t.uptimeNanoseconds) / 1e9
         writeF(out(image, r), a[9] + String(m) + ".f32")

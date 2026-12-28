@@ -223,3 +223,16 @@ extension Image {
         #endif
     }
 }
+
+extension StackImage {
+    /// The distance between neighboring tones of a gamma-encoded 8-bit photo, or 0 when the tones are finer.
+    nonisolated var encodedToneStep: Double {
+        #if os(macOS)
+        let source: CGImage? = cgImage
+        #else
+        let source = cgImage
+        #endif
+        guard linearRaw == nil, let source, source.bitsPerComponent <= 8 else { return 0 }
+        return 1 / 255
+    }
+}

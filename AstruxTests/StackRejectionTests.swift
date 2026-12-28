@@ -83,6 +83,39 @@ struct StackRejectionTests {
         }
     }
 
+    @Test(arguments: [StackMode.madClipMean, .winsorizedSigmaClipMean], [0.0004, 0.0008])
+    func keepsNeighboringTonesOfEightBitPhotos(mode: StackMode, deviation: Double) throws {
+        func encode(_ value: Double) -> Double { 1.055 * pow(value, 1 / 2.4) - 0.055 }
+        func decode(_ value: Double) -> Double { pow((value + 0.055) / 1.055, 2.4) }
+        var random = SeededNoise(seed: 23)
+        var scratch = [Float](repeating: 0, count: 20)
+        func combine(_ values: [Float], step: Double) -> Double {
+            let sorted = values.sorted()
+            return Double(
+                mode == .madClipMean
+                    ? StackRejection.madMean(sorted[...], k: 2.5, encodedStep: step, scratch: &scratch)
+                    : StackRejection.winsorizedMean(sorted[...], k: 2.5, encodedStep: step))
+        }
+        var errors = (mean: 0.0, limited: 0.0, plain: 0.0)
+        var largestShift = 0.0
+        for index in 0..<3000 {
+            // The true level drifts across several tones, as it does in a sky gradient.
+            let level = 0.02 + 0.002 * Double(index) / 3000
+            var values = (0..<20).map { _ in
+                Float(decode((encode(level + deviation * random.next()) * 255).rounded() / 255))
+            }
+            errors.mean += pow(values.reduce(0) { $0 + Double($1) } / 20 - level, 2)
+            errors.limited += pow(combine(values, step: 1 / 255) - level, 2)
+            errors.plain += pow(combine(values, step: 0) - level, 2)
+            values[0] = 0.1
+            largestShift = max(largestShift, abs(combine(values, step: 1 / 255) - level))
+        }
+        #expect((errors.limited / errors.mean).squareRoot() < 1.25)
+        #expect((errors.plain / errors.mean).squareRoot() > 1.2)
+        // The outlier would shift the result by 0.004.
+        #expect(largestShift < 0.002, "\(largestShift)")
+    }
+
     @Test func linearFitClippingKeepsMostCleanSamples() throws {
         // The default factor must not follow the shared sigma factor.
         #expect(StackRejectionParameters().linearFitFactor == 5)
