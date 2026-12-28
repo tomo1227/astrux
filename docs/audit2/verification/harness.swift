@@ -97,8 +97,11 @@ case "align":  // W H matches [solver]
     let m = matches(readD(a[4]))
     let solver: AlignmentLeastSquaresSolver = a.count > 5 && a[5] == "svd" ? .svd : a.count > 5 && a[5] == "normal" ? .normalEquations : .qr
     guard let al = StarAlignment.refineGlobally(m, coarse: .identity, extent: r, solver: solver) else { print("nil"); break }
+    let lens = StarAlignment.estimateDistortion([al], extent: r)
+    let al2 = lens.map { al.corrected(for: $0, extent: r, solver: solver) } ?? al
+    func after(_ x: StarAlignment) -> String { let e = m.map { p -> Double in let q = x.project(p.moving); return hypot(q.x - p.reference.x, q.y - p.reference.y) }.sorted(); return String(format: "P90 %.3f max %.2f", e[e.count * 9 / 10], e.last!) }
     let e = m.map { p -> Double in let q = al.project(p.moving); return hypot(q.x - p.reference.x, q.y - p.reference.y) }.sorted()
-    let k = StackResampler.radialCoefficient(for: al, inverse: al.homography.inverse, extent: r)
+    let k = "\(lens?.coefficient ?? 0) | 全対応: 補正前 \(after(al)) 補正後 \(after(al2))"
     print("\(al.model) inliers \(al.matches.count)/\(m.count) p90 \(al.validationP90) med \(e[e.count / 2]) max \(e.last!) k \(k)")
 case "register":  // W H ref(float xy) mov
     func st(_ p: String) -> [StarPoint] { let v = readD(p); return stride(from: 0, to: v.count, by: 2).map { StarPoint(x: Float(v[$0]), y: Float(v[$0 + 1]), brightness: 1) } }
@@ -172,5 +175,16 @@ case "rawstack":  // N files... (実写RAWの全工程の時間)
         blendPolicy: .hardMask, percentile: 0.5, sigmaClipSigma: 2.5, weightedStarBoost: 1, featherRadius: 0.01,
         exposureCompensation: 0, preserveForeground: false, detectedStars: [], groundBrushMask: [], brushMaskResolution: 0)
     print(v.map { "included \($0.includedFrameCount) of \(n)" } ?? "nil", Double(DispatchTime.now().uptimeNanoseconds - t.uptimeNanoseconds) / 1e9)
+case "rawdistort":  // files... (実写の対応星で歪曲モデルを比べる。対応星は半分ずつ推定と検証に使われる)
+    let images = a[2...].map { StackImage(data: try! Data(contentsOf: URL(fileURLWithPath: $0)), fileName: $0)! }
+    let p = try! await ImageStackProcessor.makeAlignmentPreview(from: images, groundBrushMask: [], brushMaskResolution: 8)
+    let t = DispatchTime.now()
+    let lens = StarAlignment.estimateDistortion(p.estimates.compactMap { $0 }, extent: p.extent)
+    print("k \(lens?.coefficient as Any) 推定時間 \(Double(DispatchTime.now().uptimeNanoseconds - t.uptimeNanoseconds) / 1e9)")
+    for (i, e) in p.estimates.enumerated() {
+        guard let e else { print(i + 1, "nil"); continue }
+        let c = lens.map { e.corrected(for: $0, extent: p.extent, solver: .qr) } ?? e
+        print(i + 1, e.model, "matches \(e.matches.count) rms \(e.rmsError) → \(c.rmsError)")
+    }
 default: fatalError("unknown command")
 }

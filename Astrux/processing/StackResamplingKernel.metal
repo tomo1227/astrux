@@ -7,6 +7,20 @@ static float2 mapped(float2 point, float3 a, float3 b, float3 c) {
     return float2(dot(a, q), dot(b, q)) / dot(c, q);
 }
 
+static float2 distort(float2 point, float4 geometry) {
+    float2 q = (point - geometry.xy) / geometry.z;
+    return point + geometry.w * dot(q, q) * (point - geometry.xy);
+}
+
+static float2 undistort(float2 point, float4 geometry) {
+    if (geometry.w == 0.0f) return point;
+    float2 q = (point - geometry.xy) / geometry.z;
+    float distortion = geometry.w * dot(q, q);
+    float factor = 1.0f;
+    for (int i = 0; i < 12; ++i) factor = 1.0f + distortion / (factor * factor);
+    return geometry.xy + (point - geometry.xy) / factor;
+}
+
 static float sinc(float x) {
     float angle = x * 3.14159265f;
     return abs(x) < 0.00001f ? 1.0f : sin(angle) / angle;
@@ -26,9 +40,8 @@ namespace coreimage {
 float4 sampleStack(sampler image, float3 ia, float3 ib, float3 ic, float3 fa, float3 fb, float3 fc,
                    float4 geometry, float scale, float mode, destination dest) {
     float2 target = dest.coord() / scale;
-    float2 source = mapped(target, ia, ib, ic);
-    float2 displacement = source - geometry.xy;
-    source += geometry.w * displacement * dot(displacement, displacement) / (geometry.z * geometry.z);
+    // The base photo and the moved photo share the same lens distortion.
+    float2 source = distort(mapped(undistort(target, geometry), ia, ib, ic), geometry);
     float2 base = floor(source - 0.5f) + 0.5f;
     float4 result = float4(0.0f);
     float total = 0.0f;
@@ -36,9 +49,8 @@ float4 sampleStack(sampler image, float3 ia, float3 ib, float3 ic, float3 fa, fl
         for (int y = -2; y <= 2; ++y) {
             for (int x = -2; x <= 2; ++x) {
                 float2 center = base + float2(x, y);
-                float2 d = center - geometry.xy;
-                float2 corrected = center - geometry.w * d * dot(d, d) / (geometry.z * geometry.z);
-                float2 delta = abs(mapped(corrected, fa, fb, fc) - target);
+                float2 projected = distort(mapped(undistort(center, geometry), fa, fb, fc), geometry);
+                float2 delta = abs(projected - target);
                 float halfPixel = 0.5f / scale;
                 float2 overlap = max(float2(0.0f), min(float2(0.4f), delta + halfPixel)
                     - max(float2(-0.4f), delta - halfPixel));

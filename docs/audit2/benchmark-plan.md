@@ -29,7 +29,7 @@ cd docs/audit2/verification
 | `raw_check.py`、`raw_linearity.py`、`post.py raw`(引数にARW) | RAWの線形性 | A02 |
 | `e2e.py 15 outliers` | 全工程の画質、時間、メモリ | 全体 |
 
-`results/` のうち `a01_after.txt` 以外は、A01の修正前の記録である。結果の全文は [verification/results/](./verification/results/) にある。
+`results/` のうち名前に `after` が付くもの以外は、修正前の記録である。結果の全文は [verification/results/](./verification/results/) にある。
 
 ## 2. 合成データが含む条件
 

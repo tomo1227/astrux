@@ -300,7 +300,12 @@ nonisolated struct ImageStackProcessor {
                 alignmentSolver: alignmentSolver,
                 progress: progress)
         else { return nil }
-        let estimates = [nil] + registration.estimates
+        var estimates = [nil] + registration.estimates
+        if options.reduceDistortion,
+            let distortion = StarAlignment.estimateDistortion(estimates.compactMap { $0 }, extent: extent)
+        {
+            estimates = estimates.map { $0?.corrected(for: distortion, extent: extent, solver: alignmentSolver) }
+        }
         let indices = images.indices.filter { index in
             !options.excludedFrames.contains(index)
                 && (index == 0 || estimates[index] != nil)

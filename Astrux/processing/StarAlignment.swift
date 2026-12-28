@@ -23,8 +23,13 @@ nonisolated struct StarAlignment: Sendable {
     let rmsError: Float
     let validationP90: Double
     private let mapping: Mapping
+    /// When set, `homography` relates undistorted coordinates instead of image coordinates.
+    private(set) var distortion: LensDistortion?
 
-    func project(_ point: CGPoint) -> CGPoint { mapping.project(point) }
+    func project(_ point: CGPoint) -> CGPoint {
+        guard let distortion else { return mapping.project(point) }
+        return distortion.distort(mapping.project(distortion.undistort(point)))
+    }
 
     var homography: simd_double3x3 {
         let p = mapping.coefficients
@@ -135,6 +140,84 @@ nonisolated struct StarAlignment: Sendable {
             )
         }
         return best
+    }
+
+    /// Estimates one coefficient for the whole sequence. Both photos in each pair are distorted by the same lens.
+    static func estimateDistortion(_ alignments: [StarAlignment], extent: CGRect) -> LensDistortion? {
+        func movement(_ alignment: StarAlignment) -> Double {
+            alignment.matches.reduce(0.0) { $0 + hypot($1.reference.x - $1.moving.x, $1.reference.y - $1.moving.y) }
+                / Double(alignment.matches.count)
+        }
+        // Photos that moved the most across the lens constrain the coefficient best.
+        let usable = alignments.filter { $0.matches.count >= 24 }
+            .sorted { movement($0) > movement($1) }.prefix(12).map(\.matches)
+        guard !usable.isEmpty else { return nil }
+
+        func residuals(_ coefficient: Double) -> (training: Double, validation: Double) {
+            let distortion = LensDistortion(coefficient: coefficient, extent: extent)
+            var training = 0.0
+            var validation = 0.0
+            for matches in usable {
+                let points = matches.map {
+                    Match(reference: distortion.undistort($0.reference), moving: distortion.undistort($0.moving))
+                }
+                let halves = [0, 1].map { half in points.indices.filter { $0 % 2 == half }.map { points[$0] } }
+                guard
+                    let mapping = solve(
+                        .projective, matches: halves[0], coarse: .identity, extent: extent, solver: .qr)
+                else { return (.infinity, .infinity) }
+                training += halves[0].reduce(0.0) { $0 + pow(mapping.error($1), 2) }
+                validation += halves[1].reduce(0.0) { $0 + pow(mapping.error($1), 2) }
+            }
+            return (training, validation)
+        }
+
+        let range = LensDistortion.coefficientRange
+        let step = (range.upperBound - range.lowerBound) / 20
+        let start =
+            (0...20).map { range.lowerBound + Double($0) * step }
+            .min { residuals($0).training < residuals($1).training } ?? 0
+        guard abs(start) < range.upperBound - step / 2 else { return nil }
+        var low = start - step
+        var high = start + step
+        for _ in 0..<24 {
+            let third = (high - low) / 3
+            if residuals(low + third).training < residuals(high - third).training {
+                high -= third
+            } else {
+                low += third
+            }
+        }
+        let coefficient = (low + high) / 2
+        let before = residuals(0).validation
+        let after = residuals(coefficient).validation
+        // Matches held out of the fit must improve, otherwise the lens does not need this correction.
+        guard after.isFinite, after < 0.9 * before else { return nil }
+        return LensDistortion(coefficient: coefficient, extent: extent)
+    }
+
+    /// Refits the geometry in undistorted coordinates, keeping this alignment when that does not reduce the error.
+    func corrected(for distortion: LensDistortion, extent: CGRect, solver: AlignmentLeastSquaresSolver) -> Self {
+        let points = matches.map {
+            Match(reference: distortion.undistort($0.reference), moving: distortion.undistort($0.moving))
+        }
+        guard points.count >= 12,
+            let (fit, _) = Self.fit(.projective, matches: points, coarse: .identity, extent: extent, solver: solver)
+        else { return self }
+        var result = Self(
+            model: .projective, matches: matches, rmsError: rmsError, validationP90: validationP90, mapping: fit)
+        result.distortion = distortion
+        let errors = matches.map { match -> Double in
+            let point = result.project(match.moving)
+            return hypot(point.x - match.reference.x, point.y - match.reference.y)
+        }.sorted()
+        let rms = Float(sqrt(errors.reduce(0.0) { $0 + $1 * $1 } / Double(errors.count)))
+        guard rms < rmsError else { return self }
+        result = Self(
+            model: .projective, matches: matches, rmsError: rms,
+            validationP90: errors[Int(ceil(0.9 * Double(errors.count))) - 1], mapping: fit)
+        result.distortion = distortion
+        return result
     }
 
     private static func consensus(
