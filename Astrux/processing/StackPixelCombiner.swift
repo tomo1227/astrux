@@ -501,7 +501,7 @@ nonisolated enum StackPixelCombiner {
             let mid = values.startIndex + values.count / 2
             let median = values.count.isMultiple(of: 2) ? (values[mid - 1] + values[mid]) * 0.5 : values[mid]
             let average = values.reduce(0, +) / Float(values.count)
-            let variance = values.reduce(Float.zero) { $0 + ($1 - average) * ($1 - average) } / Float(values.count)
+            let variance = values.reduce(Float.zero) { $0 + ($1 - average) * ($1 - average) } / Float(values.count - 1)
             let radius = sigma * sqrt(variance)
             let center = centerOnMean ? average : median
             var next = values

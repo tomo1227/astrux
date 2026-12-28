@@ -155,6 +155,9 @@ $$f\!\left(\frac{m}{1-b}\right)=\frac{t(1-m)}{1-m-b(1-t)}\neq t\quad(b>0)$$
 
 ### A24 σの分母がコード内で統一されていない
 
+> **対応済み(2026-12-29)**: Sigma ClipとKappa-Sigma、地平線用の2方式の標準偏差を、ほかの方式と同じ÷(N−1)にした。Sigma ClipとMedian Sigmaは、どのkでも必要な枚数が一致するようになった。
+> 外れ値1枚を除くのに必要な枚数は、k=2.5でSigma Clipが6枚から7枚、Kappa-Sigmaが8枚から9枚に増える。枚数が足りないときはA06の警告が新しい枚数を示す。代わりに、正常な画素を捨てる量は少し減り、10枚での効率はSigma Clipで0.93から0.97になった。差は枚数が増えるほど小さくなる。修正後の記録は [a24_after.txt](./verification/results/a24_after.txt)。以下の表は修正前の記録である。
+
 | 項目 | 内容 |
 | --- | --- |
 | 対象 | `sigmaClipped`([StackPixelCombiner.swift:499](../../Astrux/processing/StackPixelCombiner.swift#L499))と `deviation`([StackRejection.swift:202](../../Astrux/processing/StackRejection.swift#L202)) |

@@ -69,6 +69,8 @@ N=5で効率が1.00の方式は、棄却が働いていないことに注意す�
 
 2枚の列は、A06の対応時に12〜21枚を1枚刻みで測り直した値である([a06_after.txt](./verification/results/a06_after.txt))。ESDはkを使わず、最大N/5枚という上限で決まる。
 
+> A24で標準偏差の分母をN−1に統一したため、上の表のうちSigma ClipとKappa-Sigmaの下限は変わった。修正後は順に、Sigma Clipが7・12・10・18枚、Kappa-Sigmaが9・16・11・21枚である([a24_after.txt](./verification/results/a24_after.txt))。
+
 外れ値1枚の極限は次式になる。SymPyの結果とコードの実測が一致した。
 
 $$z_{\text{中央値, 母SD}}=\frac{N}{\sqrt{N-1}},\qquad z_{\text{平均, 母SD}}=\sqrt{N-1},\qquad z_{\text{中央値, 標本SD}}=\sqrt N$$

@@ -888,7 +888,7 @@ struct StackPixelCombinerTests {
                 frames, weights: Array(repeating: 1, count: frames.count), mode: .sigmaClipMean,
                 percentile: 0.5, sigma: 2.2, extent: frames[0].extent, context: context
             ))
-        #expect(abs(rgba(result, at: .zero, context: context)[0] - 0.2) < 0.001)
+        #expect(abs(rgba(result, at: .zero, context: context)[0] - 0.1975) < 0.001)
     }
 
     @Test func kappaSigmaClipsIterativelyAroundTheMean() throws {

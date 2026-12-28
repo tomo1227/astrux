@@ -17,11 +17,11 @@ struct StackRejectionTests {
 
     nonisolated private static let outlier = 80.0
 
-    // Measured with +80 sigma outliers in docs/audit2/verification/results/stack_blind.txt and a06_after.txt.
+    // Measured with +80 sigma outliers in docs/audit2/verification/results/a24_after.txt and stack_blind.txt.
     nonisolated private static let limits = [
-        Limit(mode: .sigmaClipMean, sigma: 2.5, one: 6, two: 11),
-        Limit(mode: .sigmaClipMean, sigma: 3, one: 9, two: 16),
-        Limit(mode: .kappaSigmaClipping, sigma: 2.5, one: 8, two: 15),
+        Limit(mode: .sigmaClipMean, sigma: 2.5, one: 7, two: 12),
+        Limit(mode: .sigmaClipMean, sigma: 3, one: 10, two: 18),
+        Limit(mode: .kappaSigmaClipping, sigma: 2.5, one: 9, two: 16),
         Limit(mode: .kappaSigmaClipping, sigma: 3, one: 11, two: 21),
         Limit(mode: .medianSigmaClipMean, sigma: 2.5, one: 7, two: 12),
         Limit(mode: .medianSigmaClipMean, sigma: 3, one: 10, two: 18),
@@ -61,14 +61,24 @@ struct StackRejectionTests {
         #expect((limit.one - 1...limit.one).contains(minimum), "\(limit.mode) k=\(limit.sigma): \(minimum)")
     }
 
+    @Test func sigmaMethodsShareOneDefinitionOfTheDeviation() {
+        // Both reject around the median, so the same factor must need the same number of photos.
+        for sigma in stride(from: 1.6, through: 4, by: 0.2) {
+            let counts = [StackMode.sigmaClipMean, .medianSigmaClipMean].map {
+                StackRejectionGuide.minimumFrameCount($0, sigma: sigma, rejection: .init())
+            }
+            #expect(counts[0] == counts[1], "k=\(sigma): \(counts)")
+        }
+    }
+
     @Test func warnsOnlyWhenTheMethodCannotWorkAndNamesOnesThatCan() throws {
         let warning = try #require(
             StackRejectionGuide.warning(for: .kappaSigmaClipping, frameCount: 6, sigma: 2.5, rejection: .init()))
-        #expect(warning.contains("8枚以上"))
+        #expect(warning.contains("9枚以上"))
         #expect(warning.contains(StackMode.madClipMean.displayName))
         #expect(warning.contains(StackMode.winsorizedSigmaClipMean.displayName))
         #expect(
-            StackRejectionGuide.warning(for: .kappaSigmaClipping, frameCount: 8, sigma: 2.5, rejection: .init()) == nil)
+            StackRejectionGuide.warning(for: .kappaSigmaClipping, frameCount: 9, sigma: 2.5, rejection: .init()) == nil)
         #expect(StackRejectionGuide.warning(for: .mean, frameCount: 3, sigma: 2.5, rejection: .init()) == nil)
         let twoPhotos = try #require(
             StackRejectionGuide.warning(for: .madClipMean, frameCount: 2, sigma: 2.5, rejection: .init()))
