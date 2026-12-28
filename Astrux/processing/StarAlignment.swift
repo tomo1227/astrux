@@ -48,6 +48,8 @@ nonisolated struct StarAlignment: Sendable {
     }
 
     func warp(_ image: CIImage, to extent: CGRect) -> CIImage? {
+        // Core Image otherwise samples gamma-encoded pixels before converting them to linear light.
+        let image = image.insertingIntermediate(cache: false)
         if model != .projective {
             let origin = project(.zero)
             let x = project(CGPoint(x: 1, y: 0))

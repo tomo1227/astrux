@@ -144,6 +144,68 @@ struct StarProtectionTests {
         #expect(abs(pixel[0] / pixel[3] - 0.31) < 0.002)
     }
 
+    @Test(
+        arguments: [
+            StarProtection.Sampling.automatic, .bicubic, .lanczos3, .lanczos4, .drizzle2, .drizzle3,
+        ], [StarAlignment.Model.similarity, .projective])
+    func resamplesGammaEncodedInputInLinearLight(
+        _ sampling: StarProtection.Sampling, model: StarAlignment.Model
+    ) throws {
+        let extent = CGRect(x: 0, y: 0, width: 256, height: 256)
+        let context = CIContext(options: [.cacheIntermediates: false])
+        let linear = linearStar(extent: extent)
+        // Imported photos are gamma-encoded CGImages, unlike the linear bitmaps used by other tests.
+        let encoded = CIImage(cgImage: try encodedImage(linear, extent: extent, context: context))
+        let tilt = model == .projective ? 0.0002 : 0
+        let matches = (0..<25).map { index -> StarAlignment.Match in
+            let moving = CGPoint(x: 30 + index % 5 * 46, y: 30 + index / 5 * 46)
+            let w = 1 + tilt * (moving.x - extent.midX)
+            return .init(
+                reference: CGPoint(
+                    x: extent.midX + (moving.x - extent.midX + 0.5) / w,
+                    y: extent.midY + (moving.y - extent.midY + 0.5) / w),
+                moving: moving)
+        }
+        let alignment = try #require(StarAlignment.refineGlobally(matches, coarse: .identity, extent: extent))
+        #expect(alignment.model == model)
+
+        func warped(_ image: CIImage) throws -> [Float] {
+            let output = try #require(
+                StackResampler.warp(
+                    image, alignment: alignment, extent: extent, sampling: sampling, reduceDistortion: false))
+            return pixels(
+                output,
+                bounds: CGRect(x: 100, y: 100, width: 56, height: 56).applying(
+                    CGAffineTransform(scaleX: sampling.scale, y: sampling.scale)), context: context)
+        }
+        let expected = try warped(linear)
+        let actual = try warped(encoded)
+        #expect(zip(expected, actual).allSatisfy { abs($0 - $1) < 0.0005 })
+    }
+
+    private func linearStar(extent: CGRect) -> CIImage {
+        let width = Int(extent.width)
+        return grayImage(
+            (0..<(width * Int(extent.height))).map { index in
+                let x = Float(index % width) + 0.5 - Float(extent.midX)
+                let y = Float(index / width) + 0.5 - Float(extent.midY)
+                return 0.02 + 0.4 * exp(-(x * x + y * y) / (2 * 1.06 * 1.06))
+            }, width: width, height: Int(extent.height))
+    }
+
+    private func encodedImage(_ image: CIImage, extent: CGRect, context: CIContext) throws -> CGImage {
+        let sRGB = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        return try #require(context.createCGImage(image, from: extent, format: .RGBA16, colorSpace: sRGB))
+    }
+
+    private func pixels(_ image: CIImage, bounds: CGRect, context: CIContext) -> [Float] {
+        var values = [Float](repeating: 0, count: Int(bounds.width * bounds.height) * 4)
+        context.render(
+            image, toBitmap: &values, rowBytes: Int(bounds.width) * 16, bounds: bounds, format: .RGBAf,
+            colorSpace: StackPixelCombiner.colorSpace)
+        return values
+    }
+
     @Test(arguments: zip([StackMode.mean, .drizzleIntegration], [Float(0.36), 0.42857]))
     func drizzleUsesFractionalCoverage(mode: StackMode, expected: Float) throws {
         let context = CIContext()
