@@ -15,6 +15,7 @@
 > - A09: 修正済み。結果は [stack-algorithm-review.md](./stack-algorithm-review.md)
 > - A10: 修正済み。結果は [stack-algorithm-review.md](./stack-algorithm-review.md)
 > - A11: 修正済み。結果は [stack-algorithm-review.md](./stack-algorithm-review.md)
+> - A12: 修正済み。結果は [stack-algorithm-review.md](./stack-algorithm-review.md)
 
 最初に直すべきなのは、既定の補間がガンマ符号化値に対して行われる問題(A01)である。macOSの既定経路で、星のフラックスを4〜8%失わせることを確認した。iOSも同じ関数を使うが、実機では測っていない。原因と直し方の方向は、実測で確かめてある。次に、RAWの線形化(A02)、歪曲モデル(A03)、色別の背景正規化(A04)を進める。
 

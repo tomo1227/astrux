@@ -262,6 +262,16 @@ Sequatorはソースが公開されていないため、統計処理は比較し
 
 ### A12 ノイズ除去の強さが画像の雑音を見ない固定値になっている
 
+> **対応済み(2026-12-28)**: 3方式とも、画像から測った雑音に比例する強さに変え、星と判断した画素は元のまま残すようにした。雑音は1画像につき1回だけ測るので、タイルの継ぎ目は出ない。
+>
+> | 背景0.02・σ=0.002 | 10σの星のピーク(前→後) | 振幅0.3の星(前→後) | 背景の雑音(前→後) |
+> | --- | ---: | ---: | ---: |
+> | BM3D | 0.04 → 1.0 | 0.67 → 1.0 | 0.11 → 0.08倍 |
+> | Non-local Means | 0.39 → 1.0 | 0.99 → 1.0 | 0.21 → 0.24倍 |
+> | Wavelet | 0.07 → 1.0 | 0.86 → 1.0 | 0.83 → 0.30倍 |
+>
+> 限界もある。隣の画素と相関した雑音の中では、3σの星は22〜68%まで弱まる。その場合のBM3Dの背景は0.16倍から0.26倍前後に増える。以前は固定値が実際の雑音の15倍で、星も一緒に消していたためである。Stretch後の実写では計測していない。修正後の記録は [a12_after.txt](./verification/results/a12_after.txt)、手順は `verification/post.py denoise` と `denoise_limits.py`。以下の表は修正前の記録である。
+
 | 項目 | 内容 |
 | --- | --- |
 | 対象 | `BM3DDenoising`([BM3DDenoising.swift:5](../../Astrux/processing/BM3DDenoising.swift#L5))、`nonLocalMeans`、`waveletDenoise`([SharpeningProcessor.swift:500](../../Astrux/processing/SharpeningProcessor.swift#L500)) |

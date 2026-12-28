@@ -105,6 +105,7 @@ nonisolated enum SharpeningProcessor {
             methods.contains(.estimatedBlur) || methods.contains(.blindDeconvolution)
             ? try StarPSF.estimatedKernel(image: source, positions: stars) : []
         let (spectrum, specialSpectra) = try prepareSpectra(for: methods, side: side)
+        let noise = try ImageNoise.beforeEach(methods, in: image, context: context)
         let tileCount = ((width - 1) / core + 1) * ((height - 1) / core + 1)
         var completedTiles = 0
         try checkMemory(outputAllocated: false)
@@ -123,18 +124,7 @@ nonisolated enum SharpeningProcessor {
                         context.render(
                             clamped, toBitmap: &pixels, rowBytes: side * 16,
                             bounds: tile, format: .RGBAf, colorSpace: linear)
-                        let luma = StackPixelCombiner.luma
-                        func luminance() -> [Float] {
-                            (0..<(side * side)).map { i -> Float in
-                                let p = i * 4
-                                let alpha = pixels[p + 3]
-                                guard alpha > 0 else { return 0 }
-                                let rg = pixels[p] * luma.x + pixels[p + 1] * luma.y
-                                let b = pixels[p + 2] * luma.z
-                                return (rg + b) / alpha
-                            }
-                        }
-                        var original = luminance()
+                        var original = luminance(of: pixels)
                         var result = original
                         func applyLuminance() throws {
                             for i in original.indices {
@@ -150,14 +140,14 @@ nonisolated enum SharpeningProcessor {
                                 guard let chromaticShifts else { throw Failure.insufficientChromaticStars }
                                 try applyLuminance()
                                 ChromaticRegistration.apply(chromaticShifts, to: &pixels, side: side)
-                                original = luminance()
+                                original = luminance(of: pixels)
                                 result = original
                                 continue
                             }
                             if method == .channelPSF {
                                 try applyLuminance()
                                 try deconvolveChannels(&pixels, side: side, kernels: channelKernels)
-                                original = luminance()
+                                original = luminance(of: pixels)
                                 result = original
                                 continue
                             }
@@ -205,7 +195,8 @@ nonisolated enum SharpeningProcessor {
                             result = try filter(
                                 result, method: method, side: side, spectrum: specialSpectra[method] ?? spectrum,
                                 spatialWeights: weights,
-                                comaWeights: method == .sagittalFlare ? flareWeights : comaWeights)
+                                comaWeights: method == .sagittalFlare ? flareWeights : comaWeights,
+                                noise: noise[method])
                         }
                         try applyLuminance()
                         let resultTile = CIImage(
@@ -241,6 +232,16 @@ nonisolated enum SharpeningProcessor {
             let result = depth.image(width: width, height: height, provider: provider, colorSpace: srgb)
         else { throw Failure.render }
         return StackImage(cgImage: result)
+    }
+
+    static func luminance(of pixels: [Float]) -> [Float] {
+        let luma = StackPixelCombiner.luma
+        return stride(from: 0, to: pixels.count, by: 4).map { p -> Float in
+            let alpha = pixels[p + 3]
+            guard alpha > 0 else { return 0 }
+            let rg = pixels[p] * luma.x + pixels[p + 1] * luma.y
+            return (rg + pixels[p + 2] * luma.z) / alpha
+        }
     }
 
     private static func checkOutputMemory(byteCount: Int, outputAllocated: Bool, context: CIContext) throws {
@@ -324,7 +325,8 @@ nonisolated enum SharpeningProcessor {
 
     static func filter(
         _ source: [Float], method: SharpeningMethod, side: Int,
-        spectrum: SharpeningSpectrum?, spatialWeights: [Float] = [], comaWeights: [[Float]] = []
+        spectrum: SharpeningSpectrum?, spatialWeights: [Float] = [], comaWeights: [[Float]] = [],
+        noise: ImageNoise? = nil
     ) throws -> [Float] {
         switch method {
         case .unsharp:
@@ -366,12 +368,8 @@ nonisolated enum SharpeningProcessor {
             return try method == .splitBregman
                 ? splitBregman(source, side: side, spectrum: spectrum)
                 : wiener(source, spectrum: spectrum)
-        case .nonLocalMeans:
-            return try nonLocalMeans(source, side: side)
-        case .waveletDenoise:
-            return try waveletDenoise(source, side: side)
-        case .bm3d:
-            return try BM3DDenoising.apply(source, side: side)
+        case .nonLocalMeans, .waveletDenoise, .bm3d:
+            return try denoise(source, method: method, side: side, noise: noise)
         case .rgbRegistration, .channelPSF, .estimatedBlur, .blindDeconvolution, .spatialAstigmatism,
             .multiFrameRestoration,
             .blurXTerminator, .cosmicClarity:
@@ -498,9 +496,38 @@ nonisolated enum SharpeningProcessor {
         return estimate
     }
 
-    private static func nonLocalMeans(_ input: [Float], side: Int) throws -> [Float] {
+    private static func denoise(
+        _ input: [Float], method: SharpeningMethod, side: Int, noise measured: ImageNoise?
+    ) throws -> [Float] {
+        let noise = try measured ?? ImageNoise(luminance: input, side: side)
+        guard noise.pixel > 0 else { return input }
+        var output: [Float]
+        switch method {
+        case .nonLocalMeans: output = try nonLocalMeans(input, side: side, sigma: noise.pixel)
+        case .waveletDenoise: output = try waveletDenoise(input, side: side, noise: noise.layers)
+        default: output = try BM3DDenoising.apply(input, side: side, sigma: noise.pixel)
+        }
+        let protection = try starProtection(input, side: side, deviation: noise.star)
+        for i in output.indices { output[i] += protection[i] * (input[i] - output[i]) }
+        return output
+    }
+
+    /// Correlates the image with a star-sized blob, which lifts faint stars above the pixel noise.
+    static func starSignal(_ input: [Float], side: Int) throws -> [Float] {
+        let star = try blur(input, side: side, kernel: gaussian(sigma: 1.2))
+        let surroundings = try blur(input, side: side, kernel: gaussian(sigma: 3))
+        return zip(star, surroundings).map { $0 - $1 }
+    }
+
+    /// 1 where a star is certain, 0 where the image is consistent with noise.
+    private static func starProtection(_ input: [Float], side: Int, deviation: Float) throws -> [Float] {
+        guard deviation > 0 else { return [Float](repeating: 0, count: input.count) }
+        return try starSignal(input, side: side).map { min(max($0 / deviation - 4, 0) / 2, 1) }
+    }
+
+    private static func nonLocalMeans(_ input: [Float], side: Int, sigma: Float) throws -> [Float] {
         let patch = [Float](repeating: 1 / 3, count: 3)
-        let strength: Float = 0.04
+        let variance = sigma * sigma
         var weighted = input
         var total = [Float](repeating: 1, count: input.count)
         var difference = [Float](repeating: 0, count: input.count)
@@ -522,7 +549,8 @@ nonisolated enum SharpeningProcessor {
                     for x in 0..<side {
                         let shiftedX = min(max(x + dx, 0), side - 1)
                         let i = y * side + x
-                        let weight = exp(-distances[i] / (strength * strength))
+                        // Equal patches already differ by twice the variance.
+                        let weight = exp(-max(distances[i] - 2 * variance, 0) / variance)
                         weighted[i] += weight * input[shiftedY * side + shiftedX]
                         total[i] += weight
                     }
@@ -532,10 +560,10 @@ nonisolated enum SharpeningProcessor {
         return weighted.indices.map { weighted[$0] / total[$0] }
     }
 
-    private static func waveletDenoise(_ input: [Float], side: Int) throws -> [Float] {
+    /// The differences between three successive smoothings.
+    static func waveletDetails(_ input: [Float], side: Int) throws -> [[Float]] {
         var low = input
-        var output = input
-        for (layer, threshold) in [Float(0.025), 0.012, 0.006].enumerated() {
+        return try (0..<3).map { layer in
             try Task.checkCancellation()
             let stride = 1 << layer
             var kernel = [Float](repeating: 0, count: 4 * stride + 1)
@@ -543,11 +571,18 @@ nonisolated enum SharpeningProcessor {
                 kernel[i * stride] = coefficient / 16
             }
             let next = try blur(low, side: side, kernel: kernel)
+            defer { low = next }
+            return zip(low, next).map { $0 - $1 }
+        }
+    }
+
+    private static func waveletDenoise(_ input: [Float], side: Int, noise: [Float]) throws -> [Float] {
+        var output = input
+        for (detail, deviation) in zip(try waveletDetails(input, side: side), noise) {
+            let threshold = 3 * deviation
             for i in output.indices {
-                let detail = low[i] - next[i]
-                output[i] -= min(abs(detail), threshold) * (detail < 0 ? -1 : 1)
+                output[i] -= min(abs(detail[i]), threshold) * (detail[i] < 0 ? -1 : 1)
             }
-            low = next
         }
         return output
     }

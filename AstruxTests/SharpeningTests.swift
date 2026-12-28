@@ -575,6 +575,50 @@ struct SharpeningTests {
         #expect(flatResult.allSatisfy { abs($0 - 0.15) < 0.0001 })
     }
 
+    @Test(arguments: [SharpeningMethod.nonLocalMeans, .waveletDenoise, .bm3d], [Float(0.0005), 0.005, 0.03])
+    func denoisingAdaptsToTheNoiseAndKeepsFaintStars(_ method: SharpeningMethod, deviation: Float) throws {
+        let side = 128
+        let centers = stride(from: 20, to: 120, by: 24).flatMap { y in
+            stride(from: 20, to: 120, by: 24).map { x in (x, y) }
+        }
+        var random = SeededNoise(seed: 12)
+        var signal = [Float](repeating: 0.1, count: side * side)
+        for (x, y) in centers {
+            for dy in -6...6 {
+                for dx in -6...6 {
+                    signal[(y + dy) * side + x + dx] += 10 * deviation * exp(-Float(dx * dx + dy * dy) / 3.4)
+                }
+            }
+        }
+        let noisy = signal.map { $0 + deviation * Float(random.next()) }
+        let filtered = try SharpeningProcessor.filter(noisy, method: method, side: side, spectrum: nil)
+        let peaks = centers.map { x, y in (filtered[y * side + x] - 0.1) / (10 * deviation) }
+        #expect(peaks.reduce(0, +) / Float(peaks.count) > 0.9)
+        let background = signal.indices.filter { signal[$0] == 0.1 }
+        let remaining = background.reduce(Float.zero) { $0 + pow(filtered[$1] - 0.1, 2) } / Float(background.count)
+        #expect(remaining.squareRoot() < 0.45 * deviation)
+    }
+
+    @Test func laterDenoisingUsesTheNoiseLeftByEarlierDenoising() throws {
+        let side = 256
+        var random = SeededNoise(seed: 3)
+        let pixels: [Float] = (0..<(side * side)).flatMap { index -> [Float] in
+            // The left half is a rough landscape, which must not raise the estimate.
+            let deviation: Float = index % side < side / 2 ? 0.05 : 0.004
+            let value = 0.2 + deviation * Float(random.next())
+            return [value, value, value, 1]
+        }
+        let image = CIImage(
+            bitmapData: pixels.withUnsafeBytes { Data($0) }, bytesPerRow: side * 16,
+            size: CGSize(width: side, height: side), format: .RGBAf, colorSpace: StackPixelCombiner.colorSpace)
+        let noise = try ImageNoise.beforeEach([.nonLocalMeans, .unsharp, .bm3d], in: image, context: CIContext())
+        #expect(noise.count == 2)
+        let first = try #require(noise[.nonLocalMeans])
+        let second = try #require(noise[.bm3d])
+        #expect(abs(first.pixel / 0.004 - 1) < 0.1, "\(first.pixel)")
+        #expect(second.pixel < 0.5 * first.pixel)
+    }
+
     @Test(arguments: [SharpeningMethod.nonLocalMeans, .waveletDenoise, .bm3d])
     func appliesDenoisingToFullResolutionImage(_ method: SharpeningMethod) async throws {
         let side = 64
