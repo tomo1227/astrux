@@ -1112,6 +1112,24 @@ struct StackRegistrationTests {
         }
     }
 
+    @Test func matchesStarsAcrossTheWholeFieldRegardlessOfTheirPosition() throws {
+        // Stars far from the origin, on both sides of it, and alone in their cell all stay reachable.
+        var random = SeededNoise(seed: 16)
+        let reference = (0..<200).map { _ in
+            StarPoint(
+                x: Float(random.uniform() * 1200 - 300), y: Float(random.uniform() * 900 - 200), brightness: 1)
+        }
+        let shift = SIMD2<Float>(37.25, -18.5)
+        let moving = reference.reversed().map {
+            StarPoint(x: $0.x - shift.x, y: $0.y - shift.y, brightness: 1)
+        }
+        let result = try #require(
+            StarRegistration(reference: reference, tolerance: 2).estimate(moving: Array(moving)))
+        #expect(result.matches.count > 190)
+        #expect(result.rmsError < 0.001)
+        #expect(abs(result.matrix.tx - CGFloat(shift.x)) < 0.001 && abs(result.matrix.ty - CGFloat(shift.y)) < 0.001)
+    }
+
     @Test func rejectsMirroredStarFields() {
         let reference = stars.map { StarPoint(x: Float($0.0), y: Float($0.1), brightness: 1) }
         let mirrored = reference.map { StarPoint(x: 128 - $0.x, y: $0.y, brightness: 1) }

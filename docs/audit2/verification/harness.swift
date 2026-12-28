@@ -114,7 +114,12 @@ case "register":  // W H ref(float xy) mov
     func st(_ p: String) -> [StarPoint] { let v = readD(p); return stride(from: 0, to: v.count, by: 2).map { StarPoint(x: Float(v[$0]), y: Float(v[$0 + 1]), brightness: 1) } }
     let tol = Float(2 * max(Double(a[2])!, Double(a[3])!) / 1024)
     let e = StarRegistration(reference: st(a[4]), tolerance: tol).estimate(moving: st(a[5]))
-    print(e.map { "matches \($0.matches.count) rms \($0.rmsError)" } ?? "nil")
+    print(e.map { "matches \($0.matches.count) rms \($0.rmsError) matrix \($0.matrix)" } ?? "nil")
+    if a.count > 6 {  // 反復回数を渡すと、照合1回あたりの時間も出す
+        let n = Int(a[6])!, r = StarRegistration(reference: st(a[4]), tolerance: tol), m = st(a[5]), t = DispatchTime.now()
+        for _ in 0..<n { _ = r.estimate(moving: m) }
+        print("時間 \(Double(DispatchTime.now().uptimeNanoseconds - t.uptimeNanoseconds) / 1e6 / Double(n))ms")
+    }
 case "detect":  // W H in
     let (w, h) = (Int(a[2])!, Int(a[3])!)
     let r = CGRect(x: 0, y: 0, width: w, height: h)

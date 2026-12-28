@@ -179,6 +179,9 @@ PhotutilsのDAOStarFinderと重心関数は検出と測光の道具で、フレ�
 
 ### A16 三角形照合がDictionaryのハッシュ計算に時間を使っている
 
+> **対応済み(2026-12-28)**: 格子を、星をセル順に並べた1次元配列に変えた。さらに、残りの星がすべて対応しても現在の最良候補に届かないと分かった候補は、途中で打ち切る。対応数が同じになりうる候補は最後まで数えるので、選ばれる結果は変わらない。
+> 合成した60組で、変換行列・対応数・RMSが修正前と全桁一致した。照合1回の時間は星200個で160msから7.5ms、300個で306msから17.5msになった。1536×1024・15枚の全工程は17.4秒から3.7秒、14mm・24枚の長い系列は20.3秒から6.8秒になり、採用枚数と画質の値は同じだった。修正後の記録は [a16_after.txt](./verification/results/a16_after.txt)、手順は `verification/registration_speed.py`。以下の表は修正前の記録である。
+
 | 項目 | 内容 |
 | --- | --- |
 | 対象 | `StarRegistration.matchedStars`([StarRegistration.swift:178](../../Astrux/processing/StarRegistration.swift#L178)) |
