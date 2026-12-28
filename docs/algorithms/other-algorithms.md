@@ -369,6 +369,8 @@ QR はノルム 1e-12 未満の列を打ち切り、SVD は σ 閾値 max(m,n)×
 - 特異値が min ≥ 0.8・max ≤ 1.25(極端な伸縮でない)
 - 回転角の絶対値が π/6(30°) 以下
 
+上の条件を満たさなくても、カメラの純粋な回転 $KRK^{-1}$ で説明できる変換は採用する([CameraRotation](../../Astrux/processing/CameraRotation.swift))。
+
 [isClose](../../Astrux/processing/StarAlignment.swift#L554) は粗合わせとの近さを 4 隅の w と距離で確認する(実装は L554-566)。[project](../../Astrux/processing/StarAlignment.swift#L538) は粗合わせを適用してから正規化座標で透視除算する(L538-546)。
 
 ### 5.8 registerImages の精緻化ループ

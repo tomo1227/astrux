@@ -22,7 +22,8 @@ cd docs/audit2/verification
 | `gamma_warp.py` | 補間がどの空間で行われるか | A01 |
 | `warp.py` | 補間ごとのFWHM、重心、フラックス、雑音 | A08、A25 |
 | `geometry.py`、`geometry_model.py distortion\|limit` | 固定撮影の幾何、歪曲、時間の限界 | A03、A20 |
-| `longseq.py 14 first` | 長い系列で採用される枚数 | A16、A20 |
+| `longseq.py 14 first [frames]` | 長い系列で採用される枚数。`frames` を付けるとコマごとの対応数と誤差 | A16、A20 |
+| `false_matches.py` | 誤対応が多い組で誤った変換を採用しないこと | A20 |
 | `stack_stats.py gauss\|blind\|percentile\|precision\|weights` | 効率、偏り、棄却の下限、丸め、重み | A04、A06、A07、A09、A10、A22、A23 |
 | `linearfit_k.py`、`workers.py`、`derivations.py` | 係数、並列化、数式 | A06、A07、A11、A13、A17 |
 | `post.py stretch\|denoise\|centroid` | 後段処理、重心、検出、品質指標 | A12、A13、A14、A21 |

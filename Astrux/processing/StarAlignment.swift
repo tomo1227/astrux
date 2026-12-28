@@ -31,26 +31,7 @@ nonisolated struct StarAlignment: Sendable {
         return distortion.distort(mapping.project(distortion.undistort(point)))
     }
 
-    var homography: simd_double3x3 {
-        let p = mapping.coefficients
-        let t = mapping.coarse
-        let c = mapping.center
-        let s = mapping.scale
-        let normalize = simd_double3x3(
-            columns: (
-                SIMD3(t.a / s, t.b / s, 0), SIMD3(t.c / s, t.d / s, 0),
-                SIMD3((t.tx - c.x) / s, (t.ty - c.y) / s, 1)
-            ))
-        let model = simd_double3x3(
-            columns: (
-                SIMD3(p[0], p[3], p[6]), SIMD3(p[1], p[4], p[7]), SIMD3(p[2], p[5], 1)
-            ))
-        let denormalize = simd_double3x3(
-            columns: (
-                SIMD3(s, 0, 0), SIMD3(0, s, 0), SIMD3(c.x, c.y, 1)
-            ))
-        return denormalize * model * normalize
-    }
+    var homography: simd_double3x3 { mapping.homography }
 
     func warp(_ image: CIImage, to extent: CGRect) -> CIImage? {
         // Core Image otherwise samples gamma-encoded pixels before converting them to linear light.
@@ -632,6 +613,27 @@ nonisolated struct StarAlignment: Sendable {
             )
         }
 
+        var homography: simd_double3x3 {
+            let p = coefficients
+            let t = coarse
+            let c = center
+            let s = scale
+            let normalize = simd_double3x3(
+                columns: (
+                    SIMD3(t.a / s, t.b / s, 0), SIMD3(t.c / s, t.d / s, 0),
+                    SIMD3((t.tx - c.x) / s, (t.ty - c.y) / s, 1)
+                ))
+            let model = simd_double3x3(
+                columns: (
+                    SIMD3(p[0], p[3], p[6]), SIMD3(p[1], p[4], p[7]), SIMD3(p[2], p[5], 1)
+                ))
+            let denormalize = simd_double3x3(
+                columns: (
+                    SIMD3(s, 0, 0), SIMD3(0, s, 0), SIMD3(c.x, c.y, 1)
+                ))
+            return denormalize * model * normalize
+        }
+
         func error(_ match: Match) -> Double {
             let corrected = project(match.moving)
             return hypot(corrected.x - match.reference.x, corrected.y - match.reference.y)
@@ -652,6 +654,28 @@ nonisolated struct StarAlignment: Sendable {
         }
 
         func isPhysicallyPlausible(within extent: CGRect) -> Bool {
+            isMildDeformation(within: extent) || isCameraRotation(within: extent)
+        }
+
+        /// Wide-angle corners stretch by more than any fixed limit after a while, yet still follow a pure rotation.
+        private func isCameraRotation(within extent: CGRect) -> Bool {
+            let half = max(extent.width, extent.height) / 2
+            func normalization(_ scale: Double) -> simd_double3x3 {
+                simd_double3x3(
+                    columns: (
+                        SIMD3(scale, 0, 0), SIMD3(0, scale, 0),
+                        SIMD3(-scale * extent.midX, -scale * extent.midY, 1)
+                    ))
+            }
+            let toUnits = normalization(1 / half)
+            let x = extent.width / 2 / half
+            let y = extent.height / 2 / half
+            return CameraRotation.explains(
+                toUnits * homography * toUnits.inverse,
+                corners: [SIMD2(-x, -y), SIMD2(x, -y), SIMD2(-x, y), SIMD2(x, y)])
+        }
+
+        private func isMildDeformation(within extent: CGRect) -> Bool {
             let points = [
                 CGPoint(x: extent.minX, y: extent.minY), CGPoint(x: extent.maxX, y: extent.minY),
                 CGPoint(x: extent.minX, y: extent.maxY), CGPoint(x: extent.maxX, y: extent.maxY),

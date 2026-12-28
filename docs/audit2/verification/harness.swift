@@ -188,6 +188,12 @@ case "full":  // N W H in out skyMode sampling sigma weighting(none/psf) reduceD
         starProtection: sp) else { print("nil"); break }
     print("included \(v.includedFrameCount) of \(n) seconds \(Double(DispatchTime.now().uptimeNanoseconds - t.uptimeNanoseconds) / 1e9) displayBits \(v.image.cgImage.bitsPerComponent)")
     writeF(out(v.linearImage.ciImage, CGRect(x: 0, y: 0, width: v.linearImage.width, height: v.linearImage.height)), a[6])
+case "frames":  // N W H in (コマごとの位置合わせの採否)
+    let (n, w, h) = (Int(a[2])!, Int(a[3])!, Int(a[4])!)
+    let data = readF(a[5]), r = CGRect(x: 0, y: 0, width: w, height: h)
+    let images = (0..<n).map { StackImage(cgImage: ctx.createCGImage(ci(data[($0 * w * h * 4)..<(($0 + 1) * w * h * 4)], w, h), from: r, format: .RGBA16, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)!) }
+    let p = try! await ImageStackProcessor.makeAlignmentPreview(from: images, groundBrushMask: [], brushMaskResolution: 8)
+    print(p.estimates.map { $0.map { "\($0.matches.count)/\(String(format: "%.2f", $0.validationP90))" } ?? "-" }.joined(separator: " "))
 case "rawstack":  // N files... (実写RAWの全工程の時間)
     let n = Int(a[2])!
     let images = a[3..<(3 + n)].map { StackImage(data: try! Data(contentsOf: URL(fileURLWithPath: $0)), fileName: $0)! }

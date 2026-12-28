@@ -2,6 +2,7 @@ import CoreImage
 import Foundation
 import ImageIO
 import Testing
+import simd
 
 @testable import Astrux
 
@@ -1374,6 +1375,51 @@ struct StackRegistrationTests {
             return .init(reference: target, moving: point)
         }
         #expect(StarAlignment.refineGlobally(pairs, coarse: .identity, extent: extent) == nil)
+    }
+
+    /// Matches of a fixed camera pointed 40 degrees above the southern horizon at latitude 35.
+    private func skyRotationMatches(focal: Double, minutes: Double, extent: CGRect) -> [StarAlignment.Match] {
+        let altitude = 40.0 * .pi / 180
+        let latitude = 35.0 * .pi / 180
+        let axis = SIMD3(
+            0, cos(altitude) * sin(latitude) + sin(altitude) * cos(latitude),
+            sin(altitude) * sin(latitude) - cos(altitude) * cos(latitude))
+        let rotation = simd_double3x3(simd_quatd(angle: 2 * .pi * minutes / 1436.07, axis: axis))
+        let scale = focal / 35.9 * extent.width
+        return (0..<300).compactMap { index in
+            let point = CGPoint(
+                x: extent.width * (Double(index % 20) + 0.5) / 20, y: extent.height * (Double(index / 20) + 0.5) / 15)
+            let seen = rotation * SIMD3((point.x - extent.midX) / scale, (point.y - extent.midY) / scale, 1)
+            let moved = CGPoint(x: extent.midX + scale * seen.x / seen.z, y: extent.midY + scale * seen.y / seen.z)
+            guard seen.z > 0.1, extent.contains(moved) else { return nil }
+            return .init(reference: point, moving: moved)
+        }
+    }
+
+    @Test(arguments: [(14.0, 15.0), (14, 35), (14, 60), (24, 35), (24, 60), (50, 60)])
+    func acceptsLongSkyRotationOfAFixedCamera(focal: Double, minutes: Double) throws {
+        let extent = CGRect(x: 0, y: 0, width: 7008, height: 4672)
+        let matches = skyRotationMatches(focal: focal, minutes: minutes, extent: extent)
+        let alignment = try #require(StarAlignment.refineGlobally(matches, coarse: .identity, extent: extent))
+        #expect(alignment.model == .projective)
+        #expect(alignment.matches.count == matches.count)
+        #expect(alignment.rmsError < 0.01)
+    }
+
+    @Test func rejectsStrongDistortionThatNoCameraRotationExplains() {
+        let extent = CGRect(x: 0, y: 0, width: 7008, height: 4672)
+        let matches = skyRotationMatches(focal: 14, minutes: 60, extent: extent)
+        // The same stretch in one direction only, a sheared copy, and more rotation than two hours of sky.
+        let variants: [(String, (CGPoint) -> CGPoint)] = [
+            ("stretch", { CGPoint(x: $0.x, y: 4672 / 2 + 1.35 * ($0.y - 4672 / 2)) }),
+            ("shear", { CGPoint(x: $0.x + 0.35 * ($0.y - 4672 / 2), y: $0.y) }),
+        ]
+        for (name, change) in variants {
+            let altered = matches.map { StarAlignment.Match(reference: change($0.reference), moving: $0.moving) }
+            #expect(StarAlignment.refineGlobally(altered, coarse: .identity, extent: extent) == nil, "\(name)")
+        }
+        let tooLong = skyRotationMatches(focal: 24, minutes: 150, extent: extent)
+        #expect(StarAlignment.refineGlobally(tooLong, coarse: .identity, extent: extent) == nil)
     }
 
     @Test func globallyRejectsTooFewOrMostlyFalseMatches() {

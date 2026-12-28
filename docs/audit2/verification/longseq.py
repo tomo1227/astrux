@@ -16,5 +16,6 @@ for i in range(N):
 if ref == "middle": frames.insert(0, frames.pop(N // 2))
 src = save(rgba(np.clip(frames, 0, 1)), "l.f32"); q = [H, *map(str, ("full", N, W, HH, src, f"{TMP}/lo.f32", "mean", "automatic", 2.5, "none", 0))]
 p = subprocess.Popen(q, stdout=subprocess.PIPE, text=True)
-if len(sys.argv) > 3: subprocess.run(["sample", str(p.pid), "8", "-file", sys.argv[3]], capture_output=True)
+if len(sys.argv) > 3 and sys.argv[3] != "frames": subprocess.run(["sample", str(p.pid), "8", "-file", sys.argv[3]], capture_output=True)
 print(f"{f_mm}mm 基準={ref} 星{ok.sum()}個/枚 全{(N-1)*DT}分:", p.communicate()[0].strip())
+if sys.argv[-1] == "frames": print("コマごとの対応数/P90(-は不採用):", run("frames", N, W, HH, src))
