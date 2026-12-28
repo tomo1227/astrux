@@ -140,6 +140,14 @@ case "filter":  // method side in out
     let side = Int(a[3])!
     let m = SharpeningMethod.allCases.first { "\($0)" == a[2] }!
     writeF(try! SharpeningProcessor.filter(readF(a[4]), method: m, side: side, spectrum: nil), a[5])
+case "chroma":  // W H in stars(double xy, 左上原点の0〜1) out  (RGB位置合わせを16bit画像に適用)
+    let (w, h) = (Int(a[2])!, Int(a[3])!)
+    let r = CGRect(x: 0, y: 0, width: w, height: h)
+    let source = StackImage(cgImage: ctx.createCGImage(ci(readF(a[4])[...], w, h), from: r, format: .RGBA16, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)!)
+    let s = readD(a[5])
+    let stars = stride(from: 0, to: s.count, by: 2).map { CGPoint(x: s[$0], y: s[$0 + 1]) }
+    let o = try! await SharpeningProcessor.apply([.rgbRegistration], to: source, stars: stars)
+    writeF(out(CIImage(cgImage: o.cgImage), r), a[6])
 case "raw":  // file outPrefix  (アプリの読込経路 と CIRAWFilterの線形設定を比較)
     let url = URL(fileURLWithPath: a[2])
     let d = try! Data(contentsOf: url)

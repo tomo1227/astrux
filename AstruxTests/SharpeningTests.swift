@@ -372,7 +372,11 @@ struct SharpeningTests {
                 > pixel(input, at: CGPoint(x: 32, y: 32), context: context))
     }
 
-    @Test func registersColorChannelsUsingSelectedStars() async throws {
+    @Test(arguments: [
+        (SIMD2<Float>(2, 1), SIMD2<Float>(-1, -2)), (SIMD2(0.3, -0.4), SIMD2(-0.5, 0.5)),
+        (SIMD2(1.5, 0.7), SIMD2(-0.8, 1.3)),
+    ])
+    func registersColorChannelsUsingSelectedStars(red: SIMD2<Float>, blue: SIMD2<Float>) async throws {
         let side = 128
         let centers = [SIMD2(32, 32), SIMD2(96, 32), SIMD2(32, 96), SIMD2(96, 96)]
         let pixels: [Float] = (0..<(side * side)).flatMap { i in
@@ -385,7 +389,7 @@ struct SharpeningTests {
                     return total + 0.5 * exp(-(xx * xx + yy * yy) / 5)
                 }
             }
-            return [value(2, 1), value(0, 0), value(-1, -2), 1]
+            return [value(red.x, red.y), value(0, 0), value(blue.x, blue.y), 1]
         }
         let extent = CGRect(x: 0, y: 0, width: side, height: side)
         let image = CIImage(
@@ -412,6 +416,24 @@ struct SharpeningTests {
             }
         }
         #expect(mismatch(output) < mismatch(CIImage(cgImage: cgImage)) * 0.2)
+        let linear = try #require(StackPixelCombiner.colorSpace)
+        let remaining = try ChromaticRegistration.estimate(
+            image: output, stars: stars, context: context, colorSpace: linear)
+        for shift in [remaining.red, remaining.blue] {
+            #expect(abs(shift.x) < 0.05 && abs(shift.y) < 0.05, "\(remaining)")
+        }
+    }
+
+    @Test func colorRegistrationKeepsUnshiftedPixels() {
+        let side = 8
+        let original = (0..<(side * side * 4)).map { $0 % 4 == 3 ? 1 : Float($0 % 37) / 37 }
+        var pixels = original
+        ChromaticRegistration.apply(.init(red: .zero, blue: SIMD2(1, 0)), to: &pixels, side: side)
+        for index in 0..<(side * side) {
+            #expect(pixels[4 * index] == original[4 * index])
+            let source = index % side == side - 1 ? index : index + 1
+            #expect(abs(pixels[4 * index + 2] - original[4 * source + 2]) < 1e-6)
+        }
     }
 
     @Test func deconvolvesEachColorUsingItsFittedPSF() async throws {

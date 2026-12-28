@@ -160,6 +160,10 @@ PhotutilsのDAOStarFinderと重心関数は検出と測光の道具で、フレ�
 
 ### A15 色ずれ補正が整数画素に限られる
 
+> **対応済み(2026-12-28)**: 色ごとの光の中心の差から、赤と青の移動量を1画素未満で求め、線形の値の双三次補間で動かすようにした。
+> 合成星野で0.35〜1.8pxの色ずれを与えると、補正後の残差(RMS)は0.26〜0.61pxから0.02pxになった。これは、ずれを与えない場合の値(0.017px)とほぼ同じで、測定の雑音で決まる。星の光量の変化は0.05%以内である。
+> 画面全体を同じ量だけ動かすので、像高で変わる倍率色収差は今も補正できない。代替案の「放射方向の倍率」は入れていない。実写では計測していない。修正後の記録は [a15_after.txt](./verification/results/a15_after.txt)、手順は `verification/chroma.py`。以下の表は修正前の記録である。
+
 | 項目 | 内容 |
 | --- | --- |
 | 対象 | `ChromaticRegistration`([ChromaticRegistration.swift:4](../../Astrux/processing/ChromaticRegistration.swift#L4)) |

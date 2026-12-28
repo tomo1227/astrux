@@ -3,8 +3,8 @@ import Foundation
 
 nonisolated enum ChromaticRegistration {
     struct Shifts: Equatable {
-        let red: SIMD2<Int>
-        let blue: SIMD2<Int>
+        let red: SIMD2<Float>
+        let blue: SIMD2<Float>
     }
 
     static func estimate(
@@ -12,8 +12,8 @@ nonisolated enum ChromaticRegistration {
     ) throws -> Shifts {
         let side = 21
         let radius = 3
-        var red: [SIMD2<Int>] = []
-        var blue: [SIMD2<Int>] = []
+        var red: [SIMD2<Float>] = []
+        var blue: [SIMD2<Float>] = []
         for star in stars.prefix(100) {
             try Task.checkCancellation()
             guard star.x.isFinite, star.y.isFinite, (0...1).contains(star.x), (0...1).contains(star.y) else {
@@ -40,7 +40,7 @@ nonisolated enum ChromaticRegistration {
         return Shifts(red: redShift, blue: blueShift)
     }
 
-    private static func shift(_ pixels: [Float], side: Int, channel: Int, radius: Int) -> SIMD2<Int>? {
+    private static func shift(_ pixels: [Float], side: Int, channel: Int, radius: Int) -> SIMD2<Float>? {
         let border = (0..<side).flatMap { x in [pixels[4 * x + 1], pixels[4 * ((side - 1) * side + x) + 1]] }
         let background = border.reduce(0, +) / Float(border.count)
         let center = side / 2
@@ -84,14 +84,53 @@ nonisolated enum ChromaticRegistration {
                 }
             }
         }
-        return best > 0.75 ? bestShift : nil
+        guard best > 0.75 else { return nil }
+        // The best whole-pixel shift is only a starting point; the two light centers give the fraction.
+        let middle = SIMD2(repeating: Float(center))
+        guard let green = lightCenter(pixels, side: side, channel: 1, start: middle),
+            let other = lightCenter(pixels, side: side, channel: channel, start: middle + SIMD2<Float>(bestShift))
+        else { return nil }
+        let shift = other - green
+        let correction = shift - SIMD2<Float>(bestShift)
+        return max(abs(correction.x), abs(correction.y)) <= 1 ? shift : nil
     }
 
-    private static func consensus(_ shifts: [SIMD2<Int>]) -> SIMD2<Int>? {
+    /// The center of a star under a Gaussian window that follows it, so neighbors and noise far away have no pull.
+    private static func lightCenter(
+        _ pixels: [Float], side: Int, channel: Int, start: SIMD2<Float>
+    ) -> SIMD2<Float>? {
+        let border = (0..<side).flatMap { i in
+            [i, (side - 1) * side + i, i * side, i * side + side - 1].map { pixels[4 * $0 + channel] }
+        }
+        let background = StackPixelCombiner.quantile(border.sorted(), percentile: 0.5)
+        var center = start
+        for _ in 0..<20 {
+            var total: Float = 0
+            var offset = SIMD2<Float>.zero
+            for y in 0..<side {
+                for x in 0..<side {
+                    let delta = SIMD2(Float(x), Float(y)) - center
+                    let window = exp(-(delta * delta).sum() / 8)
+                    let light = window * (pixels[4 * (y * side + x) + channel] - background)
+                    total += light
+                    offset += light * delta
+                }
+            }
+            guard total > 0 else { return nil }
+            // The window pulls a star of similar width about halfway back, so take a larger step.
+            let step = 1.5 * offset / total
+            center += step
+            guard abs(center.x - start.x) <= 3, abs(center.y - start.y) <= 3 else { return nil }
+            if max(abs(step.x), abs(step.y)) < 0.001 { return center }
+        }
+        return center
+    }
+
+    private static func consensus(_ shifts: [SIMD2<Float>]) -> SIMD2<Float>? {
         guard shifts.count >= 3 else { return nil }
-        let xs = shifts.map(\.x).sorted()
-        let ys = shifts.map(\.y).sorted()
-        let median = SIMD2(xs[xs.count / 2], ys[ys.count / 2])
+        let median = SIMD2(
+            StackPixelCombiner.quantile(shifts.map(\.x).sorted(), percentile: 0.5),
+            StackPixelCombiner.quantile(shifts.map(\.y).sorted(), percentile: 0.5))
         guard shifts.filter({ abs($0.x - median.x) <= 1 && abs($0.y - median.y) <= 1 }).count >= 3 else {
             return nil
         }
@@ -99,18 +138,50 @@ nonisolated enum ChromaticRegistration {
     }
 
     static func apply(_ shifts: Shifts, to pixels: inout [Float], side: Int) {
-        let original = pixels
-        for y in 0..<side {
-            for x in 0..<side {
-                let p = 4 * (y * side + x)
-                for (channel, shift) in [(0, shifts.red), (2, shifts.blue)] {
-                    let sourceX = min(max(x + shift.x, 0), side - 1)
-                    let sourceY = min(max(y + shift.y, 0), side - 1)
-                    let source = 4 * (sourceY * side + sourceX)
-                    let alpha = original[source + 3]
-                    pixels[p + channel] = alpha > 0 ? original[source + channel] * original[p + 3] / alpha : 0
-                }
+        let alpha = stride(from: 3, to: pixels.count, by: 4).map { pixels[$0] }
+        for (channel, shift) in [(0, shifts.red), (2, shifts.blue)] {
+            let plane = stride(from: channel, to: pixels.count, by: 4).map { pixels[$0] }
+            let color = shifted(plane, by: shift, side: side)
+            let coverage = shifted(alpha, by: shift, side: side)
+            for index in alpha.indices {
+                pixels[4 * index + channel] =
+                    coverage[index] > 0.5 ? color[index] * alpha[index] / coverage[index] : 0
             }
         }
+    }
+
+    /// Reads every pixel at `position + shift` with cubic interpolation, first along rows and then along columns.
+    private static func shifted(_ plane: [Float], by shift: SIMD2<Float>, side: Int) -> [Float] {
+        func taps(_ shift: Float) -> (base: Int, weights: SIMD4<Float>) {
+            let base = floor(shift)
+            let t = shift - base
+            let weights = SIMD4(
+                ((-0.5 * t + 1) * t - 0.5) * t, (1.5 * t - 2.5) * t * t + 1,
+                ((-1.5 * t + 2) * t + 0.5) * t, (0.5 * t - 0.5) * t * t)
+            return (Int(base), weights)
+        }
+        func position(_ value: Int) -> Int { min(max(value, 0), side - 1) }
+        let horizontal = taps(shift.x)
+        let vertical = taps(shift.y)
+        var rows = plane
+        for x in 0..<side {
+            let sources = (0..<4).map { position(x + horizontal.base + $0 - 1) }
+            for y in 0..<side {
+                let row = y * side
+                let values = SIMD4(
+                    plane[row + sources[0]], plane[row + sources[1]], plane[row + sources[2]], plane[row + sources[3]])
+                rows[row + x] = (horizontal.weights * values).sum()
+            }
+        }
+        var result = rows
+        for y in 0..<side {
+            let sources = (0..<4).map { position(y + vertical.base + $0 - 1) * side }
+            for x in 0..<side {
+                let values = SIMD4(
+                    rows[sources[0] + x], rows[sources[1] + x], rows[sources[2] + x], rows[sources[3] + x])
+                result[y * side + x] = (vertical.weights * values).sum()
+            }
+        }
+        return result
     }
 }
