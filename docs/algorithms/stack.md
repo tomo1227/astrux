@@ -142,6 +142,7 @@ xcodebuild -project Astrux.xcodeproj -scheme Astrux \
 ```sh
 swiftc -O -whole-module-optimization -D STACK_BUDGET \
   benchmarks/StackingBenchmark.swift Astrux/processing/StackRejection.swift \
+  Astrux/processing/StackRejectionParameters.swift Astrux/processing/OutputDepth.swift \
   Astrux/processing/ImageProcessingMemory.swift Astrux/processing/StackMemoryPlanner.swift \
   Astrux/processing/StackProcessingScheduler.swift Astrux/processing/StackPixelCombiner.swift \
   -o /tmp/stack-benchmark
