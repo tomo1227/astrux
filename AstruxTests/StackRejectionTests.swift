@@ -14,6 +14,8 @@ struct StackRejectionTests {
         let two: Int
     }
 
+    nonisolated private static let outlier = 80.0
+
     // Measured with +80 sigma outliers in docs/audit2/verification/results/stack_blind.txt and a06_after.txt.
     nonisolated private static let limits = [
         Limit(mode: .sigmaClipMean, sigma: 2.5, one: 6, two: 11),
@@ -65,17 +67,32 @@ struct StackRejectionTests {
         #expect(!twoPhotos.contains(StackMode.winsorizedSigmaClipMean.displayName))
     }
 
+    @Test(arguments: [StackMode.minHorizonNoise, .maxHorizonAccuracy])
+    func horizonMethodsDoNotDarkenANoisyBackground(mode: StackMode) throws {
+        for count in [5, 10, 20] {
+            let bias = try meanOffset(mode, count: count, outliers: 0, sigma: 2.5, context: CIContext())
+            #expect(abs(bias) < 0.03, "N=\(count): \(bias) sigma")
+        }
+    }
+
     /// The outliers' share of the result, relative to a plain mean (1 means nothing was removed).
     private func remainingOutlier(_ mode: StackMode, count: Int, outliers: Int, sigma: Double, context: CIContext)
         throws -> Double
     {
-        let side = 12
+        let offset = try meanOffset(mode, count: count, outliers: outliers, sigma: sigma, context: context)
+        return offset / (Self.outlier * Double(outliers) / Double(count))
+    }
+
+    /// The error of the combined background, in units of one photo's noise.
+    private func meanOffset(
+        _ mode: StackMode, count: Int, outliers: Int, sigma: Double, context: CIContext
+    ) throws -> Double {
+        let side = outliers == 0 ? 48 : 12
         let noise = 0.005
-        let outlier = 0.4
         var random = SeededNoise(seed: UInt64(count * 10 + outliers))
         let frames = (0..<count).map { frame -> CIImage in
             let pixels = (0..<(side * side)).flatMap { _ -> [Float] in
-                let level = frame < outliers ? 0.1 + outlier : 0.1
+                let level = frame < outliers ? 0.1 + Self.outlier * noise : 0.1
                 return (0..<3).map { _ in Float(level + noise * random.next()) } + [1]
             }
             return CIImage(
@@ -93,7 +110,7 @@ struct StackRejectionTests {
             colorSpace: StackPixelCombiner.colorSpace)
         let values = output.indices.filter { $0 % 4 != 3 }.map { Double(output[$0]) }
         let mean = values.reduce(0, +) / Double(values.count)
-        return (mean - 0.1) / (outlier * Double(outliers) / Double(count))
+        return (mean - 0.1) / noise
     }
 }
 

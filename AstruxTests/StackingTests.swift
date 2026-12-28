@@ -800,7 +800,7 @@ struct StackPixelCombinerTests {
     }
 
     @Test(arguments: [StackMode.minHorizonNoise, .maxHorizonAccuracy])
-    func horizonPoliciesClipBeforeAveragingTheP15ToP65Ranks(mode: StackMode) throws {
+    func horizonPoliciesClipBeforeAveragingTheMiddleHalfOfRanks(mode: StackMode) throws {
         let values: [Float] = [0, 0.1, 0.2, 0.3, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 3]
         let frames = values.enumerated().map { index, value in
             let full = grayImage([value, index == 0 ? 0.2 : 0.8], width: 2, height: 1)
@@ -812,8 +812,8 @@ struct StackPixelCombinerTests {
                 frames, weights: Array(repeating: 1, count: frames.count), mode: mode,
                 percentile: 0.9, sigma: 2.5, extent: frames[0].extent, context: context))
 
-        #expect(abs(rgba(result, at: .zero, context: context)[0] - 0.33) < 0.001)
-        #expect(abs(rgba(result, at: CGPoint(x: 1, y: 0), context: context)[0] - 0.38) < 0.001)
+        #expect(abs(rgba(result, at: .zero, context: context)[0] - 0.405) < 0.001)
+        #expect(abs(rgba(result, at: CGPoint(x: 1, y: 0), context: context)[0] - 0.5) < 0.001)
     }
 }
 

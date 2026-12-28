@@ -144,7 +144,7 @@ enum StackMode: String, CaseIterable, Identifiable, Codable {
         case .drizzleIntegration:
             return "I = Σ(A_i * w_i * F_i) / Σ(A_i * w_i)"
         case .minHorizonNoise, .maxHorizonAccuracy:
-            return "S = sigma_clip(F), I = trimmed_mean(S, P15...P65)"
+            return "S = sigma_clip(F), I = trimmed_mean(S, P25...P75)"
         case .sum: return "I = Σ F_i"
         case .min: return "I = min(F_1 ... F_N)"
         case .percentileClipMean: return "I = mean({F_i | -0.2|M| <= F_i-M <= 0.1|M|})"

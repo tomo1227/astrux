@@ -92,7 +92,7 @@ return sorted[low] + (sorted[high] - sorted[low]) * (index - Float(low))
 | `generalizedESDMean` | Rosnerの両側Generalized ESD検定（有意水準0.05、候補は有効値の最大20%）で外れ値を除いて平均 |
 | `weightedMean` | 背景の補正量が小さいフレームに高い重みを付け、有効画素の重み合計で割る |
 | `drizzleIntegration` | 星stackのみ。位置合わせしたRGB画素を細かい格子に投影し、各出力画素との重なり面積とフレームの品質重み（設定時）で加重平均する |
-| `minHorizonNoise` / `maxHorizonAccuracy` | 星stackのみ。`sigmaClipMean` と同じ外れ値除外の後、残った標本の順位分布の15〜65%（40パーセンタイルを中心とする50%）を平均する。両端で順位区間の一部だけが入る標本は、その割合を重みにする |
+| `minHorizonNoise` / `maxHorizonAccuracy` | 星stackのみ。`sigmaClipMean` と同じ外れ値除外の後、残った標本の順位分布の25〜75%（中央の50%）を平均する。両端で順位区間の一部だけが入る標本は、その割合を重みにする |
 
 Min Horizon Noiseは地平線マスクを広めにぼかして境界をなじませる。Max Horizon Accuracyは位置合わせ前に各フレームの空を切り出し、地上の写り込みを抑え、追加のぼかしなしで合成する。どちらも星stackで選ぶと「星像保護」の地平線設定より優先される。地上固定を使わない場合や地上マスクがない場合、出力は同じになる。Starry Landscape Stackerの公開説明に沿った独自実装で、外れ値判定やマスク処理が同一とは限らない。
 

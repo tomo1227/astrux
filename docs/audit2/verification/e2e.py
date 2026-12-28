@@ -47,6 +47,7 @@ def measure(o, z=1):
 print("正解画像:", measure(truth)); r0 = measure(frames[0]) ; print("1枚目:", r0, "背景RMS %.2e" % (frames[0] - truth)[far].std())
 runs = [("mean", "automatic", 2.5, "none"), ("median", "automatic", 2.5, "none"), ("sigmaClipMean", "automatic", 2.5, "none"), ("sigmaClipMean", "bicubic", 2.5, "none"), ("sigmaClipMean", "lanczos3", 2.5, "none"), ("sigmaClipMean", "lanczos4", 2.5, "none"), ("winsorizedSigmaClipMean", "automatic", 2.5, "none"), ("madClipMean", "automatic", 2.5, "none"), ("kappaSigmaClipping", "automatic", 2.5, "none"), ("medianSigmaClipMean", "automatic", 2.5, "none"), ("linearFitClipMean", "automatic", 2.5, "none"), ("generalizedESDMean", "automatic", 2.5, "none"), ("percentileClipMean", "automatic", 2.5, "none"), ("minHorizonNoise", "automatic", 2.5, "none"), ("max", "automatic", 2.5, "none"), ("min", "automatic", 2.5, "none"), ("drizzleIntegration", "drizzle2", 2.5, "none")]
 if "drift" in case: runs = [runs[i] for i in (0, 2, 4, 6)]
+if len(sys.argv) > 3: runs = [r for r in runs if f"{r[0]}/{r[1]}" in sys.argv[3].split(",")]   # 例: mean/automatic,sigmaClipMean/bicubic
 sel = far[60:-60, 60:-90]
 for m, s, k, w in runs:
     z = 2 if s.startswith("drizzle") else 1; p = f"{TMP}/eo.f32"

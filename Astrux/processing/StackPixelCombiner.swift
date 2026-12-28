@@ -507,8 +507,9 @@ nonisolated enum StackPixelCombiner {
     }
 
     private static func horizonTrimmedMean(_ sorted: ArraySlice<Float>) -> Float {
-        let lower = 0.15 * Float(sorted.count)
-        let upper = lower + 0.50 * Float(sorted.count)
+        // Trimming both ends equally keeps the result centered on the noise.
+        let lower = 0.25 * Float(sorted.count)
+        let upper = 0.75 * Float(sorted.count)
         var sum: Float = 0
         // Each sample occupies one rank interval; include partial intervals at the trim boundaries.
         for rank in Int(lower)..<Int(upper.rounded(.up)) {
