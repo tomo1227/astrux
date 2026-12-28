@@ -642,6 +642,55 @@ struct StackPixelCombinerTests {
         #expect(rgba(combined, at: CGPoint(x: 1, y: 0), context: context)[3] == 0)
     }
 
+    #if os(macOS)
+    @Test(arguments: [(40, 8, 2), (127, 8, 2), (256, 8, 4), (1200, 8, 8), (1200, 4, 4), (1200, 1, 1), (40, 1, 1)])
+    func usesMoreWorkersOnlyWhenEachGetsATallTile(rows: Int, cores: Int, expected: Int) {
+        #expect(StackMemoryPlanner.sampleWorkerLimit(rows: rows, performanceCores: cores) == expected)
+    }
+
+    @Test func plansUseThePerformanceCoresWithinTheBudget() throws {
+        let cores = StackMemoryPlanner.performanceCoreCount
+        #expect((1...ProcessInfo.processInfo.activeProcessorCount).contains(cores))
+        func plan(_ mode: StackMode, budget: Int) throws -> StackMemoryPlanner.Plan {
+            try #require(
+                StackMemoryPlanner.plan(width: 7008, height: 4672, frameCount: 20, mode: mode, budget: budget))
+        }
+        let large = try plan(.sigmaClipMean, budget: 8 * 1024 * 1024 * 1024)
+        #expect(large.workerCount == cores)
+        let small = try plan(.sigmaClipMean, budget: 64 * 1024 * 1024)
+        #expect(small.workerCount == min(2, cores))
+        #expect(small.workerCount * small.tileHeight * small.bytesPerRowPerWorker <= 64 * 1024 * 1024)
+        #expect(try plan(.mean, budget: 1024 * 1024 * 1024).workerCount == 1)
+    }
+    #endif
+
+    @Test(arguments: [
+        StackMode.median, .sigmaClipMean, .winsorizedSigmaClipMean, .linearFitClipMean, .generalizedESDMean,
+        .minHorizonNoise,
+    ])
+    func workerCountDoesNotChangeASingleBit(mode: StackMode) throws {
+        let side = 96
+        var random = SeededNoise(seed: 17)
+        let frames = (0..<9).map { _ in
+            grayImage((0..<(side * side)).map { _ in 0.1 + 0.01 * Float(random.next()) }, width: side, height: side)
+        }
+        let bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        let context = CIContext()
+        func pixels(workers: Int) throws -> [Float] {
+            let image = try #require(
+                StackPixelCombiner.combine(
+                    frames, weights: Array(repeating: 1, count: frames.count), mode: mode, percentile: 0.5, sigma: 2.5,
+                    extent: bounds, context: context, workerLimit: workers))
+            var values = [Float](repeating: 0, count: side * side * 4)
+            context.render(
+                image, toBitmap: &values, rowBytes: side * 16, bounds: bounds, format: .RGBAf,
+                colorSpace: StackPixelCombiner.colorSpace)
+            return values
+        }
+        let single = try pixels(workers: 1)
+        for workers in [2, 3, 8] { #expect(try pixels(workers: workers) == single) }
+    }
+
     @Test func generalizedESDMatchesPublishedCriticalValues() {
         let critical = StackRejection.esdCriticalValues(upTo: 54)
         // Rosner's worked example in the NIST Engineering Statistics Handbook.

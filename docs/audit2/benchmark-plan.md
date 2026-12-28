@@ -27,7 +27,10 @@ cd docs/audit2/verification
 | `linearfit_k.py`、`workers.py`、`derivations.py` | 係数、並列化、数式 | A06、A07、A11、A13、A17 |
 | `post.py stretch\|denoise\|centroid` | 後段処理、重心、検出、品質指標 | A12、A13、A14、A21 |
 | `raw_check.py`、`raw_linearity.py`、`post.py raw`(引数にARW) | RAWの線形性 | A02 |
-| `e2e.py 15 outliers` | 全工程の画質、時間、メモリ | 全体 |
+| `denoise_limits.py` | 淡い星、相関した雑音、星雲でのノイズ除去 | A12 |
+| `chroma.py` | 色ずれ補正後の残差と光量 | A15 |
+| `registration_speed.py` | 三角形照合の結果の一致と時間 | A16 |
+| `e2e.py 15 outliers [方式/補間,…]` | 全工程の画質、時間、メモリ。3番目の引数で条件を絞れる | 全体 |
 
 `results/` のうち名前に `after` が付くもの以外は、修正前の記録である。結果の全文は [verification/results/](./verification/results/) にある。
 
@@ -43,7 +46,7 @@ cd docs/audit2/verification
 | 背景輝度の変動 | 済 | チャンネル別に最大25/15/5% |
 | 位置ずれ・サブピクセル・回転 | 済 | 1枚あたり1.37px、−0.61px、0.0002rad |
 | 周辺の歪曲 | 座標だけ | 画像は作らず、星の座標で評価 |
-| 色チャンネルのずれ | 未実施 | A15の検証で必要 |
+| 色チャンネルのずれ | 済 | 画面全体で一定のずれだけ。`chroma.py` |
 | 周辺の星像の変形(コマ、非点) | 未実施 | 棄却と重心への影響を見る |
 
 ## 3. 評価指標

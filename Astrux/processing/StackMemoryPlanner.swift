@@ -1,4 +1,5 @@
 import Foundation
+
 #if os(macOS)
 import os
 
@@ -127,7 +128,7 @@ nonisolated enum StackMemoryPlanner {
         guard availableBudget >= bytesPerRow else { return nil }
 
         let defaultWorkerLimit =
-            usesStreaming(mode) ? 1 : min(2, ProcessInfo.processInfo.activeProcessorCount)
+            usesStreaming(mode) ? 1 : sampleWorkerLimit(rows: min(height, availableBudget / bytesPerRow))
         let processorLimit = max(1, workerLimit ?? defaultWorkerLimit)
         var workerCount = min(height, min(processorLimit, availableBudget / bytesPerRow))
         while true {
@@ -151,6 +152,30 @@ nonisolated enum StackMemoryPlanner {
             workerCount = adjustedWorkerCount
         }
     }
+
+    /// How many workers to use for methods that hold the samples of every photo.
+    static func sampleWorkerLimit(rows: Int, performanceCores: Int = performanceCoreCount) -> Int {
+        let minimum = min(2, performanceCores)
+        #if os(macOS)
+        // Every tile renders every photo, so splitting the budget into thin tiles costs more than the cores gain.
+        return max(minimum, min(performanceCores, rows / 64))
+        #else
+        return minimum
+        #endif
+    }
+
+    static let performanceCoreCount: Int = {
+        let active = ProcessInfo.processInfo.activeProcessorCount
+        #if os(macOS)
+        // Macs without separate performance cores report only the total.
+        for name in ["hw.perflevel0.physicalcpu", "hw.physicalcpu"] {
+            var count: Int32 = 0
+            var size = MemoryLayout<Int32>.size
+            if sysctlbyname(name, &count, &size, nil, 0) == 0, count > 0 { return min(Int(count), active) }
+        }
+        #endif
+        return active
+    }()
 
     #if os(macOS)
     static func macBudget(
