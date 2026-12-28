@@ -40,7 +40,7 @@ struct LensDistortionTests {
         #expect(StarAlignment.estimateDistortion(alignments, extent: extent) == nil)
     }
 
-    @Test(arguments: [StarProtection.Sampling.automatic, .bicubic, .lanczos3, .drizzle2])
+    @Test(arguments: [StarProtection.Sampling.bilinear, .bicubic, .lanczos3, .drizzle2])
     func warpPlacesCornerStarsOnTheBasePhoto(_ sampling: StarProtection.Sampling) throws {
         let lens = LensDistortion(coefficient: -0.03, extent: extent)
         let initial = try alignment(degrees: 6, lens: lens)
@@ -50,8 +50,7 @@ struct LensDistortionTests {
         for star in [CGPoint(x: 120, y: 110), CGPoint(x: 1080, y: 690), CGPoint(x: 610, y: 400)] {
             let warped = try #require(
                 StackResampler.warp(
-                    starField(star), alignment: corrected, extent: extent, sampling: sampling,
-                    reduceDistortion: true))
+                    starField(star), alignment: corrected, extent: extent, sampling: sampling))
             let expected = reference(for: star, degrees: 6, lens: lens)
             let center = fluxCentroid(
                 in: warped,

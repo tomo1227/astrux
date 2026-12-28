@@ -35,19 +35,30 @@ nonisolated enum StackResampler {
 
     static func warp(
         _ image: CIImage, alignment: StarAlignment?, extent: CGRect,
-        sampling: StarProtection.Sampling, reduceDistortion: Bool
+        sampling: StarProtection.Sampling
     ) -> CIImage? {
         let distortion = alignment?.distortion
-        if sampling == .automatic && !reduceDistortion && distortion == nil {
-            guard let alignment else { return image }
-            return alignment.warp(image, to: extent)
+        if distortion == nil {
+            // The base photo is not moved, so there is nothing to interpolate.
+            guard let alignment else {
+                return sampling.scale == 1 ? image : resample(image, alignment: nil, extent: extent, sampling: sampling)
+            }
+            if sampling == .bilinear { return alignment.warp(image, to: extent) }
         }
+        return resample(image, alignment: alignment, extent: extent, sampling: sampling)
+    }
+
+    private static func resample(
+        _ image: CIImage, alignment: StarAlignment?, extent: CGRect, sampling: StarProtection.Sampling
+    ) -> CIImage? {
         guard let kernel else { return nil }
+        let distortion = alignment?.distortion
         let forward = alignment?.homography ?? matrix_identity_double3x3
         let inverse = forward.inverse
         let mode: Int
         switch sampling {
-        case .automatic, .bicubic: mode = 2
+        case .bilinear: mode = 1
+        case .bicubic: mode = 2
         case .lanczos3: mode = 3
         case .lanczos4: mode = 4
         case .drizzle2, .drizzle3: mode = 0

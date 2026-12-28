@@ -280,7 +280,7 @@ nonisolated struct ImageStackProcessor {
         guard
             let aligned = protectedSky(
                 prepared.images, skyMask: skyMask, context: context, extent: prepared.extent,
-                sampling: .automatic, options: options, alignmentSolver: alignmentSolver),
+                sampling: .bicubic, options: options, alignmentSolver: alignmentSolver),
             let normalized = StackBackgroundNormalizer.normalize(
                 aligned.images, mask: skyMask, extent: prepared.extent, context: context, scales: aligned.scales)
         else { return nil }
@@ -326,13 +326,13 @@ nonisolated struct ImageStackProcessor {
             guard
                 let aligned = StackResampler.warp(
                     source, alignment: estimates[index], extent: extent,
-                    sampling: sampling, reduceDistortion: options.reduceDistortion)
+                    sampling: sampling)
             else { return nil }
             guard let skyMask, options.horizon == .standard else { return aligned }
             guard
                 let alignedSkyMask = StackResampler.warp(
                     skyMask, alignment: estimates[index], extent: extent,
-                    sampling: .automatic, reduceDistortion: options.reduceDistortion)
+                    sampling: .bilinear)
             else { return nil }
             let targetExtent = extent.applying(CGAffineTransform(scaleX: scale, y: scale))
             // Fade only near the unmasked sky so the moving foreground does not bleed into it.
@@ -355,7 +355,7 @@ nonisolated struct ImageStackProcessor {
             scale > 1
             ? StackResampler.warp(
                 images[firstIndex], alignment: estimates[firstIndex], extent: extent,
-                sampling: .automatic, reduceDistortion: false
+                sampling: .bicubic
             )?.transformed(by: CGAffineTransform(scaleX: scale, y: scale)) : nil
         let transparency = selection.map { index, _ in
             estimates[index].map {

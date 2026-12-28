@@ -37,7 +37,7 @@ func matches(_ d: [Double]) -> [StarAlignment.Match] {
         .init(reference: CGPoint(x: d[$0], y: d[$0 + 1]), moving: CGPoint(x: d[$0 + 2], y: d[$0 + 3])) }
 }
 let samplings: [String: StarProtection.Sampling] = [
-    "automatic": .automatic, "bicubic": .bicubic, "lanczos3": .lanczos3, "lanczos4": .lanczos4,
+    "automatic": StarProtection().sampling, "bilinear": .bilinear, "bicubic": .bicubic, "lanczos3": .lanczos3, "lanczos4": .lanczos4,
     "drizzle2": .drizzle2, "drizzle3": .drizzle3]
 
 switch a[1] {
@@ -84,7 +84,7 @@ case "warp":  // W H in matches samplings(comma) outPrefix reduceDistortion(0/1)
     print("model \(al.model) p90 \(al.validationP90)")
     for s in a[6].split(separator: ",") {
         let m = samplings[String(s)]!
-        let o = StackResampler.warp(image, alignment: al, extent: r, sampling: m, reduceDistortion: a[8] == "1")!
+        let o = StackResampler.warp(image, alignment: al, extent: r, sampling: m)!
         let rr = r.applying(CGAffineTransform(scaleX: m.scale, y: m.scale))
         let t = DispatchTime.now()
         let v = out(o, rr)

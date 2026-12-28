@@ -11,7 +11,7 @@ FWHM（半値全幅）は星像のピークの半分の高さで測った幅で�
 | フレーム選別：星像サイズ・形状 | FWHM / Weighted FWHM / 丸さ / 離心率 / HFD | FWHM / weighted FWHM / roundness | `SubframeSelector`：FWHM / Eccentricity | — | — | HFD順に並べて除外 | FWHMで自動除外 | — | — | — | — | — | 星像が太い、または伸びているコマを統合前に除く。 |
 | フレーム選別：複合品質スコア | Quality / Rank / 係数指定 / 上位％ / プレビューによる手動除外 | — | `SubframeSelector`：評価式を設定 | — | Scoreの上位指定％ | Quality順に並べて除外 | Rank（SNR・FWHM・星数） | 品質レビューで手動除外 | 自動スコア・フレーム選別 | — | — | — | 星像以外の指標も含めて候補を順位付けする。ASTAPのQualityは星数とHFDに基づく。 |
 | 統合：星像の品質で重み付け | Weighted FWHM / PSF Signalの近似 | `Weighted FWHM` | `PSF Signal Weight` | — | — | — | — | — | — | — | — | — | 良いコマの寄与を増やした加重平均。Sirilは星幅と検出星数、PixInsightは星の光の集中度などを使う。 |
-| 位置合わせ：画素の補間方式 | 標準（Core Image） / Bicubic / Lanczos-3 / Lanczos-4＋クランプ | Lanczos-4＋クランプ（既定）、Bicubicなど | `StarAlignment`：AutoはLanczos-3 | — | — | — | — | — | — | — | — | — | サブピクセル変換後の画素値を求める。Lanczos系のクランプは明るい星の周囲のリングを抑える。 |
+| 位置合わせ：画素の補間方式 | Bicubic（既定） / Bilinear / Lanczos-3 / Lanczos-4＋クランプ | Lanczos-4＋クランプ（既定）、Bicubicなど | `StarAlignment`：AutoはLanczos-3 | — | — | — | — | — | — | — | — | — | サブピクセル変換後の画素値を求める。Lanczos系のクランプは明るい星の周囲のリングを抑える。 |
 | 位置合わせ：非線形歪み補正 | 対応星から推定する放射歪み補正（SIP非対応） | SIPによるUndistortion | — | `Reduce distortion effects` | — | — | — | — | — | — | — | — | 広角の画面周辺などで星の位置ずれを抑える。星そのものにシャープ処理をかける機能ではない。 |
 | 再構成：Drizzle | RGB 2× / 3×（CFA/Bayer非対応） | Drizzle / CFA Drizzle | `DrizzleIntegration` | — | Drizzle / Bayer Drizzle | — | — | — | CFA Drizzle | Drizzle 2× / 3× | — | — | コマごとのずれを使って出力格子を再構成する。画素に対して星像が小さく、サブピクセルのずれと十分なコマがあるときに細部を改善できる。単なる拡大とは異なる。 |
 | 統合・合成：地平線付近の星像保護 | 地上固定 / 地平線のノイズ優先・境界精度優先（独自方式） | — | — | `Freeze ground`（空・地上の分離） | — | — | — | — | — | — | — | `Min Horizon Noise` / `Max Horizon Accuracy` | 空と地上の分離と、地平線付近でノイズと星の重複・欠落のどちらを抑えるかの切替は別の機能。 |
@@ -24,7 +24,7 @@ DeepSkyStackerのAlignmentにある `Bilinear` / `Bisquared` / `Bicubic` は、�
 
 手動除外では、3列に並ぶ写真を押すと右上にチェックが付き、空のスタックから除外されます。もう一度押すと除外が解除されます。「拡大して確認」では、最後に押した写真を開きます。手動・自動選別は空にだけ適用します。地上固定を有効にして地上マスクを指定すると、地上は元の全コマを位置合わせせずに統合します。「境界をなじませる」は境界を広くぼかし、「境界をはっきり分ける」はワープ前に空を切り出して硬い境界で合成します。どちらも他製品と同じ処理ではありません。
 
-RGB Drizzleは「星像保護」の補間・再構成設定で指定できます。星stackポリシーでDrizzle Integrationを選ぶと、標準の補間設定でも2×のDrizzleと面積加重平均が有効になります。RGB Drizzle 3×を指定した場合は3×になります。位置合わせしたRGB画素の中心に正方形のドロップを置く近似で、平均系では出力画素への被覆率を重みに使います。被覆されなかった箇所は最初の採用コマで補います。出力は1億6000万画素までです。デモザイク前のセンサー配列やBayer位相は保持していないため、CFA/Bayer Drizzleには対応しません。周辺歪み補正は対応星の位置残差から推定する別方式で、SIP係数は読み込みません。
+RGB Drizzleは「星像保護」の補間・再構成設定で指定できます。星stackポリシーでDrizzle Integrationを選ぶと、Bicubicなどの補間設定でも2×のDrizzleと面積加重平均が有効になります。RGB Drizzle 3×を指定した場合は3×になります。位置合わせしたRGB画素の中心に正方形のドロップを置く近似で、平均系では出力画素への被覆率を重みに使います。被覆されなかった箇所は最初の採用コマで補います。出力は1億6000万画素までです。デモザイク前のセンサー配列やBayer位相は保持していないため、CFA/Bayer Drizzleには対応しません。周辺歪み補正は対応星の位置残差から推定する別方式で、SIP係数は読み込みません。
 
 ## スタック後の星像補正・鮮鋭化
 

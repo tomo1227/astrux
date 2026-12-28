@@ -29,6 +29,7 @@ static float sinc(float x) {
 static float tap(float x, float mode) {
     x = abs(x);
     if (x >= mode) return 0.0f;
+    if (mode == 1.0f) return 1.0f - x;
     if (mode > 2.0f) return sinc(x) * sinc(x / mode);
     if (x < 1.0f) return ((1.5f * x - 2.5f) * x) * x + 1.0f;
     return ((-0.5f * x + 2.5f) * x - 4.0f) * x + 2.0f;

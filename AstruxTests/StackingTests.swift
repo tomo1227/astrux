@@ -129,7 +129,7 @@ struct StarProtectionTests {
     }
 
     @Test(arguments: [
-        StarProtection.Sampling.bicubic, .lanczos3, .lanczos4, .drizzle2, .drizzle3,
+        StarProtection.Sampling.bilinear, .bicubic, .lanczos3, .lanczos4, .drizzle2, .drizzle3,
     ])
     func resamplingPreservesConstantSurfaceBrightness(_ sampling: StarProtection.Sampling) throws {
         let context = CIContext()
@@ -137,7 +137,7 @@ struct StarProtectionTests {
         let image = grayImage(Array(repeating: 0.31, count: 143), width: 11, height: 13)
         let warped = try #require(
             StackResampler.warp(
-                image, alignment: nil, extent: extent, sampling: sampling, reduceDistortion: false))
+                image, alignment: nil, extent: extent, sampling: sampling))
         #expect(warped.extent.size == CGSize(width: 11 * sampling.scale, height: 13 * sampling.scale))
         let pixel = rgba(warped, at: CGPoint(x: 5 * sampling.scale, y: 6 * sampling.scale), context: context)
         #expect(pixel[3] > 0)
@@ -146,7 +146,7 @@ struct StarProtectionTests {
 
     @Test(
         arguments: [
-            StarProtection.Sampling.automatic, .bicubic, .lanczos3, .lanczos4, .drizzle2, .drizzle3,
+            StarProtection.Sampling.bilinear, .bicubic, .lanczos3, .lanczos4, .drizzle2, .drizzle3,
         ], [StarAlignment.Model.similarity, .projective])
     func resamplesGammaEncodedInputInLinearLight(
         _ sampling: StarProtection.Sampling, model: StarAlignment.Model
@@ -172,7 +172,7 @@ struct StarProtectionTests {
         func warped(_ image: CIImage) throws -> [Float] {
             let output = try #require(
                 StackResampler.warp(
-                    image, alignment: alignment, extent: extent, sampling: sampling, reduceDistortion: false))
+                    image, alignment: alignment, extent: extent, sampling: sampling))
             return pixels(
                 output,
                 bounds: CGRect(x: 100, y: 100, width: 56, height: 56).applying(
@@ -181,6 +181,50 @@ struct StarProtectionTests {
         let expected = try warped(linear)
         let actual = try warped(encoded)
         #expect(zip(expected, actual).allSatisfy { abs($0 - $1) < 0.0005 })
+    }
+
+    @Test func defaultSamplingKeepsStarsNarrow() throws {
+        let extent = CGRect(x: 0, y: 0, width: 256, height: 256)
+        let context = CIContext(options: [.cacheIntermediates: false])
+        let star = linearStar(extent: extent)
+        let matches = (0..<25).map { index -> StarAlignment.Match in
+            let moving = CGPoint(x: 30 + index % 5 * 46, y: 30 + index / 5 * 46)
+            return .init(reference: CGPoint(x: moving.x + 0.5, y: moving.y + 0.5), moving: moving)
+        }
+        // Half a pixel in both directions is the worst case for interpolation.
+        let alignment = try #require(StarAlignment.refineGlobally(matches, coarse: .identity, extent: extent))
+        func width(_ image: CIImage, center: Float) -> Float {
+            let values = pixels(image, bounds: CGRect(x: 118, y: 118, width: 21, height: 21), context: context)
+            var flux: Float = 0
+            var spread: Float = 0
+            for index in 0..<(21 * 21) {
+                let light = values[index * 4] - 0.02
+                let x = Float(index % 21) + 0.5 - center
+                let y = Float(index / 21) + 0.5 - (21 - center)
+                flux += light
+                spread += light * (x * x + y * y)
+            }
+            return (spread / flux).squareRoot()
+        }
+        func growth(_ sampling: StarProtection.Sampling) throws -> Float {
+            let warped = try #require(
+                StackResampler.warp(star, alignment: alignment, extent: extent, sampling: sampling))
+            return width(warped, center: 10.5) / width(star, center: 10)
+        }
+        #expect(try growth(StarProtection().sampling) < 1.05)
+        #expect(try growth(.bilinear) > 1.05)
+    }
+
+    @Test func olderProjectsFollowTheCurrentDefaultSampling() throws {
+        func decode(_ name: String) throws -> StarProtection.Sampling {
+            try JSONDecoder().decode([StarProtection.Sampling].self, from: Data("[\"\(name)\"]".utf8))[0]
+        }
+        #expect(try decode("標準") == StarProtection().sampling)
+        #expect(throws: DecodingError.self) { try decode("Unknown") }
+        for sampling in StarProtection.Sampling.allCases {
+            let data = try JSONEncoder().encode([sampling])
+            #expect(try JSONDecoder().decode([StarProtection.Sampling].self, from: data) == [sampling])
+        }
     }
 
     private func linearStar(extent: CGRect) -> CIImage {
@@ -1790,7 +1834,7 @@ struct StackRegistrationTests {
 
     @Test(arguments: [
         (StackMode.mean, StarProtection.Sampling.drizzle2, 2),
-        (.drizzleIntegration, .automatic, 2),
+        (.drizzleIntegration, .bicubic, 2),
         (.drizzleIntegration, .drizzle3, 3),
     ])
     func drizzleCanExcludeASkyFrameWithoutDroppingItsGround(
@@ -1852,11 +1896,11 @@ struct StackRegistrationTests {
         let alignment = try #require(
             StarAlignment.refine(matches, coarse: .identity, extent: bounds, searchRadius: 5))
         let fixed = try #require(
-            StackResampler.warp(reference, alignment: nil, extent: bounds, sampling: .drizzle2, reduceDistortion: false)
+            StackResampler.warp(reference, alignment: nil, extent: bounds, sampling: .drizzle2)
         )
         let shifted = try #require(
             StackResampler.warp(
-                moving, alignment: alignment, extent: bounds, sampling: .drizzle2, reduceDistortion: false))
+                moving, alignment: alignment, extent: bounds, sampling: .drizzle2))
         let result = try #require(
             StackPixelCombiner.combine(
                 [fixed, shifted], weights: [1, 3], mode: .drizzleIntegration, percentile: 0.5, sigma: 2.5,

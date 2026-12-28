@@ -244,7 +244,12 @@ struct SharpeningTests {
                 from: input.images, groundBrushMask: [], brushMaskResolution: 2, options: input.options))
         #expect(aligned.count == 2)
         #expect(aligned[0].extent == CGRect(x: 0, y: 0, width: side, height: side))
-        #expect(aligned[1].extent.width < CGFloat(side))
+        // The second photo moves two pixels left, so nothing covers the right edge.
+        var edge = [Float](repeating: 0, count: 8)
+        CIContext().render(
+            aligned[1], toBitmap: &edge, rowBytes: 32, bounds: CGRect(x: side - 2, y: 64, width: 2, height: 1),
+            format: .RGBAf, colorSpace: StackPixelCombiner.colorSpace)
+        #expect(edge[7] == 0)
         await #expect(throws: SharpeningProcessor.Failure.invalidRestorationFrames) {
             try await SharpeningProcessor.apply([.multiFrameRestoration], to: first)
         }
