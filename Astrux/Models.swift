@@ -54,7 +54,7 @@ enum StackMode: String, CaseIterable, Identifiable, Codable {
     nonisolated var usesSigmaClipping: Bool {
         switch self {
         case .sigmaClipMean, .kappaSigmaClipping, .minHorizonNoise, .maxHorizonAccuracy,
-            .madClipMean, .medianSigmaClipMean, .winsorizedSigmaClipMean, .linearFitClipMean:
+            .madClipMean, .medianSigmaClipMean, .winsorizedSigmaClipMean:
             true
         default:
             false

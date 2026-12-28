@@ -634,7 +634,8 @@ struct StackPixelCombinerTests {
         let combined = try #require(
             StackPixelCombiner.combine(
                 frames, weights: Array(repeating: 1, count: frames.count), mode: mode,
-                percentile: 0.75, sigma: 2.5, extent: bounds, context: context))
+                percentile: 0.75, sigma: 2.5, rejection: StackRejectionParameters(linearFitFactor: 2.5),
+                extent: bounds, context: context))
         let pixel = rgba(combined, at: .zero, context: context)
         #expect(abs(pixel[0] - expected) < 0.001)
         #expect(pixel[3] == 1)

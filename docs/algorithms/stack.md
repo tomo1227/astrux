@@ -90,7 +90,7 @@ return sorted[low] + (sorted[high] - sorted[low]) * (index - Float(low))
 | `madClipMean` | 中央値を中心に、正規分布に換算した MAD（絶対偏差の中央値 × 1.4826）の $k$ 倍を超える値を除いて平均 |
 | `medianSigmaClipMean` | 中央値から標本標準偏差の $k$ 倍を超える値を中央値で置き換えてから平均 |
 | `winsorizedSigmaClipMean` | 極端値を丸めて標本標準偏差を繰り返し推定し、その $k$ 倍を超えて中央値から離れた元の値を除外して平均 |
-| `linearFitClipMean` | 画素値を昇順に並べて順位に対する最小二乗直線を求め、平均絶対残差の $k$ 倍を超える値を除いて平均 |
+| `linearFitClipMean` | 画素値を昇順に並べて順位に対する最小二乗直線を求め、平均絶対残差の専用係数（既定5.0）倍を超える値を除いて平均 |
 | `generalizedESDMean` | Rosnerの両側Generalized ESD検定（有意水準0.05、候補は有効値の最大20%）で外れ値を除いて平均 |
 | `weightedMean` | 雑音の分散の逆数に比例する重みを付け、有効画素の重み合計で割る |
 | `drizzleIntegration` | 星stackのみ。位置合わせしたRGB画素を細かい格子に投影し、各出力画素との重なり面積とフレームの品質重み（設定時）で加重平均する |

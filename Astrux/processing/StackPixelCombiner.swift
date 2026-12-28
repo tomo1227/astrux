@@ -369,7 +369,8 @@ nonisolated enum StackPixelCombiner {
             case .winsorizedSigmaClipMean:
                 combined[component] = StackRejection.winsorizedMean(sorted, k: Double(sigma))
             case .linearFitClipMean:
-                combined[component] = StackRejection.linearFitMean(sorted, k: Double(sigma), scratch: &scratch)
+                combined[component] = StackRejection.linearFitMean(
+                    sorted, k: rejection.linearFitFactor, scratch: &scratch)
             case .generalizedESDMean:
                 combined[component] = StackRejection.esdMean(sorted, critical: esdCritical)
             default:

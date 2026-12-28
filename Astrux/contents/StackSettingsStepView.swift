@@ -169,6 +169,18 @@ struct StackSettingsStepView: View {
                 }
             }
 
+            if skyStackMode == .linearFitClipMean || groundStackMode == .linearFitClipMean {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Linear Fit係数: \(String(format: "%.1f", rejection.linearFitFactor))")
+                        .font(.caption)
+                    ResettableSlider(
+                        value: $rejection.linearFitFactor,
+                        range: StackRejectionParameters.linearFitFactorRange, step: 0.5,
+                        defaultValue: StackRejectionParameters().linearFitFactor
+                    )
+                }
+            }
+
             if skyStackMode == .percentileClipMean || groundStackMode == .percentileClipMean {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("残す範囲: 中央値の±\(Int((rejection.percentileClipWidth * 100).rounded()))%")
@@ -251,7 +263,7 @@ struct StackSettingsStepView: View {
     @ViewBuilder
     private func rejectionWarning(for mode: StackMode) -> some View {
         if let message = StackRejectionGuide.warning(
-            for: mode, frameCount: sourceImageCount, sigma: sigmaClipSigma)
+            for: mode, frameCount: sourceImageCount, sigma: sigmaClipSigma, rejection: rejection)
         {
             Label(message, systemImage: "exclamationmark.triangle")
                 .font(.caption)

@@ -287,7 +287,7 @@ extension ManualTopic {
                 ),
                 (
                     "Average + Linear Fit Clipping／Generalized ESD",
-                    "Linear Fit Clippingは暗い順に並べた画素値に直線を当て、直線から離れる値を除きます。Generalized ESDは正規分布を仮定した検定で画素値の最大20%を外れ値候補とし、残りを平均します。"
+                    "Linear Fit Clippingは暗い順に並べた画素値に直線を当て、直線から離れる値を除きます。判定の尺度がσと違うため、専用の「Linear Fit係数」（既定5.0）を使います。写真が14枚以上ある場合に向いています。Generalized ESDは正規分布を仮定した検定で画素値の最大20%を外れ値候補とし、残りを平均します。"
                 ),
                 (
                     "Drizzle Integration（星stackのみ）",

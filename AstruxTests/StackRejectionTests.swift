@@ -8,6 +8,7 @@ import Testing
 struct StackRejectionTests {
     struct Limit: Sendable {
         let mode: StackMode
+        /// The shared sigma factor, or the factor of Linear Fit Clipping.
         let sigma: Double
         /// The fewest photos that remove one outlier and two outliers.
         let one: Int
@@ -26,6 +27,7 @@ struct StackRejectionTests {
         Limit(mode: .medianSigmaClipMean, sigma: 3, one: 10, two: 18),
         Limit(mode: .linearFitClipMean, sigma: 2.5, one: 8, two: 15),
         Limit(mode: .linearFitClipMean, sigma: 3, one: 9, two: 18),
+        Limit(mode: .linearFitClipMean, sigma: 5, one: 14, two: 28),
         Limit(mode: .winsorizedSigmaClipMean, sigma: 2.5, one: 4, two: 5),
         Limit(mode: .winsorizedSigmaClipMean, sigma: 3, one: 4, two: 6),
         Limit(mode: .madClipMean, sigma: 2.5, one: 3, two: 5),
@@ -37,7 +39,7 @@ struct StackRejectionTests {
     func removesOutliersOnlyFromTheMeasuredPhotoCount(limit: Limit) throws {
         let context = CIContext()
         for (outliers, minimum) in [(1, limit.one), (2, limit.two)] {
-            for count in (outliers + 2)...21 {
+            for count in (outliers + 2)...max(21, minimum) {
                 let remaining = try remainingOutlier(
                     limit.mode, count: count, outliers: outliers, sigma: limit.sigma, context: context)
                 if count >= minimum {
@@ -52,18 +54,24 @@ struct StackRejectionTests {
 
     @Test(arguments: limits)
     func guideAgreesWithTheMeasuredLimit(limit: Limit) throws {
-        let minimum = try #require(StackRejectionGuide.minimumFrameCount(limit.mode, sigma: limit.sigma))
+        let minimum = try #require(
+            StackRejectionGuide.minimumFrameCount(
+                limit.mode, sigma: limit.sigma,
+                rejection: StackRejectionParameters(linearFitFactor: limit.sigma)))
         #expect((limit.one - 1...limit.one).contains(minimum), "\(limit.mode) k=\(limit.sigma): \(minimum)")
     }
 
     @Test func warnsOnlyWhenTheMethodCannotWorkAndNamesOnesThatCan() throws {
-        let warning = try #require(StackRejectionGuide.warning(for: .kappaSigmaClipping, frameCount: 6, sigma: 2.5))
+        let warning = try #require(
+            StackRejectionGuide.warning(for: .kappaSigmaClipping, frameCount: 6, sigma: 2.5, rejection: .init()))
         #expect(warning.contains("8枚以上"))
         #expect(warning.contains(StackMode.madClipMean.displayName))
         #expect(warning.contains(StackMode.winsorizedSigmaClipMean.displayName))
-        #expect(StackRejectionGuide.warning(for: .kappaSigmaClipping, frameCount: 8, sigma: 2.5) == nil)
-        #expect(StackRejectionGuide.warning(for: .mean, frameCount: 3, sigma: 2.5) == nil)
-        let twoPhotos = try #require(StackRejectionGuide.warning(for: .madClipMean, frameCount: 2, sigma: 2.5))
+        #expect(
+            StackRejectionGuide.warning(for: .kappaSigmaClipping, frameCount: 8, sigma: 2.5, rejection: .init()) == nil)
+        #expect(StackRejectionGuide.warning(for: .mean, frameCount: 3, sigma: 2.5, rejection: .init()) == nil)
+        let twoPhotos = try #require(
+            StackRejectionGuide.warning(for: .madClipMean, frameCount: 2, sigma: 2.5, rejection: .init()))
         #expect(!twoPhotos.contains(StackMode.winsorizedSigmaClipMean.displayName))
     }
 
@@ -73,6 +81,23 @@ struct StackRejectionTests {
             let bias = try meanOffset(mode, count: count, outliers: 0, sigma: 2.5, context: CIContext())
             #expect(abs(bias) < 0.03, "N=\(count): \(bias) sigma")
         }
+    }
+
+    @Test func linearFitClippingKeepsMostCleanSamples() throws {
+        // The default factor must not follow the shared sigma factor.
+        #expect(StackRejectionParameters().linearFitFactor == 5)
+        #expect(!StackMode.linearFitClipMean.usesSigmaClipping)
+        var random = SeededNoise(seed: 5)
+        var scratch = [Float](repeating: 0, count: 50)
+        func variance(factor: Double) -> Double {
+            let means = (0..<4000).map { _ -> Double in
+                let sorted = (0..<50).map { _ in Float(random.next()) }.sorted()
+                return Double(StackRejection.linearFitMean(sorted[...], k: factor, scratch: &scratch))
+            }
+            return means.reduce(0) { $0 + $1 * $1 } / Double(means.count)
+        }
+        #expect(1 / (50 * variance(factor: StackRejectionParameters().linearFitFactor)) > 0.8)
+        #expect(1 / (50 * variance(factor: 2.5)) < 0.6)
     }
 
     @Test func percentileClippingUsesTheSelectedWidth() throws {
@@ -130,7 +155,7 @@ struct StackRejectionTests {
         let result = try #require(
             StackPixelCombiner.combine(
                 frames, weights: Array(repeating: 1, count: count), mode: mode, percentile: 0.5, sigma: sigma,
-                extent: bounds, context: context))
+                rejection: StackRejectionParameters(linearFitFactor: sigma), extent: bounds, context: context))
         var output = [Float](repeating: 0, count: side * side * 4)
         context.render(
             result, toBitmap: &output, rowBytes: side * 16, bounds: bounds, format: .RGBAf,

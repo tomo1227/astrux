@@ -44,7 +44,7 @@ Kappa Sigmaは平均を中心にし、`sigmaClipMean` は中央値を中心に�
 | MAD | $\operatorname{MAD}=\operatorname{median}_i\lvert x_i-M\rvert$ とし、$M\pm1.4826\kappa\operatorname{MAD}$ の外を除く。 |
 | Median Sigma | $M\pm\kappa s_{N-1}$ の外を $M$ で置換する。値の個数は減らさず平均する。 |
 | Winsorized Sigma | $M$ の両側を半径 $1.5s$ で丸めた値から、$s\leftarrow1.134\,s_{N-1}$ を最大25回計算する。半径は増やさず、相対変化が $0.0005$ 以下で止める。最後は元の未丸めの値を $M\pm\kappa s$ で判定する。 |
-| Linear Fit | 昇順の順位 $i$ に対する最小二乗直線 $\hat x_i=a+bi$ を求め、$\lvert x_i-\hat x_i\rvert$ が平均絶対残差の $\kappa$ 倍を超える値を除く。 |
+| Linear Fit | 昇順の順位 $i$ に対する最小二乗直線 $\hat x_i=a+bi$ を求め、$\lvert x_i-\hat x_i\rvert$ が平均絶対残差の $\kappa_{\mathrm{LF}}$ 倍を超える値を除く。尺度が標準偏差ではなく、正規分布の裾は直線から離れやすいため、他方式と共通の $\kappa$ は使わず、専用の係数（既定5.0、2.5〜10）を持つ。 |
 | Generalized ESD | 平均から最も離れた値について $R=\max_i\lvert x_i-\mu\rvert/s_{N-1}$ を求め、Rosnerの両側検定の臨界値と比較する。有意水準は0.05、候補除外は最大 $\lfloor N/5\rfloor$ 個。最後に有意だった段階の残りを平均する。 |
 
 MAD、Median Sigma、Winsorized Sigmaは3点以上、Linear Fitは4点以上で判定し、外側の除外または置換は最大5回とする。Generalized ESDは途中の段階が非有意でも、次の候補を調べる。手元の枚数が5枚未満では除外候補が0件となり、通常の平均を返す。
