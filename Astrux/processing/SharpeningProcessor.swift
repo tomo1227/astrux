@@ -74,7 +74,8 @@ nonisolated enum SharpeningProcessor {
         let extent = image.extent
         let width = Int(extent.width)
         let height = Int(extent.height)
-        let byteCount = width * height * 4
+        let depth = OutputDepth.best(pixelCount: width * height)
+        let byteCount = width * height * depth.bytesPerPixel
         let context = CIContext(options: [.cacheIntermediates: false])
         func checkMemory(outputAllocated: Bool) throws {
             try checkOutputMemory(byteCount: byteCount, outputAllocated: outputAllocated, context: context)
@@ -213,17 +214,18 @@ nonisolated enum SharpeningProcessor {
                         )
                         let rows = min(core, height - y)
                         let columns = min(core, width - x)
-                        let tileRowBytes = columns * 4
+                        let tileRowBytes = columns * depth.bytesPerPixel
                         var rendered = Data(count: tileRowBytes * rows)
                         try rendered.withUnsafeMutableBytes { (tileBytes: UnsafeMutableRawBufferPointer) in
                             guard let tileBase = tileBytes.baseAddress else { throw Failure.render }
                             context.render(
                                 resultTile, toBitmap: tileBase, rowBytes: tileRowBytes,
                                 bounds: CGRect(x: margin, y: margin, width: columns, height: rows),
-                                format: .RGBA8, colorSpace: srgb
+                                format: depth.format, colorSpace: srgb
                             )
                             for row in 0..<rows {
-                                let destination = base + ((height - y - rows + row) * width + x) * 4
+                                let destination =
+                                    base + ((height - y - rows + row) * width + x) * depth.bytesPerPixel
                                 destination.copyMemory(from: tileBase + row * tileRowBytes, byteCount: tileRowBytes)
                             }
                         }
@@ -236,11 +238,7 @@ nonisolated enum SharpeningProcessor {
         try Task.checkCancellation()
         try checkMemory(outputAllocated: true)
         guard let provider = CGDataProvider(data: output as CFData),
-            let result = CGImage(
-                width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
-                space: srgb, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-                provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
-            )
+            let result = depth.image(width: width, height: height, provider: provider, colorSpace: srgb)
         else { throw Failure.render }
         return StackImage(cgImage: result)
     }
@@ -316,7 +314,10 @@ nonisolated enum SharpeningProcessor {
             image.extent.size == input.extent.size
         else { throw Failure.invalidExternalImage }
         guard let srgb = CGColorSpace(name: CGColorSpace.sRGB),
-            let rendered = externalContext.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: srgb)
+            let rendered = externalContext.createCGImage(
+                image, from: image.extent,
+                format: OutputDepth.best(pixelCount: Int(image.extent.width * image.extent.height)).format,
+                colorSpace: srgb)
         else { throw Failure.render }
         return StackImage(cgImage: rendered)
     }

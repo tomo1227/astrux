@@ -26,7 +26,7 @@ nonisolated enum StackResampler {
         guard pixelCount.isFinite, pixelCount <= maximumDrizzlePixelCount else {
             throw DrizzleFailure.outputTooLarge
         }
-        // Budget for the RGBA8 result, an output-sized copy during display/save, and working buffers.
+        // Budget for the smallest (8-bit) result, an output-sized copy during display/save, and working buffers.
         let requiredBytes = Double(pixelCount) * 8 + 256 * 1024 * 1024
         if let availableMemory, Double(availableMemory) < requiredBytes {
             throw DrizzleFailure.insufficientMemory

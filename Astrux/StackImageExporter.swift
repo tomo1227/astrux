@@ -23,9 +23,7 @@ nonisolated enum StackImageExporter {
             cgImage = image.cgImage
         } else {
             let oriented = image.normalizedCIImage
-            guard let rendered = context.createCGImage(oriented, from: oriented.extent) else {
-                throw ExportError.encodingFailed
-            }
+            guard let rendered = render(oriented, matching: image.cgImage) else { throw ExportError.encodingFailed }
             cgImage = rendered
         }
         #else
@@ -33,7 +31,7 @@ nonisolated enum StackImageExporter {
             cgImage = source
         } else {
             guard let oriented = ImageStackProcessor.normalizedCIImage(from: image),
-                let rendered = context.createCGImage(oriented, from: oriented.extent)
+                let rendered = render(oriented, matching: image.cgImage)
             else { throw ExportError.encodingFailed }
             cgImage = rendered
         }
@@ -78,6 +76,14 @@ nonisolated enum StackImageExporter {
             throw ExportError.encodingFailed
         }
         try (mutableData as Data).write(to: url, options: .atomic)
+    }
+
+    /// Keeps the source depth, which `createCGImage` would otherwise reduce to eight bits.
+    private static func render(_ image: CIImage, matching source: CGImage?) -> CGImage? {
+        guard let source, source.bitsPerComponent > 8 else { return context.createCGImage(image, from: image.extent) }
+        return context.createCGImage(
+            image, from: image.extent, format: .RGBA16,
+            colorSpace: source.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB))
     }
 
     private static func writeTIFF(_ image: CGImage, options: [String: Any], to url: URL) throws {

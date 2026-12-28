@@ -36,9 +36,8 @@ nonisolated enum StackPixelCombiner {
         let (requiredBytes, requiredOverflow) = linearByteCount.addingReportingOverflow(displayByteCount)
         let (requiredWithReserve, reserveOverflow) = UInt64(requiredBytes)
             .addingReportingOverflow(256 * 1024 * 1024)
-        let (rowBytes, rowOverflow) = width.multipliedReportingOverflow(by: 4)
         let (linearRowBytes, linearRowOverflow) = width.multipliedReportingOverflow(by: 8)
-        guard !displayOverflow, !requiredOverflow, !reserveOverflow, !rowOverflow, !linearRowOverflow else {
+        guard !displayOverflow, !requiredOverflow, !reserveOverflow, !linearRowOverflow else {
             return nil
         }
         if let available = ImageProcessingMemory.availableBytes,
@@ -56,6 +55,9 @@ nonisolated enum StackPixelCombiner {
         #else
         let stripRows = min(memoryLimitedStripRows, max(1, height / 100))
         #endif
+        let depth = OutputDepth.best(pixelCount: pixelCount, otherBytes: UInt64(linearByteCount))
+        // Never larger than a row of the linear buffer, which was checked for overflow above.
+        let rowBytes = width * depth.bytesPerPixel
         guard let output = calloc(height, rowBytes) else { return nil }
         var ownsOutput = true
         defer { if ownsOutput { free(output) } }
@@ -72,7 +74,7 @@ nonisolated enum StackPixelCombiner {
                     guard let image = stripImage(bounds) else { return false }
                     context.render(
                         image, toBitmap: output + top * rowBytes, rowBytes: rowBytes, bounds: bounds,
-                        format: .RGBA8, colorSpace: outputSpace
+                        format: depth.format, colorSpace: outputSpace
                     )
                     context.render(
                         image, toBitmap: linearBase.advanced(by: top * linearRowBytes),
@@ -95,11 +97,7 @@ nonisolated enum StackPixelCombiner {
         else { return nil }
         ownsOutput = false
         guard
-            let image = CGImage(
-                width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: rowBytes,
-                space: outputSpace, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-                provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
-            )
+            let image = depth.image(width: width, height: height, provider: provider, colorSpace: outputSpace)
         else { return nil }
         return (image, linearOutput)
     }

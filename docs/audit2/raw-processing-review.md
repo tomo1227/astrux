@@ -83,6 +83,11 @@ Astruxにはダークとフラットの補正がない。固定撮影の星景�
 
 ### A05 スタック結果の書き出しと後段処理が8bitになる
 
+> **対応済み(2026-12-28)**: スタック結果、Stretch、補正・ノイズ除去・鮮鋭化、外部TIFFの取り込み、TIFFとPSDの書き出しを16bit sRGBにした。JPEGとHEIFは形式の側で深さが決まる。
+> 線形0.02〜0.03のグラデーション(512段階)を通すと、書き出したTIFFとPSD、Stretchと鮮鋭化の結果に、8bitでは表せない256段階超が残ることをテストしている。実写RAW 3枚のスタックでは、時間と最大メモリに目立つ差はなかった。
+> 後段処理の受け渡しはFloat16の線形画像ではなく16bit整数のsRGBなので、1.0を超える明部は従来どおり切れる。iPhone・iPadで空きメモリが足りないときは8bitに戻し、ログに記録する。
+> 以下の表は修正前の記録である。
+
 | 項目 | 内容 |
 | --- | --- |
 | 対象 | `renderImage`([StackPixelCombiner.swift:74](../../Astrux/processing/StackPixelCombiner.swift#L74))、`StackImageExporter`([StackImageExporter.swift:17](../../Astrux/StackImageExporter.swift#L17))、`PSDExporter`、`SharpeningProcessor.apply` |

@@ -26,7 +26,7 @@ flowchart LR
     C --> G[premultiply+クランプ]
     E --> G
     F --> G
-    G --> H[sRGB RGBA8 表示画像]
+    G --> H[sRGB 16bit 表示画像]
 ```
 
 エントリポイントは [apply](../../Astrux/processing/ImageStretchProcessor.swift#L93) だ(実装は L93-121)。`@concurrent` でメインアクターの外で動き(L94)、blanshan 系は [applyBlanshan](../../Astrux/processing/ImageStretchProcessor.swift#L216)、localContrast は [applyLocalContrast](../../Astrux/processing/ImageStretchProcessor.swift#L351)、それ以外は [histogramBounds](../../Astrux/processing/ImageStretchProcessor.swift#L314)(histogram のみ)と [transferPixels](../../Astrux/processing/ImageStretchProcessor.swift#L391) に分岐する。メモリの予約量は手法で変わる: localContrast は 20 bytes/pixel、それ以外は 12 bytes/pixel で、+128MiB を上乗せして availableBytes と比べ、足りなければ insufficientMemory で失敗する(L96-104)。
@@ -147,7 +147,7 @@ linked/unlinked の背景推定とカーブ調整の考え方は、[ストレッ
 
 ## 6. 不採用アルゴリズムと理由
 
-1. 8 ビット結果の再ストレッチ
+1. ストレッチ結果の再ストレッチ
    - 変換のたびに量子化誤差が積み重なる。half-float の Linear を常に保持し、表示画像を変換元にしない(§1)。
 2. CLAHE(適応的局所ヒストグラム均等化)
    - 局所コントラストはエッジ強調で代替した。CLAHE は星空でノイズを増幅しやすい。
