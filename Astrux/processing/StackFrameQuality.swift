@@ -115,7 +115,8 @@ nonisolated struct StackFrameQuality {
         switch method {
         case .none: 1
         case .weightedFWHM: sqrt(Float(count)) / fwhm
-        case .psfSignal: concentration
+        // The concentration is proportional to signal / noise, and the best weight to its square.
+        case .psfSignal: concentration * concentration
         }
     }
 

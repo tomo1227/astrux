@@ -62,8 +62,8 @@ case "normalize":  // N W H in out
     let images = (0..<n).map { ci(data[($0 * w * h * 4)..<(($0 + 1) * w * h * 4)], w, h) }
     let r = CGRect(x: 0, y: 0, width: w, height: h)
     let v = StackBackgroundNormalizer.normalize(images, mask: nil, extent: r, context: ctx)!
-    writeF(v.images.flatMap { out($0, r) }, a[6])
-    print(v.weights.map { "\($0)" }.joined(separator: ","))
+    writeF(v.flatMap { out($0, r) }, a[6])
+    print(StackNoiseWeights.inverseVariance(of: images, mask: nil, extent: r, context: ctx).map { "\($0)" }.joined(separator: ","))
 case "rawscales":  // files... (実写で推定した透過率の倍率)
     let images = a[2...].map { StackImage(data: try! Data(contentsOf: URL(fileURLWithPath: $0)), fileName: $0)! }
     let p = try! await ImageStackProcessor.makeAlignmentPreview(from: images, groundBrushMask: [], brushMaskResolution: 8)

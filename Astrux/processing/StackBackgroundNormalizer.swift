@@ -8,7 +8,7 @@ nonisolated enum StackBackgroundNormalizer {
     static func normalize(
         _ images: [CIImage], mask: CIImage?, extent: CGRect, context: CIContext, fractionalCoverage: Bool = false,
         scales: [Float]? = nil
-    ) -> (images: [CIImage], weights: [Float])? {
+    ) -> [CIImage]? {
         guard let reference = images.first, (scales?.count ?? images.count) == images.count else { return nil }
 
         let scale = min(1, 128 / max(extent.width, extent.height))
@@ -35,30 +35,24 @@ nonisolated enum StackBackgroundNormalizer {
         }
         let referenceColors = eligible.map { color(referencePixels, at: $0) }
         var normalized = [reference]
-        var weights: [Float] = [1]
         for (index, image) in images.enumerated().dropFirst() {
             guard !Task.isCancelled else { return nil }
             let scale = scales?[index] ?? 1
             let pixels = render(image)
             var differences = [[Float]](repeating: [], count: 3)
-            var levels = [Float]()
             for (sample, offset) in eligible.enumerated() where pixels[offset + 3] >= minimumCoverage {
-                let base = referenceColors[sample]
-                let difference = base - scale * color(pixels, at: offset)
+                let difference = referenceColors[sample] - scale * color(pixels, at: offset)
                 guard difference.x.isFinite, difference.y.isFinite, difference.z.isFinite else { continue }
                 for channel in 0..<3 { differences[channel].append(difference[channel]) }
-                levels.append(simd_dot(base, StackPixelCombiner.luma))
             }
             // With too little overlap there is no reliable background correction.
-            guard levels.count >= min(16, pixelCount) else {
+            guard differences[0].count >= min(16, pixelCount) else {
                 normalized.append(image)
-                weights.append(1)
                 continue
             }
 
             let offsets = SIMD3(
                 differences.map { StackPixelCombiner.quantile($0.sorted(), percentile: 0.5) })
-            let level = StackPixelCombiner.quantile(levels.sorted(), percentile: 0.5)
             let matrix = CIFilter.colorMatrix()
             matrix.inputImage = image
             let gain = CGFloat(scale)
@@ -68,11 +62,8 @@ nonisolated enum StackBackgroundNormalizer {
             matrix.biasVector = CIVector(x: CGFloat(offsets.x), y: CGFloat(offsets.y), z: CGFloat(offsets.z), w: 0)
             guard let corrected = matrix.outputImage else { return nil }
             normalized.append(corrected.cropped(to: extent))
-            let shift = abs(simd_dot(offsets, StackPixelCombiner.luma))
-            // Scaling a dim photo up also scales its noise.
-            weights.append(1 / (1 + 2.2 * shift / max(level, 0.04)) / max(1, scale * scale))
         }
-        return (normalized, weights)
+        return normalized
     }
 
     private static func color(_ pixels: [Float], at offset: Int) -> SIMD3<Float> {

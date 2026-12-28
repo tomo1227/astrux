@@ -99,7 +99,7 @@ enum StackMode: String, CaseIterable, Identifiable, Codable {
         case .kappaSigmaClipping:
             return "平均からの偏差で外れ値を反復除外し、残った画素を平均化。"
         case .weightedMean:
-            return "背景の明るさが基準フレームに近い画像を優先して平均化。"
+            return "ノイズの少ない画像ほど重くして平均化。"
         case .drizzleIntegration:
             return "写真間のサブピクセルのずれを利用し、空をより細かい画素格子に再構成。"
         case .minHorizonNoise:

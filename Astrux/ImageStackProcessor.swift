@@ -129,7 +129,7 @@ nonisolated struct ImageStackProcessor {
         try Task.checkCancellation()
         progress(.aligning(fraction: 0.95))
 
-        let ground: (images: [CIImage], weights: [Float])?
+        let ground: [CIImage]?
         if let groundMask {
             // For a fixed camera, the foreground is already in the reference coordinate system.
             guard
@@ -149,19 +149,31 @@ nonisolated struct ImageStackProcessor {
             skyMask: skyMask, horizon: starProtection.horizon, policy: blendPolicy,
             featherRadius: featherRadius, scale: scale, extent: targetExtent)
         let effectiveSkyMode = starProtection.weighting != .none && skyMode == .mean ? .weightedMean : skyMode
-        let skyWeights =
-            skyMode == .mean || skyMode == .drizzleIntegration
-            ? aligned.weights : zip(sky.weights, aligned.weights).map { $0 * $1 }
+        let skyWeights: [Float]
+        // PSF Signal already contains 1 / variance.
+        if skyMode == .weightedMean, starProtection.weighting != .psfSignal {
+            let noiseWeights = StackNoiseWeights.inverseVariance(
+                of: aligned.sources, scales: aligned.scales, mask: sourceSkyMask, extent: sourceExtent,
+                context: context)
+            skyWeights = zip(noiseWeights, aligned.weights).map { $0 * $1 }
+        } else {
+            skyWeights = aligned.weights
+        }
+        let groundWeights =
+            groundMode == .weightedMean && groundMask != nil
+            ? StackNoiseWeights.inverseVariance(
+                of: preparedImages, mask: sourceGroundMask, extent: sourceExtent, context: context)
+            : preparedImages.map { _ in 1 }
         if scale > 1 { try StackResampler.validateDrizzleOutput(targetExtent) }
         #if os(macOS)
         let width = Int(targetExtent.width)
         let height = Int(targetExtent.height)
         let skyStripHeight = StackMemoryPlanner.workingStripHeight(
-            width: width, height: height, frameCount: sky.images.count, mode: effectiveSkyMode,
+            width: width, height: height, frameCount: sky.count, mode: effectiveSkyMode,
             preserveCoverage: maskedSkyCoverage)
         let groundStripHeight = ground.flatMap {
             StackMemoryPlanner.workingStripHeight(
-                width: width, height: height, frameCount: $0.images.count, mode: groundMode)
+                width: width, height: height, frameCount: $0.count, mode: groundMode)
         }
         // A fully masked layer can be skipped even if it cannot fit one row.
         let stripHeightLimit = [skyStripHeight, groundStripHeight].compactMap { $0 }.min()
@@ -182,7 +194,7 @@ nonisolated struct ImageStackProcessor {
                 func combineSky() -> CIImage? {
                     guard
                         let combined = StackPixelCombiner.combine(
-                            sky.images, weights: skyWeights, mode: effectiveSkyMode, percentile: percentile,
+                            sky, weights: skyWeights, mode: effectiveSkyMode, percentile: percentile,
                             sigma: sigmaClipSigma, extent: bounds, context: context,
                             fractionalCoverage: fractionalCoverage, preserveCoverage: maskedSkyCoverage)
                     else { return nil }
@@ -209,7 +221,7 @@ nonisolated struct ImageStackProcessor {
                 }
                 guard
                     let groundImage = StackPixelCombiner.combine(
-                        ground.images, weights: ground.weights, mode: groundMode, percentile: percentile,
+                        ground, weights: groundWeights, mode: groundMode, percentile: percentile,
                         sigma: sigmaClipSigma, extent: bounds, context: context
                     )
                 else { return nil }
@@ -261,6 +273,8 @@ nonisolated struct ImageStackProcessor {
 
     private struct ProtectedSky {
         let images: [CIImage]
+        /// The same photos before warping.
+        let sources: [CIImage]
         let weights: [Float]
         /// Multipliers that match each photo's star light to the first image.
         let scales: [Float]
@@ -284,7 +298,7 @@ nonisolated struct ImageStackProcessor {
             let normalized = StackBackgroundNormalizer.normalize(
                 aligned.images, mask: skyMask, extent: prepared.extent, context: context, scales: aligned.scales)
         else { return nil }
-        return normalized.images
+        return normalized
     }
 
     private static func protectedSky(
@@ -363,7 +377,8 @@ nonisolated struct ImageStackProcessor {
             } ?? 1
         }
         return ProtectedSky(
-            images: warped, weights: selection.map(\.1), scales: transparency.map { $0 / transparency[0] },
+            images: warped, sources: selection.map { images[$0.0] }, weights: selection.map(\.1),
+            scales: transparency.map { $0 / transparency[0] },
             fallback: fallback
         )
     }

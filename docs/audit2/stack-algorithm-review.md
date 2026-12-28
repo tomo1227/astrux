@@ -187,6 +187,16 @@ Sequatorはソースが公開されていないため、統計処理は比較し
 
 ### A09 重みが分散の逆数に比例していない
 
+> **対応済み(2026-12-28)**: weightedMeanの重みを、コマごとに測った雑音と透過率の倍率から 1/(s·σ̂)² で求めるようにした(ここでのsは、暗いコマを持ち上げる倍率)。背景差による重みはやめた。PSF Signalは2乗し、雑音を二重に数えないよう、選んだときは雑音の重みを掛けない。Weighted FWHMは星像優先の重みとしてそのまま残した。
+>
+> | 奇数番目のコマの雑音が大きい12枚 | 修正前 | 修正後 |
+> | --- | ---: | ---: |
+> | 重みの効率(雑音比1:4) | 0.22 | 1.00 |
+> | weightedMeanの背景RMS | 1.58e-3 | 1.05e-3 |
+> | 微光星のフラックス比 | 0.98±0.37 | 0.99±0.21 |
+>
+> 雑音は輝度で1つだけ測るので、色ごとに雑音の比が違う系列では最適から少しずれる。修正後の記録は [a09_after.txt](./verification/results/a09_after.txt)。以下の表は修正前の記録である。
+
 | 項目 | 内容 |
 | --- | --- |
 | 対象 | `StackFrameQuality.weight`([StackFrameQuality.swift:114](../../Astrux/processing/StackFrameQuality.swift#L114))、背景差の重み([StackBackgroundNormalizer.swift:65](../../Astrux/processing/StackBackgroundNormalizer.swift#L65)) |

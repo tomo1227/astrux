@@ -259,7 +259,7 @@ extension ManualTopic {
                 ),
                 (
                     "weighted_mean／星強調ウェイト",
-                    "weighted_meanは背景の明るさがベース写真に近い写真を重く扱って平均します。画面には「星強調ウェイト」が表示されますが、現在の処理ではこの値を変更しても結果には反映されません。"
+                    "weighted_meanは写真ごとのノイズを測り、ノイズの少ない写真を重く扱って平均します。画面には「星強調ウェイト」が表示されますが、現在の処理ではこの値を変更しても結果には反映されません。"
                 ),
                 (
                     "Min Horizon Noise／Max Horizon Accuracy（星stackのみ）",

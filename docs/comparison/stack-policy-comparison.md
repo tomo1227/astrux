@@ -12,7 +12,7 @@
 | 星stackポリシー | 分位点出力 | `percentile(p)` | × | — | — | — | — | — | — | — | — | — | 指定した分位点そのものを出力する。 |
 | 星stackポリシー | σクリップ平均 | `sigma_clip_mean` | Average + Sigma Clipping | — | — | Sigma clip average | Sigma Clipping | Sigma-clipped mean | `sigma_clipped_mean` | Average + Sigma Clip | — | — | 中央値からkσを超える値を除いて平均する。Sirilは上下別の閾値を使う。 |
 | 星stackポリシー | Kappa-Sigma Clipping | `kappaSigmaClipping` | — | — | Kappa-Sigma Clipping | — | Kappa-Sigma | — | — | — | Kappa-Sigma Clipping | — | 平均からkσを超える値を反復して除き、残った値を平均する。 |
-| 星stackポリシー | フレーム加重平均 | `weighted_mean` | Average + Weighting | — | — | — | — | — | — | Weighted Average | Simple Average（フレーム重み指定時） | — | 画像ごとに重みを付ける。Astruxは基準画像との背景差を使う。 |
+| 星stackポリシー | フレーム加重平均 | `weighted_mean` | Average + Weighting | — | — | — | — | — | — | Weighted Average | Simple Average（フレーム重み指定時） | — | 画像ごとに重みを付ける。Astruxは画像ごとの雑音の分散の逆数を使う。 |
 | 星stackポリシー | Drizzle Integration | `drizzleIntegration` | Drizzle / CFA Drizzle | — | Drizzle / Bayer Drizzle | — | — | — | CFA Drizzle | Drizzle 2× / 3× | — | — | 1画素未満の位置ずれを使い、各入力画素と重なる面積で加重平均して細かい出力格子を再構成する。AstruxはRGB 2× / 3×のみ。 |
 | 星stackポリシー | Percentile Clipping付き平均 | `percentileClipMean` | Average + Percentile Clipping | — | — | — | — | — | — | Average + Percentile Clip | — | — | AstruxとSirilは中央値からの相対差で除外する。分位点を出力する方式とは異なる。 |
 | 星stackポリシー | MADクリップ平均 | `madClipMean` | Average + MAD Clipping | — | — | — | — | — | — | — | — | — | 中央値からの絶対偏差の中央値（MAD）を使って外れ値を判定する。 |
@@ -32,7 +32,7 @@
 | 地上stack | 分位点出力 | `percentile(p)` | × | — | — | — | — | — | — | — | — | — | 地上の各位置で、画素値の指定分位点を出力する。 |
 | 地上stack | σクリップ平均 | `sigma_clip_mean` | × | — | — | — | — | — | — | — | — | — | 地上の各位置で中央値からkσを超える値を除いて平均する。 |
 | 地上stack | Kappa-Sigma Clipping | `kappaSigmaClipping` | × | — | — | — | — | — | — | — | — | — | 地上の各位置で平均からkσを超える値を反復して除き、残った値を平均する。 |
-| 地上stack | フレーム加重平均 | `weighted_mean` | × | — | — | — | — | — | — | — | — | — | 地上の背景が基準画像に近いほど、その画像の重みを大きくする。 |
+| 地上stack | フレーム加重平均 | `weighted_mean` | × | — | — | — | — | — | — | — | — | — | 地上の雑音が小さい画像ほど、重みを大きくする。 |
 | 地上stack | Percentile Clipping付き平均 | `percentileClipMean` | × | — | — | — | — | — | — | — | — | — | 中央値からの相対差で外れ値を除き、残った値を平均する。 |
 | 地上stack | MADクリップ平均 | `madClipMean` | × | — | — | — | — | — | — | — | — | — | 中央値からの絶対偏差の中央値（MAD）で外れ値を判定する。 |
 | 地上stack | 中央値置換付き平均 | `medianSigmaClipMean` | × | — | — | — | — | — | — | — | — | — | 外れ値を中央値に置き換えて平均する。 |

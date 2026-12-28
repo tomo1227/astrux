@@ -107,7 +107,8 @@ struct StarProtectionTests {
         options.metrics = [.fwhm, .roundness, .rank]
         options.keepPercent = 25
         #expect(StackFrameQuality.select(frames, using: options) == [1, 2])
-        #expect(frames[1].weight(.psfSignal) > frames[0].weight(.psfSignal))
+        // The signal-to-noise ratios 5 and 3 need weights of 25 and 9.
+        #expect(abs(frames[1].weight(.psfSignal) / frames[0].weight(.psfSignal) - 25.0 / 9) < 0.001)
     }
 
     @Test func selectsFramesByAlignmentP90OnlyWhenRequested() {
@@ -880,7 +881,7 @@ struct StackBackgroundNormalizerTests {
             StackBackgroundNormalizer.normalize(
                 [reference, moving], mask: mask, extent: reference.extent, context: context
             ))
-        let corrected = result.images[1]
+        let corrected = result[1]
 
         #expect(abs(rgba(corrected, at: CGPoint(x: 2, y: 6), context: context)[0] - 0.2) < 0.001)
         #expect(abs(rgba(corrected, at: CGPoint(x: 5, y: 6), context: context)[0] - 0.7) < 0.001)
@@ -893,7 +894,7 @@ struct StackBackgroundNormalizerTests {
         let context = CIContext()
         let result = try #require(
             StackBackgroundNormalizer.normalize([base, moving], mask: nil, extent: base.extent, context: context))
-        let corrected = rgba(result.images[1], at: CGPoint(x: 8, y: 8), context: context)
+        let corrected = rgba(result[1], at: CGPoint(x: 8, y: 8), context: context)
         #expect(zip(corrected, [0.05, 0.06, 0.08] as [Float]).allSatisfy { abs($0 - $1) < 0.0002 }, "\(corrected)")
     }
 
@@ -907,9 +908,66 @@ struct StackBackgroundNormalizerTests {
         let result = try #require(
             StackBackgroundNormalizer.normalize(
                 [base, hazy], mask: nil, extent: base.extent, context: context, scales: [1, 1 / 0.7]))
-        #expect(abs(rgba(result.images[1], at: CGPoint(x: 16, y: 15), context: context)[0] - 0.35) < 0.001)
-        #expect(abs(rgba(result.images[1], at: CGPoint(x: 4, y: 4), context: context)[0] - 0.05) < 0.001)
-        #expect(result.weights[1] < 0.5)
+        #expect(abs(rgba(result[1], at: CGPoint(x: 16, y: 15), context: context)[0] - 0.35) < 0.001)
+        #expect(abs(rgba(result[1], at: CGPoint(x: 4, y: 4), context: context)[0] - 0.05) < 0.001)
+    }
+
+    @Test func weightsPhotosByTheInverseOfTheirNoiseVariance() throws {
+        let deviations: [Float] = [1, 1, 2, 4]
+        let context = CIContext()
+        let side = 400
+        // Different gradients and brightness must not change the weights.
+        let photos = deviations.enumerated().map { index, deviation in
+            noisyPhoto(side: side, level: 0.05 + 0.03 * Float(index), deviation: 0.002 * deviation, seed: UInt64(index))
+        }
+        let extent = CGRect(x: 0, y: 0, width: side, height: side)
+        let weights = StackNoiseWeights.inverseVariance(of: photos, mask: nil, extent: extent, context: context)
+        for (weight, deviation) in zip(weights, deviations) {
+            #expect(abs(weight / weights[0] * deviation * deviation - 1) < 0.05, "\(weights)")
+        }
+        let scaled = StackNoiseWeights.inverseVariance(
+            of: [photos[0], photos[1]], scales: [1, 2], mask: nil, extent: extent, context: context)
+        #expect(abs(scaled[0] / scaled[1] - 4) < 0.2, "\(scaled)")
+
+        func noise(_ weights: [Float]) throws -> Float {
+            let flat = deviations.enumerated().map { index, deviation in
+                noisyPhoto(side: 128, level: 0.05, deviation: 0.002 * deviation, seed: UInt64(10 + index), slope: 0)
+            }
+            let bounds = CGRect(x: 0, y: 0, width: 128, height: 128)
+            let result = try #require(
+                StackPixelCombiner.combine(
+                    flat, weights: weights, mode: .weightedMean, percentile: 0.5, sigma: 2.5, extent: bounds,
+                    context: context))
+            var pixels = [Float](repeating: 0, count: 128 * 128 * 4)
+            context.render(
+                result, toBitmap: &pixels, rowBytes: 128 * 16, bounds: bounds, format: .RGBAf,
+                colorSpace: StackPixelCombiner.colorSpace)
+            let squares = stride(from: 0, to: pixels.count, by: 4).map { pow(pixels[$0] - 0.05, 2) }
+            return (squares.reduce(0, +) / Float(squares.count)).squareRoot()
+        }
+        let best = 0.002 / deviations.reduce(0) { $0 + 1 / ($1 * $1) }.squareRoot()
+        #expect(abs(try noise(weights) / best - 1) < 0.03)
+        #expect(try noise([1, 1, 1, 1]) > 1.5 * best)
+    }
+
+    @Test func noiseWeightsStayEqualWhenNoiseCannotBeMeasured() {
+        let flat = grayImage(Array(repeating: 0.2, count: 64 * 64), width: 64, height: 64)
+        let context = CIContext()
+        #expect(
+            StackNoiseWeights.inverseVariance(of: [flat, flat], mask: nil, extent: flat.extent, context: context)
+                == [1, 1])
+        let mask = grayImage(Array(repeating: 0, count: 64 * 64), width: 64, height: 64)
+        #expect(
+            StackNoiseWeights.inverseVariance(of: [flat, flat], mask: mask, extent: flat.extent, context: context)
+                == [1, 1])
+    }
+
+    private func noisyPhoto(side: Int, level: Float, deviation: Float, seed: UInt64, slope: Float = 0.02) -> CIImage {
+        var random = SeededNoise(seed: seed)
+        let values = (0..<(side * side)).map { index in
+            level + slope * Float(index % side) / Float(side) + deviation * Float(random.next())
+        }
+        return grayImage(values, width: side, height: side)
     }
 
     @Test(arguments: [Float(0.7), 1, 1.3])
