@@ -90,6 +90,11 @@ PhotutilsのDAOStarFinderと重心関数は検出と測光の道具で、フレ�
 
 ### A01 既定の補間がガンマ符号化値に対して行われる
 
+> **対応済み(2026-12-28)**: `StarAlignment.warp` で、変形の前に線形の中間画像を挟んだ。下の表と本文の計測値は修正前のものである。
+> 15枚の合成でのフラックス誤差は−4.28%から−0.14%、RMSEは8.30e-4から7.86e-4になった。FWHMは2.63pxから2.67pxに広がった。
+> Lanczos-3に残っていた約−1%は、中間画像のFloat16丸めで、一様な背景0.02が約1.1e-5下がる影響がほとんどである。星の補間の誤りではない。修正後の既定経路にも、同じ大きさの丸めがある。
+> 修正後の記録は [a01_after.txt](./verification/results/a01_after.txt)。
+
 | 項目 | 内容 |
 | --- | --- |
 | 対象 | `StarAlignment.warp`([StarAlignment.swift:50](../../Astrux/processing/StarAlignment.swift#L50))。`Sampling.automatic` で通る経路 |

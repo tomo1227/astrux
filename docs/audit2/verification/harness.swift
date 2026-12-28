@@ -164,5 +164,13 @@ case "full":  // N W H in out skyMode sampling sigma weighting(none/psf) reduceD
         starProtection: sp) else { print("nil"); break }
     print("included \(v.includedFrameCount) of \(n) seconds \(Double(DispatchTime.now().uptimeNanoseconds - t.uptimeNanoseconds) / 1e9) displayBits \(v.image.cgImage.bitsPerComponent)")
     writeF(out(v.linearImage.ciImage, CGRect(x: 0, y: 0, width: v.linearImage.width, height: v.linearImage.height)), a[6])
+case "rawstack":  // N files... (実写RAWの全工程の時間)
+    let n = Int(a[2])!
+    let images = a[3..<(3 + n)].map { StackImage(data: try! Data(contentsOf: URL(fileURLWithPath: $0)), fileName: $0)! }
+    let t = DispatchTime.now()
+    let v = try! ImageStackProcessor.buildStackedImage(from: images, skyMode: .sigmaClipMean, groundMode: .mean,
+        blendPolicy: .hardMask, percentile: 0.5, sigmaClipSigma: 2.5, weightedStarBoost: 1, featherRadius: 0.01,
+        exposureCompensation: 0, preserveForeground: false, detectedStars: [], groundBrushMask: [], brushMaskResolution: 0)
+    print(v.map { "included \($0.includedFrameCount) of \(n)" } ?? "nil", Double(DispatchTime.now().uptimeNanoseconds - t.uptimeNanoseconds) / 1e9)
 default: fatalError("unknown command")
 }
