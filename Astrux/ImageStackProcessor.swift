@@ -467,7 +467,7 @@ nonisolated struct ImageStackProcessor {
     private static func prepareAlignment(
         _ images: [StackImage], groundBrushMask: [UInt8], brushMaskResolution: Int
     ) -> (images: [CIImage], extent: CGRect, groundMask: CIImage?)? {
-        guard images.count >= 2, let first = images.first, let reference = normalizedCIImage(from: first) else {
+        guard images.count >= 2, let first = images.first, let reference = stackingCIImage(from: first) else {
             return nil
         }
         let extent = reference.extent.integral
@@ -475,7 +475,7 @@ nonisolated struct ImageStackProcessor {
         var prepared = [fitToExtent(reference, target: extent)]
         for image in images.dropFirst() {
             guard !Task.isCancelled else { return nil }
-            guard let ci = normalizedCIImage(from: image), !ci.extent.isEmpty, !ci.extent.isInfinite else {
+            guard let ci = stackingCIImage(from: image), !ci.extent.isEmpty, !ci.extent.isInfinite else {
                 return nil
             }
             prepared.append(fitToExtent(ci, target: extent))
@@ -1047,6 +1047,16 @@ nonisolated struct ImageStackProcessor {
             return ciImage.oriented(forExifOrientation: Int32(image.imageOrientation.exifOrientation))
         }
         return nil
+        #endif
+    }
+
+    /// Uses linear sensor data for RAW photos instead of the developed image shown in the app.
+    static func stackingCIImage(from image: StackImage) -> CIImage? {
+        #if os(macOS)
+        return image.stackingCIImage
+        #else
+        guard let linearRaw = image.linearRaw else { return normalizedCIImage(from: image) }
+        return linearRaw.oriented(forExifOrientation: Int32(image.imageOrientation.exifOrientation))
         #endif
     }
 
