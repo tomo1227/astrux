@@ -74,6 +74,40 @@ struct OutputDepthTests {
         #expect(try tones(try #require(cgImage(stretched))) > Self.eightBitTones)
     }
 
+    @Test func linearPixelsFallBackToHalfPrecisionOnlyWhenMemoryIsShort() {
+        let pixels = 7008 * 4672
+        #expect(LinearStackImage.Precision.best(pixelCount: pixels, availableBytes: nil) == .full)
+        #expect(LinearStackImage.Precision.best(pixelCount: pixels, availableBytes: 1024 * 1024 * 1024) == .full)
+        #expect(LinearStackImage.Precision.best(pixelCount: pixels, availableBytes: 512 * 1024 * 1024) == .half)
+        #expect(
+            LinearStackImage.Precision.best(
+                pixelCount: pixels, otherBytes: 512 * 1024 * 1024, availableBytes: 1024 * 1024 * 1024) == .half)
+    }
+
+    @Test(arguments: [StretchMethod.mtf, .histogram, .blanshanLinked, .localContrast])
+    func stretchReadsBothPrecisions(_ method: StretchMethod) async throws {
+        let values = (0..<(width * height)).flatMap { index -> [Float] in
+            let value = 0.02 + 0.01 * Float(index % width) / Float(width)
+            return [value, 0.9 * value, 1.1 * value, 1]
+        }
+        let full = try #require(
+            LinearStackImage(width: width, height: height, pixels: values.withUnsafeBytes { Data($0) }))
+        let half = try #require(
+            LinearStackImage(
+                width: width, height: height, pixels: values.map { Float16($0) }.withUnsafeBytes { Data($0) }))
+        #expect(full.precision == .full)
+        #expect(half.precision == .half)
+        #expect(LinearStackImage(width: width, height: height, pixels: Data(count: width * height * 12)) == nil)
+        let parameters = StretchParameters()
+        let first = try levels(
+            try #require(cgImage(try await ImageStretchProcessor.apply(method, to: full, parameters: parameters))))
+        let second = try levels(
+            try #require(cgImage(try await ImageStretchProcessor.apply(method, to: half, parameters: parameters))))
+        // Steep stretches enlarge single half-precision steps, so compare the overall tone.
+        let difference = zip(first, second).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) } / first.count
+        #expect(difference < 300, "\(difference)")
+    }
+
     /// A dark gradient spanning only a few 8-bit levels.
     private func linearGradient() -> CIImage {
         let pixels = (0..<(width * height)).flatMap { index -> [Float] in

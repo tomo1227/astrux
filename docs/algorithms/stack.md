@@ -59,7 +59,7 @@ Macの外側の出力帯は画像幅・フレーム数・方式と作業予算�
 MacのMeanは29枚以下の場合、作業領域を増やしすぎないよう設定された予算と128 MiBの小さい方を使い、30枚以上の場合は設定された予算を使う。Weighted Mean・Sum・Min・Maxは枚数にかかわらず設定された予算と128 MiBの小さい方を使う。入力画像やCore Imageなどは別途メモリを使う。Drizzleとサンプル保持方式にはこの制限を適用しない。
 [StackProcessingScheduler.swift](../../Astrux/processing/StackProcessingScheduler.swift) はメモリ計画に収まるワーカー数とタイルを実行する。既定のワーカー数は、Streamingが1、サンプル保持方式はiPhone・iPadで最大2、Macでは高性能コア数までとする。Macで2を超えるのは、作業予算の中で1ワーカーが64行以上を受け持てる場合に限る。タイルごとに全フレームを描画するため、細いタイルに分けると描画回数の増加が並列化の効果を上回る。タイルごとの結果は別々の出力行に書き、各タイルでは元のフレーム順で同じ演算を行うので、ワーカー数を変えても画素の加算順は変わらない。処理の各タイル・フレームでキャンセルを確認し、ワーカー完了前に出力バッファを解放しない。
 実測ではMeanの帯処理に複数ワーカーを使っても改善を確認できなかったため、ストリーミング方式は1ワーカーにする。Median・Percentile・Sigma Clippingなど、サンプルを保持するタイル方式は、CPU数・作業予算・タイル数に応じて最大2ワーカーまで実行する。最終的な空・地上のブレンドは従来どおり外側の帯単位で順に行う。
-最終画像のデータプロバイダは、帯の描画先に使ったバッファをコピーせずに保持する。色の深さは16ビット／チャンネルのsRGBで、iPhone・iPadで空きメモリが足りないときだけ8ビットにする（[OutputDepth](../../Astrux/processing/OutputDepth.swift)）。補正・ノイズ除去・鮮鋭化・Stretchの結果と、TIFF・PSDの書き出しも同じ深さを使う。
+最終画像のデータプロバイダは、帯の描画先に使ったバッファをコピーせずに保持する。色の深さは16ビット／チャンネルのsRGBで、iPhone・iPadで空きメモリが足りないときだけ8ビットにする（[OutputDepth](../../Astrux/processing/OutputDepth.swift)）。Stretchの入力になるリニア画像はRGBA float32で別に保持し、メモリが足りないときだけhalf-floatにする（[LinearStackImage](../../Astrux/processing/LinearStackImage.swift)）。補正・ノイズ除去・鮮鋭化・Stretchの結果と、TIFF・PSDの書き出しも同じ深さを使う。
 
 画像入力は読み込み時にデコードされた `StackImage` の `CGImage`（iOSでは `UIImage`）を参照し、Core Imageの変換・ワープ・背景補正は遅延評価する。統合用に全フレームをRGBA float32の全面画像へ複製せず、必要なタイルだけを描画する。カメラRAWは、画面表示には現像済みの画像を使い、位置合わせとスタックには、トーンカーブ・ノイズ除去・シャープネスを切った `CIRAWFilter` の線形出力を使う（[linearRaw](../../Astrux/StackImage.swift)）。基準露出の補正は倍率なので残す。このため、スタック直後の画像は現像済みのプレビューより暗く見える。明るさはStretchで調整する。iOSの表示用RAW画像は取り込み時に画像全体をレンダリングするため、入力画像自体の保持量やCore Image内部のデコード・キャッシュ量はこの作業予算では制御できない。タイルのディスク退避は行わず、画像の読み込み・保存以外に明示的なディスクI/Oはない。
 
@@ -143,6 +143,7 @@ xcodebuild -project Astrux.xcodeproj -scheme Astrux \
 swiftc -O -whole-module-optimization -D STACK_BUDGET \
   benchmarks/StackingBenchmark.swift Astrux/processing/StackRejection.swift \
   Astrux/processing/StackRejectionParameters.swift Astrux/processing/OutputDepth.swift \
+  Astrux/processing/LinearStackImage.swift \
   Astrux/processing/ImageProcessingMemory.swift Astrux/processing/StackMemoryPlanner.swift \
   Astrux/processing/StackProcessingScheduler.swift Astrux/processing/StackPixelCombiner.swift \
   -o /tmp/stack-benchmark

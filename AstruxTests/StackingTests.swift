@@ -691,6 +691,41 @@ struct StackPixelCombinerTests {
         for workers in [2, 3, 8] { #expect(try pixels(workers: workers) == single) }
     }
 
+    @Test(arguments: [(Float(0.1), Float(0.003)), (0.8, 0.01)])
+    func deepStacksAreNotLimitedByRounding(level: Float, deviation: Float) throws {
+        let side = 64
+        let count = 100
+        var random = SeededNoise(seed: 22)
+        var sums = [Double](repeating: 0, count: side * side)
+        let frames = (0..<count).map { _ -> CIImage in
+            let values = (0..<(side * side)).map { index -> Float in
+                let value = level + deviation * Float(random.next())
+                sums[index] += Double(value)
+                return value
+            }
+            return grayImage(values, width: side, height: side)
+        }
+        let bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        let context = CIContext(options: [.cacheIntermediates: false])
+        let ignoreProgress: (Double) -> Void = { _ in }
+        let rendered = try #require(
+            StackPixelCombiner.renderImage(extent: bounds, context: context, progress: ignoreProgress) { strip in
+                StackPixelCombiner.combine(
+                    frames, weights: Array(repeating: 1, count: count), mode: .mean, percentile: 0.5, sigma: 2.5,
+                    extent: strip, context: context)
+            })
+        let image = try #require(LinearStackImage(width: side, height: side, pixels: rendered.linearPixels))
+        #expect(image.precision == .full)
+        let squares = image.pixels.withUnsafeBytes { bytes in
+            sums.indices.map { index -> Double in
+                let value = Double(bytes.loadUnaligned(fromByteOffset: index * 16 + 4, as: Float.self))
+                return pow(value - sums[index] / Double(count), 2)
+            }
+        }
+        let error = (squares.reduce(0, +) / Double(squares.count)).squareRoot()
+        #expect(error < 0.01 * Double(deviation) / Double(count).squareRoot(), "\(error)")
+    }
+
     @Test func generalizedESDMatchesPublishedCriticalValues() {
         let critical = StackRejection.esdCriticalValues(upTo: 54)
         // Rosner's worked example in the NIST Engineering Statistics Handbook.

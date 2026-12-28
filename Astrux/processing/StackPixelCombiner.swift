@@ -1,4 +1,3 @@
-import Accelerate
 import CoreGraphics
 import CoreImage
 import CoreImage.CIFilterBuiltins
@@ -36,7 +35,8 @@ nonisolated enum StackPixelCombiner {
         let (requiredBytes, requiredOverflow) = linearByteCount.addingReportingOverflow(displayByteCount)
         let (requiredWithReserve, reserveOverflow) = UInt64(requiredBytes)
             .addingReportingOverflow(256 * 1024 * 1024)
-        let (linearRowBytes, linearRowOverflow) = width.multipliedReportingOverflow(by: 8)
+        let (_, linearRowOverflow) = width.multipliedReportingOverflow(
+            by: LinearStackImage.Precision.full.bytesPerPixel)
         guard !displayOverflow, !requiredOverflow, !reserveOverflow, !linearRowOverflow else {
             return nil
         }
@@ -58,10 +58,14 @@ nonisolated enum StackPixelCombiner {
         let depth = OutputDepth.best(pixelCount: pixelCount, otherBytes: UInt64(linearByteCount))
         // Never larger than a row of the linear buffer, which was checked for overflow above.
         let rowBytes = width * depth.bytesPerPixel
+        // The finished image and its display or save copy come first; extra linear precision uses what is left.
+        let precision = LinearStackImage.Precision.best(
+            pixelCount: pixelCount, otherBytes: UInt64(2 * height * rowBytes))
+        let linearRowBytes = width * precision.bytesPerPixel
         guard let output = calloc(height, rowBytes) else { return nil }
         var ownsOutput = true
         defer { if ownsOutput { free(output) } }
-        var linearOutput = Data(count: linearByteCount)
+        var linearOutput = Data(count: linearRowBytes * height)
         let renderedLinear = linearOutput.withUnsafeMutableBytes { linearBytes -> Bool in
             guard let linearBase = linearBytes.baseAddress else { return false }
             for top in Swift.stride(from: 0, to: height, by: stripRows) {
@@ -78,7 +82,7 @@ nonisolated enum StackPixelCombiner {
                     )
                     context.render(
                         image, toBitmap: linearBase.advanced(by: top * linearRowBytes),
-                        rowBytes: linearRowBytes, bounds: bounds, format: .RGBAh,
+                        rowBytes: linearRowBytes, bounds: bounds, format: precision.format,
                         colorSpace: colorSpace
                     )
                     return true
@@ -120,7 +124,7 @@ nonisolated enum StackPixelCombiner {
         let width = Int(extent.width)
         let height = Int(extent.height)
         let (stride, strideOverflow) = width.multipliedReportingOverflow(by: 4)
-        let (outputRowBytes, rowOverflow) = stride.multipliedReportingOverflow(by: MemoryLayout<UInt16>.stride)
+        let (outputRowBytes, rowOverflow) = stride.multipliedReportingOverflow(by: MemoryLayout<Float>.stride)
         let (outputByteCount, outputOverflow) = outputRowBytes.multipliedReportingOverflow(by: height)
         guard !strideOverflow, !rowOverflow, !outputOverflow else { return nil }
         let budget = memoryBudget ?? StackMemoryPlanner.defaultBudget(for: mode, frameCount: images.count)
@@ -209,18 +213,11 @@ nonisolated enum StackPixelCombiner {
                         }
                     }
                     guard !cancellation.isCancelled else { return false }
-                    let status = tileOutput.withUnsafeMutableBytes { tile in
-                        var source = vImage_Buffer(
-                            data: tile.baseAddress, height: vImagePixelCount(rows), width: vImagePixelCount(stride),
-                            rowBytes: stride * MemoryLayout<Float>.stride)
-                        var destination = vImage_Buffer(
-                            data: writer.baseAddress.advanced(by: top * outputRowBytes),
-                            height: vImagePixelCount(rows), width: vImagePixelCount(stride),
-                            rowBytes: outputRowBytes)
-                        return vImageConvert_PlanarFtoPlanar16F(
-                            &source, &destination, vImage_Flags(kvImageDoNotTile))
+                    tileOutput.withUnsafeBytes { tile in
+                        guard let source = tile.baseAddress else { return }
+                        writer.baseAddress.advanced(by: top * outputRowBytes)
+                            .copyMemory(from: source, byteCount: rows * outputRowBytes)
                     }
-                    guard status == kvImageNoError else { return false }
                 }
                 return true
             }
@@ -229,7 +226,7 @@ nonisolated enum StackPixelCombiner {
 
         return CIImage(
             bitmapData: output, bytesPerRow: outputRowBytes,
-            size: extent.size, format: .RGBAh, colorSpace: colorSpace
+            size: extent.size, format: .RGBAf, colorSpace: colorSpace
         ).transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY))
     }
 

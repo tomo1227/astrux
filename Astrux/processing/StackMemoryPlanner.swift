@@ -118,7 +118,7 @@ nonisolated enum StackMemoryPlanner {
         if let available = ImageProcessingMemory.availableBytes {
             let (outputPixels, pixelOverflow) = width.multipliedReportingOverflow(by: height)
             let (outputBytes, outputOverflow) = outputPixels.multipliedReportingOverflow(
-                by: MemoryLayout<UInt16>.stride * 4)
+                by: MemoryLayout<Float>.stride * 4)
             guard !pixelOverflow, !outputOverflow, UInt64(outputBytes) < available else { return nil }
             let remainingBudget = Int(min(UInt64(Int.max), (available - UInt64(outputBytes)) / 8))
             availableBudget = min(budget, remainingBudget)

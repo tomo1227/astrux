@@ -1,6 +1,6 @@
 # トーンストレッチアルゴリズム詳細
 
-Linear スタックを表示用の画像に変換する。6 種類の手法がどれも、保持している half-float の Linear 画像を読み出して画素ごとの変換関数を適用するだけで、変換元は常に Linear のまま保たれる。局所コントラスト(アンシャープマスク)だけが補助として加わる。
+Linear スタックを表示用の画像に変換する。6 種類の手法がどれも、保持している浮動小数点の Linear 画像を読み出して画素ごとの変換関数を適用するだけで、変換元は常に Linear のまま保たれる。局所コントラスト(アンシャープマスク)だけが補助として加わる。
 
 対象実装:
 - [ImageStretchProcessor.swift](../../Astrux/processing/ImageStretchProcessor.swift#L1)
@@ -12,13 +12,13 @@ Linear スタックを表示用の画像に変換する。6 種類の手法が�
 
 ## 1. Linear スタックの保持
 
-スタック結果は RGBA half-float(`.RGBAh`、8 bytes/pixel)の拡張 Linear sRGB として保持する([LinearStackImage.swift](../../Astrux/processing/LinearStackImage.swift#L1)、実装は L1-30)。表示用の sRGB プレビューとは別にキャッシュされる。ストレッチは必ずこの保持したソースを読むため、手法を変えても、繰り返し適用しても、以前の 8 ビット結果を再ストレッチすることはない。
+スタック結果は RGBA float32(`.RGBAf`、16 bytes/pixel)の拡張 Linear sRGB として保持する。half-float は11ビット精度なので、明るい画像を何百枚も重ねると、丸めの段差が残ったノイズに近づくためである。空きメモリが足りないときだけ half-float(8 bytes/pixel)にする。精度は画素データの大きさから判別するので、以前のプロジェクトが保存した half-float のファイルもそのまま読める。変換結果も同じ精度で計算する([LinearStackImage.swift](../../Astrux/processing/LinearStackImage.swift#L1)、実装は L1-30)。表示用の sRGB プレビューとは別にキャッシュされる。ストレッチは必ずこの保持したソースを読むため、手法を変えても、繰り返し適用しても、以前の 8 ビット結果を再ストレッチすることはない。
 
 ## 2. 処理の流れ
 
 ```mermaid
 flowchart LR
-    A[Linear half-float スタック] --> B{手法}
+    A[Linear スタック] --> B{手法}
     B -- mtf / asinh / histogram --> C[transfer で画素ごと変換]
     B -- blanshan* --> D[チャンネル統計を測定]
     D --> E[blanshanTransfer 2 段 MTF]
@@ -84,7 +84,7 @@ $Y_{\mathrm{white}} > Y_{\mathrm{black}}$ でないときは変換しない(guar
 
 ### 3.5 Blanshan linked / unlinked
 
-ロバストな背景推定に基づく 2 段 MTF だ。チャンネル統計は [channelStatistics](../../Astrux/processing/ImageStretchProcessor.swift#L260) が 2 パスのヒストグラムで測る(実装は L260-274)。値のヒストグラムから中央値を、次に偏差のヒストグラムから MAD を求める。段は 3.3 と同じくhalf-floatの値ごとに取る。入力の画素がもともとhalf-floatなので中央値は正確で、暗い画像でも段が粗くならない。メモリ使用量は画像サイズによらない。
+ロバストな背景推定に基づく 2 段 MTF だ。チャンネル統計は [channelStatistics](../../Astrux/processing/ImageStretchProcessor.swift#L260) が 2 パスのヒストグラムで測る(実装は L260-274)。値のヒストグラムから中央値を、次に偏差のヒストグラムから MAD を求める。段は 3.3 と同じくhalf-floatの値ごとに取る。段の幅は値に比例して1/1024以下なので、暗い画像でも粗くならない。メモリ使用量は画像サイズによらない。
 
 [blanshanTransfer](../../Astrux/processing/ImageStretchProcessor.swift#L181) の黒点は(実装は L181-214):
 
@@ -126,7 +126,7 @@ curve が1のとき、背景の中央値はターゲット背景に一致する�
 | blanshanClip | 2.8 |
 
 - 自動ストレッチ: ソース写真のステップの AutoStretch スイッチ。[autoStretch](../../Astrux/processing/ImageStretchProcessor.swift#L123) は表示プレビューのみを最大辺 2048 に間引いて実行する(実装は L123-151)。取り込んだ画像データ自体は変わらない。
-- 恒久ストレッチ: スタック完了後に使う。プレビューは [applyStretch](../../Astrux/ContentView.swift#L3383) が生成し(実装は L3383-3408)、適用後は補正・ノイズ除去・鮮鋭化の出力をすべて無効化して persist する。Linear の half-float スタックはキャッシュに残り、パラメータ変更やプロジェクトの再オープン時に再利用される。[resetStretch](../../Astrux/ContentView.swift#L3410) は mtf+既定パラメータへ戻す(実装は L3410-3416)。
+- 恒久ストレッチ: スタック完了後に使う。プレビューは [applyStretch](../../Astrux/ContentView.swift#L3383) が生成し(実装は L3383-3408)、適用後は補正・ノイズ除去・鮮鋭化の出力をすべて無効化して persist する。Linear のスタックはキャッシュに残り、パラメータ変更やプロジェクトの再オープン時に再利用される。[resetStretch](../../Astrux/ContentView.swift#L3410) は mtf+既定パラメータへ戻す(実装は L3410-3416)。
 
 linked/unlinked の背景推定とカーブ調整の考え方は、[ストレッチ方法](https://tarkungh.net/%E3%82%B9%E3%83%88%E3%83%AC%E3%83%83%E3%83%81%E6%96%B9%E6%B3%95/) を参考にした。
 
@@ -148,7 +148,7 @@ linked/unlinked の背景推定とカーブ調整の考え方は、[ストレッ
 ## 6. 不採用アルゴリズムと理由
 
 1. ストレッチ結果の再ストレッチ
-   - 変換のたびに量子化誤差が積み重なる。half-float の Linear を常に保持し、表示画像を変換元にしない(§1)。
+   - 変換のたびに量子化誤差が積み重なる。浮動小数点の Linear を常に保持し、表示画像を変換元にしない(§1)。
 2. CLAHE(適応的局所ヒストグラム均等化)
    - 局所コントラストはエッジ強調で代替した。CLAHE は星空でノイズを増幅しやすい。
 3. ストレッチ結果のキャッシュを変換元にする方式

@@ -82,8 +82,8 @@ nonisolated enum ImageStretchProcessor {
         }
     }
 
-    /// One bin for every half-precision value from 0 to 1. The pixels have no finer steps,
-    /// and unlike equal bins these stay accurate for the small values of dark linear images.
+    /// One bin for every half-precision value from 0 to 1. Unlike equal bins, their relative width is constant,
+    /// so they stay accurate for the small values of dark linear images.
     private static let bins = Int(Swift.Float16(1).bitPattern) + 1
     private static let luma = SIMD3<Float>(0.2126, 0.7152, 0.0722)
 
@@ -97,8 +97,9 @@ nonisolated enum ImageStretchProcessor {
     ) async throws -> StackImage {
         guard image.width > 0, image.height > 0 else { throw Failure.invalidImage }
         let (pixelCount, pixelOverflow) = image.width.multipliedReportingOverflow(by: image.height)
-        let bytesPerPixel = method == .localContrast ? 20 : 12
-        let (requiredBytes, byteOverflow) = pixelCount.multipliedReportingOverflow(by: bytesPerPixel)
+        // Local contrast also needs a filtered copy.
+        let smallestBytesPerPixel = method == .localContrast ? 20 : 12
+        let (requiredBytes, byteOverflow) = pixelCount.multipliedReportingOverflow(by: smallestBytesPerPixel)
         guard !pixelOverflow, !byteOverflow else { throw Failure.invalidImage }
         let (requiredWithReserve, reserveOverflow) = UInt64(requiredBytes)
             .addingReportingOverflow(128 * 1024 * 1024)
@@ -108,16 +109,22 @@ nonisolated enum ImageStretchProcessor {
         {
             throw Failure.insufficientMemory
         }
+        // Keep the precision of the stack while the result and its display image fit.
+        let precision =
+            image.precision == .half
+            ? .half
+            : LinearStackImage.Precision.best(pixelCount: pixelCount, otherBytes: UInt64(requiredBytes))
         if method == .blanshanLinked || method == .blanshanUnlinked {
-            return try applyBlanshan(method, to: image, parameters: parameters)
+            return try applyBlanshan(method, to: image, precision: precision, parameters: parameters)
         }
         if method == .localContrast {
-            return try applyLocalContrast(image, parameters: parameters)
+            return try applyLocalContrast(image, precision: precision, parameters: parameters)
         }
 
         let bounds = method == .histogram ? histogramBounds(image, parameters: parameters) : nil
         try Task.checkCancellation()
-        let outputImage = try transferPixels(image, method: method, parameters: parameters, bounds: bounds)
+        let outputImage = try transferPixels(
+            image, precision: precision, method: method, parameters: parameters, bounds: bounds)
         let outputCIImage = outputImage.ciImage
         return try makeDisplayImage(outputCIImage, extent: outputCIImage.extent.integral)
     }
@@ -217,7 +224,8 @@ nonisolated enum ImageStretchProcessor {
     }
 
     private static func applyBlanshan(
-        _ method: StretchMethod, to image: LinearStackImage, parameters: StretchParameters
+        _ method: StretchMethod, to image: LinearStackImage, precision: LinearStackImage.Precision,
+        parameters: StretchParameters
     ) throws -> StackImage {
         let statistics = try channelStatistics(image)
         let linked = method == .blanshanLinked
@@ -226,7 +234,7 @@ nonisolated enum ImageStretchProcessor {
             linked
             ? statistics.map(\.medianAbsoluteDeviation).reduce(0, +) / 3
             : nil
-        var output = Data(count: image.pixels.count)
+        var output = Data(count: image.width * image.height * precision.bytesPerPixel)
         try image.pixels.withUnsafeBytes { source in
             try output.withUnsafeMutableBytes { destination in
                 guard let sourceBase = source.baseAddress,
@@ -234,10 +242,10 @@ nonisolated enum ImageStretchProcessor {
                 else { throw Failure.render }
                 for pixel in 0..<(image.width * image.height) {
                     if pixel.isMultiple(of: image.width * 16) { try Task.checkCancellation() }
-                    let offset = pixel * 8
-                    let alpha = min(max(readHalf(sourceBase, offset + 6), 0), 1)
+                    let offset = pixel * 4
+                    let alpha = min(max(read(image, sourceBase, offset + 3), 0), 1)
                     for channel in 0..<3 {
-                        let input = alpha > 0 ? readHalf(sourceBase, offset + channel * 2) / alpha : 0
+                        let input = alpha > 0 ? read(image, sourceBase, offset + channel) / alpha : 0
                         let channelStatistics = statistics[channel]
                         let transformed = blanshanTransfer(
                             input,
@@ -247,9 +255,9 @@ nonisolated enum ImageStretchProcessor {
                             referenceDeviation: referenceDeviation,
                             parameters: parameters
                         )
-                        writeHalf(transformed * alpha, destinationBase, offset + channel * 2)
+                        write(precision, transformed * alpha, destinationBase, offset + channel)
                     }
-                    writeHalf(alpha, destinationBase, offset + 6)
+                    write(precision, alpha, destinationBase, offset + 3)
                 }
             }
         }
@@ -294,13 +302,13 @@ nonisolated enum ImageStretchProcessor {
             guard let base = bytes.baseAddress else { throw Failure.invalidImage }
             for pixel in 0..<(image.width * image.height) {
                 if pixel.isMultiple(of: image.width * 16) { try Task.checkCancellation() }
-                let offset = pixel * 8
-                guard (0..<4).allSatisfy({ isFiniteHalf(base, offset + $0 * 2) }),
-                    readHalf(base, offset + 6) > 0
+                let offset = pixel * 4
+                guard (0..<4).allSatisfy({ isFinite(image, base, offset + $0) }),
+                    read(image, base, offset + 3) > 0
                 else { continue }
-                let alpha = readHalf(base, offset + 6)
+                let alpha = read(image, base, offset + 3)
                 for channel in 0..<3 {
-                    let value = min(max(readHalf(base, offset + channel * 2) / alpha, 0), 1)
+                    let value = min(max(read(image, base, offset + channel) / alpha, 0), 1)
                     let sample = centers.map { abs(value - $0[channel]) } ?? value
                     histograms[channel][bin(for: sample)] += 1
                 }
@@ -332,13 +340,13 @@ nonisolated enum ImageStretchProcessor {
             guard let base = bytes.baseAddress else { return }
             for pixel in 0..<(image.width * image.height) {
                 if pixel.isMultiple(of: image.width * 16), Task.isCancelled { return }
-                let offset = pixel * 8
-                guard (0..<4).allSatisfy({ isFiniteHalf(base, offset + $0 * 2) }) else { continue }
-                let alpha = readHalf(base, offset + 6)
+                let offset = pixel * 4
+                guard (0..<4).allSatisfy({ isFinite(image, base, offset + $0) }) else { continue }
+                let alpha = read(image, base, offset + 3)
                 guard alpha.isFinite, alpha > 0 else { continue }
-                let red = readHalf(base, offset) / alpha
-                let green = readHalf(base, offset + 2) / alpha
-                let blue = readHalf(base, offset + 4) / alpha
+                let red = read(image, base, offset) / alpha
+                let green = read(image, base, offset + 1) / alpha
+                let blue = read(image, base, offset + 2) / alpha
                 let luminance = red * luma.x + green * luma.y + blue * luma.z
                 guard luminance.isFinite else { continue }
                 histogram[bin(for: luminance)] += 1
@@ -360,9 +368,9 @@ nonisolated enum ImageStretchProcessor {
     }
 
     private static func applyLocalContrast(
-        _ image: LinearStackImage, parameters: StretchParameters
+        _ image: LinearStackImage, precision: LinearStackImage.Precision, parameters: StretchParameters
     ) throws -> StackImage {
-        var safePixels = Data(count: image.pixels.count)
+        var safePixels = Data(count: image.width * image.height * precision.bytesPerPixel)
         try image.pixels.withUnsafeBytes { source in
             try safePixels.withUnsafeMutableBytes { destination in
                 guard let sourceBase = source.baseAddress,
@@ -370,10 +378,10 @@ nonisolated enum ImageStretchProcessor {
                 else { throw Failure.render }
                 for pixel in 0..<(image.width * image.height) {
                     if pixel.isMultiple(of: image.width * 16) { try Task.checkCancellation() }
-                    let offset = pixel * 8
+                    let offset = pixel * 4
                     for channel in 0..<4 {
-                        let value = readHalf(sourceBase, offset + channel * 2)
-                        writeHalf(value, destinationBase, offset + channel * 2)
+                        let value = read(image, sourceBase, offset + channel)
+                        write(precision, value, destinationBase, offset + channel)
                     }
                 }
             }
@@ -400,10 +408,11 @@ nonisolated enum ImageStretchProcessor {
     }
 
     private static func transferPixels(
-        _ image: LinearStackImage, method: StretchMethod, parameters: StretchParameters,
+        _ image: LinearStackImage, precision: LinearStackImage.Precision, method: StretchMethod,
+        parameters: StretchParameters,
         bounds: (black: Float, white: Float)?
     ) throws -> LinearStackImage {
-        var output = Data(count: image.pixels.count)
+        var output = Data(count: image.width * image.height * precision.bytesPerPixel)
         try image.pixels.withUnsafeBytes { source in
             try output.withUnsafeMutableBytes { destination in
                 guard let sourceBase = source.baseAddress,
@@ -412,14 +421,14 @@ nonisolated enum ImageStretchProcessor {
 
                 for pixel in 0..<(image.width * image.height) {
                     if pixel.isMultiple(of: image.width * 16) { try Task.checkCancellation() }
-                    let offset = pixel * 8
-                    let alpha = min(max(readHalf(sourceBase, offset + 6), 0), 1)
+                    let offset = pixel * 4
+                    let alpha = min(max(read(image, sourceBase, offset + 3), 0), 1)
                     for channel in 0..<3 {
-                        let input = alpha > 0 ? readHalf(sourceBase, offset + channel * 2) / alpha : 0
+                        let input = alpha > 0 ? read(image, sourceBase, offset + channel) / alpha : 0
                         let transformed = transfer(input, method: method, parameters: parameters, bounds: bounds)
-                        writeHalf(transformed * alpha, destinationBase, offset + channel * 2)
+                        write(precision, transformed * alpha, destinationBase, offset + channel)
                     }
-                    writeHalf(alpha, destinationBase, offset + 6)
+                    write(precision, alpha, destinationBase, offset + 3)
                 }
             }
         }
@@ -445,19 +454,18 @@ nonisolated enum ImageStretchProcessor {
         #endif
     }
 
-    private static func readHalf(_ base: UnsafeRawPointer, _ offset: Int) -> Float {
-        let bits = base.loadUnaligned(fromByteOffset: offset, as: UInt16.self)
-        let value = Float(Swift.Float16(bitPattern: bits))
+    private static func read(_ image: LinearStackImage, _ base: UnsafeRawPointer, _ component: Int) -> Float {
+        let value = image.precision.read(base, component: component)
         return value.isFinite ? value : 0
     }
 
-    private static func isFiniteHalf(_ base: UnsafeRawPointer, _ offset: Int) -> Bool {
-        let bits = base.loadUnaligned(fromByteOffset: offset, as: UInt16.self)
-        return Swift.Float16(bitPattern: bits).isFinite
+    private static func isFinite(_ image: LinearStackImage, _ base: UnsafeRawPointer, _ component: Int) -> Bool {
+        image.precision.read(base, component: component).isFinite
     }
 
-    private static func writeHalf(_ value: Float, _ base: UnsafeMutableRawPointer, _ offset: Int) {
-        let safeValue = value.isFinite ? min(max(value, 0), 1) : 0
-        base.storeBytes(of: Swift.Float16(safeValue).bitPattern, toByteOffset: offset, as: UInt16.self)
+    private static func write(
+        _ precision: LinearStackImage.Precision, _ value: Float, _ base: UnsafeMutableRawPointer, _ component: Int
+    ) {
+        precision.write(value.isFinite ? min(max(value, 0), 1) : 0, base, component: component)
     }
 }
