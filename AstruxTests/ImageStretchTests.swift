@@ -107,6 +107,25 @@ struct ImageStretchTests {
         #expect(abs(Double(output) - target) < 0.002, "\(output)")
     }
 
+    @Test(arguments: [(Float(0.002), Float(0.0001)), (0.01, 0.0003), (0.05, 0.002), (0.2, 0.02)])
+    func measuresTheNoiseOfDarkStacks(median: Float, deviation: Float) throws {
+        let side = 256
+        var random = SeededNoise(seed: 14)
+        let values = (0..<(side * side)).map { _ in median + deviation * Float(random.next()) }
+        let image = try makeLinearImage(width: side, height: side, values: values)
+        let statistics = try ImageStretchProcessor.channelStatistics(image)[0]
+        #expect(abs(statistics.median / median - 1) < 0.005, "\(statistics)")
+        #expect(abs(1.4826 * statistics.medianAbsoluteDeviation / deviation - 1) < 0.03, "\(statistics)")
+        let background = ImageStretchProcessor.blanshanTransfer(
+            median, channelMedian: statistics.median, channelDeviation: statistics.medianAbsoluteDeviation,
+            parameters: StretchParameters())
+        #expect(abs(background - 0.2) < 0.002, "\(background)")
+
+        let bounds = ImageStretchProcessor.histogramBounds(image, parameters: StretchParameters())
+        #expect(abs((median - bounds.black) / deviation - 3.09) < 0.3, "\(bounds)")
+        #expect(abs((bounds.white - median) / deviation - 3.09) < 0.3, "\(bounds)")
+    }
+
     @Test func linkedBlanshanUsesSharedChannelBackgroundStatistics() {
         func transfer(_ value: Float, linked: Bool) -> Float {
             ImageStretchProcessor.blanshanTransfer(

@@ -82,10 +82,12 @@ nonisolated enum ImageStretchProcessor {
         }
     }
 
-    private static let bins = 4096
+    /// One bin for every half-precision value from 0 to 1. The pixels have no finer steps,
+    /// and unlike equal bins these stay accurate for the small values of dark linear images.
+    private static let bins = Int(Swift.Float16(1).bitPattern) + 1
     private static let luma = SIMD3<Float>(0.2126, 0.7152, 0.0722)
 
-    private struct ChannelStatistics {
+    struct ChannelStatistics {
         let median: Float
         let medianAbsoluteDeviation: Float
     }
@@ -258,7 +260,7 @@ nonisolated enum ImageStretchProcessor {
         return try makeDisplayImage(outputImage.ciImage, extent: outputImage.ciImage.extent.integral)
     }
 
-    private static func channelStatistics(_ image: LinearStackImage) throws -> [ChannelStatistics] {
+    static func channelStatistics(_ image: LinearStackImage) throws -> [ChannelStatistics] {
         let (histograms, sampleCount) = try channelHistograms(image)
         guard sampleCount > 0 else {
             return Array(repeating: ChannelStatistics(median: 0, medianAbsoluteDeviation: 0), count: 3)
@@ -274,6 +276,15 @@ nonisolated enum ImageStretchProcessor {
         }
     }
 
+    /// The bit patterns of positive half-precision numbers are in ascending order.
+    private static func bin(for value: Float) -> Int {
+        Int(Swift.Float16(min(max(value, 0), 1)).magnitude.bitPattern)
+    }
+
+    private static func binValue(_ bin: Int) -> Float {
+        Float(Swift.Float16(bitPattern: UInt16(bin)))
+    }
+
     private static func channelHistograms(
         _ image: LinearStackImage, centers: [Float]? = nil
     ) throws -> ([[Int]], Int) {
@@ -287,11 +298,11 @@ nonisolated enum ImageStretchProcessor {
                 guard (0..<4).allSatisfy({ isFiniteHalf(base, offset + $0 * 2) }),
                     readHalf(base, offset + 6) > 0
                 else { continue }
+                let alpha = readHalf(base, offset + 6)
                 for channel in 0..<3 {
-                    let value = min(max(readHalf(base, offset + channel * 2), 0), 1)
+                    let value = min(max(readHalf(base, offset + channel * 2) / alpha, 0), 1)
                     let sample = centers.map { abs(value - $0[channel]) } ?? value
-                    let bin = min(bins - 1, Int(sample * Float(bins - 1)))
-                    histograms[channel][bin] += 1
+                    histograms[channel][bin(for: sample)] += 1
                 }
                 sampleCount += 1
             }
@@ -306,7 +317,7 @@ nonisolated enum ImageStretchProcessor {
         for (index, count) in histogram.enumerated() {
             cumulative += count
             if cumulative > target {
-                return Float(index) / Float(bins - 1)
+                return binValue(index)
             }
         }
         return 1
@@ -330,8 +341,7 @@ nonisolated enum ImageStretchProcessor {
                 let blue = readHalf(base, offset + 4) / alpha
                 let luminance = red * luma.x + green * luma.y + blue * luma.z
                 guard luminance.isFinite else { continue }
-                let bin = min(bins - 1, Int(min(max(luminance, 0), 1) * Float(bins - 1)))
-                histogram[bin] += 1
+                histogram[bin(for: luminance)] += 1
                 sampleCount += 1
             }
         }
@@ -342,7 +352,7 @@ nonisolated enum ImageStretchProcessor {
             var cumulative = 0
             for (index, count) in histogram.enumerated() {
                 cumulative += count
-                if cumulative > target { return Float(index) / Float(bins - 1) }
+                if cumulative > target { return binValue(index) }
             }
             return 1
         }

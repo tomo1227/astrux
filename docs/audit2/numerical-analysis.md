@@ -84,6 +84,9 @@ $$f\!\left(\frac{m}{1-b}\right)=\frac{t(1-m)}{1-m-b(1-t)}\neq t\quad(b>0)$$
 
 ### A14 4096段のヒストグラムでは、深いスタックのMADを測れない
 
+> **対応済み(2026-12-28)**: 代替案を採り、0〜1のFloat16の値ごとに1段(15,361段)を割り当てた。入力がもともとFloat16なので、中央値は正確になる。同じ粗さがあったHistogram方式の黒点・白点にも同じ段を使う。
+> 上の表の全条件で、推定MADは真値の0.99〜1.02倍、curve=1の背景は目標0.2との差が0.001以内になった。ヒストグラムのメモリは3チャンネルで約0.1MiBから0.4MiBに増えるだけで、画像の大きさにはよらない。修正後の記録は [a14_after.txt](./verification/results/a14_after.txt)。以下の表は修正前の記録である。
+
 | 項目 | 内容 |
 | --- | --- |
 | 対象 | `channelStatistics`([ImageStretchProcessor.swift:260](../../Astrux/processing/ImageStretchProcessor.swift#L260)) |

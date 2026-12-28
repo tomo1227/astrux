@@ -57,7 +57,7 @@ $$
 
 ### 3.3 ヒストグラム変換
 
-4096 bin の輝度ヒストグラムを有限かつ非透明な画素から作り([channelHistograms](../../Astrux/processing/ImageStretchProcessor.swift#L276)、実装は L276-299)、黒点と白点に対応する累積パーセンタイルを選ぶ([histogramBounds](../../Astrux/processing/ImageStretchProcessor.swift#L314)、実装は L314-349)。輝度は premultiply 前の BT.709 で測る(L318-322):
+0〜1のhalf-floatが取りうる値ごとに1つの段（15,361段）を持つ輝度ヒストグラムを、有限かつ非透明な画素から作り([channelHistograms](../../Astrux/processing/ImageStretchProcessor.swift#L276)、実装は L276-299)、黒点と白点に対応する累積パーセンタイルを選ぶ([histogramBounds](../../Astrux/processing/ImageStretchProcessor.swift#L314)、実装は L314-349)。輝度は premultiply 前の BT.709 で測る(L318-322):
 
 $$
 Y = 0.2126R + 0.7152G + 0.0722B
@@ -84,7 +84,7 @@ $Y_{\mathrm{white}} > Y_{\mathrm{black}}$ でないときは変換しない(guar
 
 ### 3.5 Blanshan linked / unlinked
 
-ロバストな背景推定に基づく 2 段 MTF だ。チャンネル統計は [channelStatistics](../../Astrux/processing/ImageStretchProcessor.swift#L260) が 2 パスの 4096 bin ヒストグラムで測る(実装は L260-274)。値のヒストグラムから中央値を、次に偏差のヒストグラムから MAD を求める。メモリ使用量を画像サイズから切り離すため、ヒストグラムは bin 数で打ち切る。
+ロバストな背景推定に基づく 2 段 MTF だ。チャンネル統計は [channelStatistics](../../Astrux/processing/ImageStretchProcessor.swift#L260) が 2 パスのヒストグラムで測る(実装は L260-274)。値のヒストグラムから中央値を、次に偏差のヒストグラムから MAD を求める。段は 3.3 と同じくhalf-floatの値ごとに取る。入力の画素がもともとhalf-floatなので中央値は正確で、暗い画像でも段が粗くならない。メモリ使用量は画像サイズによらない。
 
 [blanshanTransfer](../../Astrux/processing/ImageStretchProcessor.swift#L181) の黒点は(実装は L181-214):
 
@@ -143,7 +143,7 @@ linked/unlinked の背景推定とカーブ調整の考え方は、[ストレッ
 | 局所コントラスト | O(P×radius²) 相当(CI 最適化あり) | [applyLocalContrast](../../Astrux/processing/ImageStretchProcessor.swift#L351) |
 | 表示変換 | O(P) | [makeDisplayImage](../../Astrux/processing/ImageStretchProcessor.swift#L422) |
 
-すべての手法が画素数に線形で、ヒストグラムは bin 数 4096 固定のため統計の空間計算量は O(1) だ。空間計算量は入出力と中間バッファで O(P)、メモリ予約は 12〜20 bytes/pixel+128MiB を要求する(§2)。
+すべての手法が画素数に線形で、ヒストグラムの段数は 15,361 で固定のため統計の空間計算量は O(1) だ。空間計算量は入出力と中間バッファで O(P)、メモリ予約は 12〜20 bytes/pixel+128MiB を要求する(§2)。
 
 ## 6. 不採用アルゴリズムと理由
 
