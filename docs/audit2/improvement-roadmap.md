@@ -28,6 +28,7 @@
 > - A20: 修正済み。結果は [image-registration-review.md](./image-registration-review.md)
 > - A18: 修正済み。結果は [benchmark-plan.md](./benchmark-plan.md)
 > - A19: 修正済み。計算と既定の見た目は変えず、数値の意味を表示値にそろえた。結果は [numerical-analysis.md](./numerical-analysis.md)
+> - A21: 修正済み。結果は [stack-algorithm-review.md](./stack-algorithm-review.md)
 
 最初に直すべきなのは、既定の補間がガンマ符号化値に対して行われる問題(A01)である。macOSの既定経路で、星のフラックスを4〜8%失わせることを確認した。iOSも同じ関数を使うが、実機では測っていない。原因と直し方の方向は、実測で確かめてある。次に、RAWの線形化(A02)、歪曲モデル(A03)、色別の背景正規化(A04)を進める。
 

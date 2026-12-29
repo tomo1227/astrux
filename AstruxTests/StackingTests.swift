@@ -112,6 +112,63 @@ struct StarProtectionTests {
         #expect(abs(frames[1].weight(.psfSignal) / frames[0].weight(.psfSignal) - 25.0 / 9) < 0.001)
     }
 
+    @Test(arguments: [(2.0, 2.0), (3, 3), (4, 3)])
+    func starShapeDoesNotDependOnBrightness(width: Double, height: Double) throws {
+        let side = 256
+        let centers = (0..<36).map { CGPoint(x: 24.3 + Double($0 % 6) * 40.1, y: 24.6 + Double($0 / 6) * 40.2) }
+        let context = CIContext()
+        func quality(signalToNoise: Double) throws -> StackFrameQuality {
+            var values = [Double](repeating: 0.02, count: side * side)
+            for center in centers {
+                for y in Int(center.y) - 12...Int(center.y) + 12 {
+                    for x in Int(center.x) - 12...Int(center.x) + 12 {
+                        let dx = (Double(x) + 0.5 - center.x) * 2.35482 / width
+                        // Bitmap rows run down while Core Image coordinates run up.
+                        let dy = (Double(y) + 0.5 - center.y) * 2.35482 / height
+                        values[(side - 1 - y) * side + x] += 0.3 * exp(-(dx * dx + dy * dy) / 2)
+                    }
+                }
+            }
+            var random = SeededNoise(seed: 21)
+            let image = grayImage(
+                values.map { Float($0 + 0.3 / signalToNoise * random.next()) }, width: side, height: side)
+            return try #require(StackFrameQuality.measure(image, at: centers, context: context))
+        }
+        let bright = try quality(signalToNoise: 200)
+        let faint = try quality(signalToNoise: 12)
+        let expected = Float(((width * width + height * height) / 2).squareRoot())
+        #expect(abs(bright.fwhm / expected - 1) < 0.02, "\(bright)")
+        #expect(abs(faint.fwhm / expected - 1) < 0.05, "\(faint)")
+        #expect(abs(bright.roundness - Float(height / width)) < 0.03, "\(bright)")
+        #expect(abs(faint.roundness - bright.roundness) < 0.15, "\(faint)")
+        // PSF Signal must follow the signal-to-noise ratio, because its square is used as the frame weight.
+        #expect(abs(bright.concentration / faint.concentration / (200.0 / 12) - 1) < 0.1)
+    }
+
+    @Test func measuresTrailedStarsWithASharpCore() throws {
+        // Real trailed stars often have one bright row of pixels on top of soft wings.
+        let side = 256
+        let centers = (0..<36).map { CGPoint(x: 24.3 + Double($0 % 6) * 40.1, y: 24.5 + Double($0 / 6) * 40) }
+        var random = SeededNoise(seed: 22)
+        var values = (0..<(side * side)).map { _ in 0.02 + 0.003 * random.next() }
+        for center in centers {
+            for y in Int(center.y) - 12...Int(center.y) + 12 {
+                for x in Int(center.x) - 12...Int(center.x) + 12 {
+                    let dx = Double(x) + 0.5 - center.x
+                    let dy = Double(y) + 0.5 - center.y
+                    let along = exp(-dx * dx / (2 * 1.9 * 1.9))
+                    values[(side - 1 - y) * side + x] +=
+                        0.3 * along * (0.75 * exp(-dy * dy / (2 * 0.3 * 0.3)) + 0.25 * exp(-dy * dy / (2 * 1.5 * 1.5)))
+                }
+            }
+        }
+        let image = grayImage(values.map { Float($0) }, width: side, height: side)
+        let quality = try #require(StackFrameQuality.measure(image, at: centers, context: CIContext()))
+        #expect(quality.count == centers.count)
+        #expect((0.2...0.8).contains(quality.roundness), "\(quality)")
+        #expect((2.5...4.5).contains(quality.fwhm), "\(quality)")
+    }
+
     @Test func selectsFramesByAlignmentP90OnlyWhenRequested() {
         let frames = [
             StackFrameQuality(

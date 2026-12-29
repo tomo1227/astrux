@@ -16,9 +16,11 @@ A13 検出 blanshanMovesTheBackgroundToTheTarget
 A14 検出 measuresTheNoiseOfDarkStacks
 A15 検出 registersColorChannelsUsingSelectedStars
 A17 検出 workerCountDoesNotChangeASingleBit
+A19 検出 backgroundAppearsAtTheDisplayedLevel
 A20 検出 acceptsLongSkyRotationOfAFixedCamera
+A21 検出 starShapeDoesNotDependOnBrightness
 A22 検出 linearPixelsFallBackToHalfPrecisionOnlyWhenMemoryIsShort
 A23 検出 keepsNeighboringTonesOfEightBitPhotos
 A24 検出 sigmaMethodsShareOneDefinitionOfTheDeviation
 A25 検出 resamplingLeavesNoDarkRingAroundStars
-23/23件を検出
+25/25件を検出

@@ -194,6 +194,13 @@ case "frames":  // N W H in (コマごとの位置合わせの採否)
     let images = (0..<n).map { StackImage(cgImage: ctx.createCGImage(ci(data[($0 * w * h * 4)..<(($0 + 1) * w * h * 4)], w, h), from: r, format: .RGBA16, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)!) }
     let p = try! await ImageStackProcessor.makeAlignmentPreview(from: images, groundBrushMask: [], brushMaskResolution: 8)
     print(p.estimates.map { $0.map { "\($0.matches.count)/\(String(format: "%.2f", $0.validationP90))" } ?? "-" }.joined(separator: " "))
+case "rawquality":  // files... (実写の対応星で測ったフレーム品質)
+    let images = a[2...].map { StackImage(data: try! Data(contentsOf: URL(fileURLWithPath: $0)), fileName: $0)! }
+    let p = try! await ImageStackProcessor.makeAlignmentPreview(from: images, groundBrushMask: [], brushMaskResolution: 8)
+    for (i, e) in p.estimates.enumerated() {
+        guard let e else { print("-"); continue }
+        print(i + 1, "対応星 \(e.matches.count)", StackFrameQuality.measure(images[i + 1].stackingCIImage, at: e.matches.map(\.moving), context: ctx).map { "FWHM \($0.fwhm) HFD \($0.hfd) 真円度 \($0.roundness) SNR \($0.snr) PSF \($0.concentration) 測定 \($0.count)" } ?? "nil")
+    }
 case "rawstack":  // N files... (実写RAWの全工程の時間)
     let n = Int(a[2])!
     let images = a[3..<(3 + n)].map { StackImage(data: try! Data(contentsOf: URL(fileURLWithPath: $0)), fileName: $0)! }
