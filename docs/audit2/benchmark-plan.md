@@ -22,7 +22,7 @@ cd docs/audit2/verification
 | `gamma_warp.py` | 補間がどの空間で行われるか | A01 |
 | `warp.py` | 補間ごとのFWHM、重心、フラックス、雑音 | A08、A25 |
 | `geometry.py`、`geometry_model.py distortion\|limit` | 固定撮影の幾何、歪曲、時間の限界 | A03、A20 |
-| `longseq.py 14 first [frames]` | 長い系列で採用される枚数。`frames` を付けるとコマごとの対応数と誤差 | A16、A20 |
+| `longseq.py 14 first [frames]` | 長い系列で採用される枚数。`first` を `middle`、`swap`(アプリと同じ並べ方の中央基準)、`last` に変えると基準の位置を変えられる。`frames` を付けるとコマごとの対応数と誤差 | A16、A20 |
 | `quality.py` | 星の明るさとフレーム品質の指標 | A21 |
 | `mutations.py <作業ディレクトリ>` | 修正を戻したときにテストが失敗すること | A18 |
 | `false_matches.py` | 誤対応が多い組で誤った変換を採用しないこと | A20 |

@@ -1822,6 +1822,73 @@ struct StackRegistrationTests {
         #expect(abs(CGFloat(estimate.rmsError) - plottedRMS) < 0.001)
     }
 
+    /// The app swaps the base with the first photo, so the photos farthest from a middle base are aligned first.
+    @Test(arguments: [0, 6, 11])
+    func alignsEveryFrameOfALongSequenceWhicheverPhotoIsTheBase(base: Int) async throws {
+        let size = (width: 768, height: 512)
+        let extent = CGRect(x: 0, y: 0, width: size.width, height: size.height)
+        let focal = 14 / 35.9 * extent.width
+        let altitude = 40.0 * .pi / 180
+        let latitude = 35.0 * .pi / 180
+        let axis = SIMD3(
+            0, cos(altitude) * sin(latitude) + sin(altitude) * cos(latitude),
+            sin(altitude) * sin(latitude) - cos(altitude) * cos(latitude))
+        /// The sky after `index` steps of three minutes.
+        func rotation(_ index: Int) -> simd_double3x3 {
+            simd_double3x3(simd_quatd(angle: 2 * .pi * Double(index) * 3 / 1436.07, axis: axis))
+        }
+        func project(_ direction: SIMD3<Double>) -> CGPoint {
+            CGPoint(
+                x: extent.midX + focal * direction.x / direction.z, y: extent.midY + focal * direction.y / direction.z)
+        }
+        var random = SeededNoise(seed: 7)
+        let sky = (0..<900).map { _ in
+            (
+                direction: simd_normalize(SIMD3(random.next(), random.next(), random.next())),
+                brightness: 0.05 + 0.5 * pow(random.uniform(), 3)
+            )
+        }
+        let context = CIContext()
+        var images = try (0..<12).map { index in
+            var values = (0..<(size.width * size.height)).map { _ in Float(0.03 + 0.001 * random.next()) }
+            for star in sky {
+                let seen = rotation(index) * star.direction
+                let point = project(seen)
+                guard seen.z > 0.05, extent.insetBy(dx: 8, dy: 8).contains(point) else { continue }
+                for y in (Int(point.y) - 6)...(Int(point.y) + 6) {
+                    for x in (Int(point.x) - 6)...(Int(point.x) + 6) {
+                        let distance = pow(Double(x) + 0.5 - point.x, 2) + pow(Double(y) + 0.5 - point.y, 2)
+                        // Bitmap rows start at the top of the image.
+                        values[(size.height - 1 - y) * size.width + x] += Float(star.brightness * exp(-distance / 2.2))
+                    }
+                }
+            }
+            let image = grayImage(values, width: size.width, height: size.height)
+            return StackImage(cgImage: try #require(context.createCGImage(image, from: extent)))
+        }
+        var order = Array(0..<12)
+        images.swapAt(0, base)
+        order.swapAt(0, base)
+
+        let preview = try await ImageStackProcessor.makeAlignmentPreview(
+            from: images, groundBrushMask: [], brushMaskResolution: 8)
+
+        #expect(preview.estimates.count == 11)
+        for (index, estimate) in zip(order.dropFirst(), preview.estimates) {
+            let alignment = try #require(estimate, "Photo \(index) should align with photo \(base)")
+            // Compare with the known rotation in the part of the sky that both photos show.
+            for x in stride(from: 100.0, through: 668, by: 142) {
+                for y in stride(from: 100.0, through: 412, by: 104) {
+                    let direction = SIMD3((x - extent.midX) / focal, (y - extent.midY) / focal, 1)
+                    let expected = project(rotation(base) * rotation(index).transpose * direction)
+                    guard extent.contains(expected) else { continue }
+                    let projected = alignment.project(CGPoint(x: x, y: y))
+                    #expect(hypot(projected.x - expected.x, projected.y - expected.y) < 0.5)
+                }
+            }
+        }
+    }
+
     @Test func rejectedFramesDoNotBecomeSequentialAlignmentReferences() async throws {
         let reference = starField()
         let blank = grayImage(Array(repeating: 0.05, count: 128 * 128), width: 128, height: 128)

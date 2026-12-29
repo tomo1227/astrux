@@ -715,6 +715,21 @@ nonisolated struct ImageStackProcessor {
         return centroids.map { StarPoint(x: Float($0.x), y: Float($0.y), brightness: 1) }
     }
 
+    /// A photo that was matched to the base's own stars and can lead to photos taken around the same time.
+    private struct AlignmentAnchor {
+        let index: Int
+        let registration: StarRegistration
+        let alignment: StarAlignment?
+    }
+
+    /// The aligned photos most likely to be close in time, limited so that cloudy photos do not take too long.
+    private static func retryAnchors(for index: Int, from anchors: [AlignmentAnchor]) -> [AlignmentAnchor] {
+        let nearest = anchors.sorted { abs($0.index - index) < abs($1.index - index) }.prefix(8)
+        // Choosing a base swaps it with the first photo, whose neighbors in time stay at the front.
+        let first = anchors.sorted { $0.index < $1.index }.prefix(4)
+        return nearest + first.filter { candidate in !nearest.contains { $0.index == candidate.index } }
+    }
+
     private static func registerImages(
         reference: CIImage, moving: ArraySlice<CIImage>, skyMask: CIImage?, context: CIContext, extent: CGRect,
         detectedStars: [DetectedStarState] = [],
@@ -768,11 +783,6 @@ nonisolated struct ImageStackProcessor {
             referenceCandidates, centroids: referenceCentroids, usesSelectedStars: usesSelectedStars)
         let registration = StarRegistration(reference: referenceStars, tolerance: Float(2 / scale))
         let radius = min(32, max(4, 4 / scale))
-        var estimates: [StarAlignment?] = []
-        estimates.reserveCapacity(moving.count)
-        var anchorStars = referenceStars
-        var anchorToReference = CGAffineTransform.identity
-        var anchorAlignment: StarAlignment?
         var regionalRegistrations: [StarRegistration]?
 
         func affineApproximation(project: (CGPoint) -> CGPoint) -> CGAffineTransform {
@@ -791,10 +801,6 @@ nonisolated struct ImageStackProcessor {
             )
         }
 
-        func affineApproximation(of alignment: StarAlignment) -> CGAffineTransform {
-            affineApproximation(project: alignment.project)
-        }
-
         func isBetter(_ candidate: StarAlignment, than current: StarAlignment?) -> Bool {
             guard let current else { return true }
             if candidate.matches.count >= current.matches.count + 3 { return true }
@@ -804,18 +810,18 @@ nonisolated struct ImageStackProcessor {
                     && candidate.matches.count > current.matches.count)
         }
 
-        for (index, image) in moving.enumerated() {
-            guard !Task.isCancelled else { return nil }
-            let movingStars = stars(in: image)
-            let adjacentEstimate = StarRegistration(reference: anchorStars, tolerance: Float(2 / scale))
-                .estimate(moving: movingStars)
+        /// Aligns one photo, using an already aligned photo to predict where its stars should be.
+        func align(
+            _ image: CIImage, stars movingStars: [StarPoint], adjacentEstimate: StarRegistration.Estimate?,
+            anchorAlignment: StarAlignment?
+        ) -> (estimate: StarAlignment?, isReferenceAnchored: Bool) {
             let sequentialSeed = adjacentEstimate.map { adjacent in
                 if let anchorAlignment {
                     return affineApproximation {
                         anchorAlignment.project($0.applying(adjacent.matrix))
                     }
                 }
-                return adjacent.matrix.concatenating(anchorToReference)
+                return adjacent.matrix
             }
             let directEstimate = registration.estimate(moving: movingStars)
             let directSeed = directEstimate?.matrix
@@ -824,8 +830,7 @@ nonisolated struct ImageStackProcessor {
             }
             let adjacentPairs = adjacentEstimate?.matches.map {
                 StarAlignment.Match(
-                    reference: anchorAlignment?.project($0.reference)
-                        ?? $0.reference.applying(anchorToReference),
+                    reference: anchorAlignment?.project($0.reference) ?? $0.reference,
                     moving: $0.moving
                 )
             }
@@ -892,13 +897,66 @@ nonisolated struct ImageStackProcessor {
                     adjacentPairs, coarse: sequentialSeed, extent: extent, searchRadius: radius,
                     solver: alignmentSolver)
             }
-            estimates.append(estimate)
-            if isReferenceAnchored, let estimate {
-                anchorToReference = affineApproximation(of: estimate)
-                anchorAlignment = estimate
-                anchorStars = movingStars
+            return (estimate, isReferenceAnchored)
+        }
+
+        let images = Array(moving)
+        var estimates: [StarAlignment?] = []
+        var movingStars: [[StarPoint]] = []
+        var anchors: [AlignmentAnchor] = []
+        var latest = AlignmentAnchor(index: -1, registration: registration, alignment: nil)
+        for (index, image) in images.enumerated() {
+            guard !Task.isCancelled else { return nil }
+            movingStars.append(stars(in: image))
+            let result = align(
+                image, stars: movingStars[index],
+                adjacentEstimate: latest.registration.estimate(moving: movingStars[index]),
+                anchorAlignment: latest.alignment)
+            estimates.append(result.estimate)
+            if result.isReferenceAnchored {
+                latest = AlignmentAnchor(
+                    index: index,
+                    registration: StarRegistration(reference: movingStars[index], tolerance: Float(2 / scale)),
+                    alignment: result.estimate)
+                anchors.append(latest)
             }
-            progress(0.2 + 0.8 * Double(index + 1) / Double(moving.count))
+            progress(0.2 + 0.8 * Double(index + 1) / Double(images.count))
+        }
+
+        // With a base from the middle of the night, the first photos are the farthest from it and had no aligned
+        // photo to follow yet. Work back to them from the photos that succeeded later.
+        var pending = images.indices.filter { index in !anchors.contains { $0.index == index } }
+        var compared = Array(repeating: Set<Int>(), count: images.count)
+        var bestMatchCount = Array(repeating: 0, count: images.count)
+        var foundMore = !anchors.isEmpty
+        while foundMore {
+            foundMore = false
+            for index in pending.reversed() {
+                var best: (anchor: AlignmentAnchor, estimate: StarRegistration.Estimate)?
+                for anchor in retryAnchors(for: index, from: anchors) where !compared[index].contains(anchor.index) {
+                    guard !Task.isCancelled else { return nil }
+                    compared[index].insert(anchor.index)
+                    if let estimate = anchor.registration.estimate(moving: movingStars[index]),
+                        estimate.matches.count > bestMatchCount[index]
+                    {
+                        bestMatchCount[index] = estimate.matches.count
+                        best = (anchor, estimate)
+                    }
+                }
+                guard let best else { continue }
+                let result = align(
+                    images[index], stars: movingStars[index], adjacentEstimate: best.estimate,
+                    anchorAlignment: best.anchor.alignment)
+                guard result.isReferenceAnchored else { continue }
+                estimates[index] = result.estimate
+                pending.removeAll { $0 == index }
+                anchors.append(
+                    AlignmentAnchor(
+                        index: index,
+                        registration: StarRegistration(reference: movingStars[index], tolerance: Float(2 / scale)),
+                        alignment: result.estimate))
+                foundMore = true
+            }
         }
         guard !Task.isCancelled else { return nil }
         return (referenceCentroids.count, estimates)
