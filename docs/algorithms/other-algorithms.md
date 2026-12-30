@@ -325,7 +325,7 @@ $$
 
 下限 16・上限 256 回でクランプする。
 
-候補の良さの判定には 3-fold CV を使う([private refine](../../Astrux/processing/StarAlignment.swift#L112)、実装は L112-136)。対応点を i%3 で 3 つに分け、2 折を訓練に 1 折を検証に使い、検証誤差の 90 パーセンタイル(p90)を精度指標にする(L125-133、p90 計算 L134)。写像の昇格条件は次のとおり(L137-140):
+候補の良さの判定には 3-fold CV を使う([private refine](../../Astrux/processing/StarAlignment.swift#L112)、実装は L112-136)。対応点を i%3 で 3 つに分け、2 折を訓練に 1 折を検証に使い、検証誤差の 90 パーセンタイル(p90)を精度指標にする(L125-133、p90 計算 L134)。p90 が 2px(対応点が 24 未満なら 1px)を超える写像は、偶然の一致とみなして候補から外す。写像の昇格条件は次のとおり:
 
 - inliers が現行の best.matches+3 以上なら、p90 に関係なく採用
 - そうでなければ、inliers ≥ best.matches かつ p90 ≤ min(0.8×bestP90, bestP90−0.15) のとき採用
@@ -369,6 +369,8 @@ QR はノルム 1e-12 未満の列を打ち切り、SVD は σ 閾値 max(m,n)×
 - 特異値が min ≥ 0.8・max ≤ 1.25(極端な伸縮でない)
 - 回転角の絶対値が π/6(30°) 以下
 
+上の条件を満たさなくても、カメラの純粋な回転 $KRK^{-1}$ で説明できる変換は採用する([CameraRotation](../../Astrux/processing/CameraRotation.swift))。
+
 [isClose](../../Astrux/processing/StarAlignment.swift#L554) は粗合わせとの近さを 4 隅の w と距離で確認する(実装は L554-566)。[project](../../Astrux/processing/StarAlignment.swift#L538) は粗合わせを適用してから正規化座標で透視除算する(L538-546)。
 
 ### 5.8 registerImages の精緻化ループ
@@ -381,7 +383,7 @@ QR はノルム 1e-12 未満の列を打ち切り、SVD は σ 閾値 max(m,n)×
 
 各シードについて [refineAlignment](../../Astrux/ImageStackProcessor.swift#L512) が StarCentroid.measure で対を作り、重複を排除してから StarAlignment.refine に渡す(実装は L512-544)。失敗したら inlier 半径を 2 倍(+1)にして再試行し、32 px で打ち切る(L541-542)。
 
-候補の採否は [isBetter](../../Astrux/ImageStackProcessor.swift#L766) が決める(実装は L766-773)。matches 数が現行より 3 以上多ければ無条件で勝ち、3 以上少なければ負け、同数帯では validationP90 を比較する。精緻化の要否は [needsGlobalRefinement](../../Astrux/ImageStackProcessor.swift#L562) が usesCoarseCorrespondences か validationP90>1 で判定する(実装は L562-565)。要なら [refinePredictedAlignment](../../Astrux/ImageStackProcessor.swift#L581) が逆ホモグラフィで参照星を射影して refineGlobally する(実装は L581-600)。4 象限それぞれに 6 点以上あるときは [makeRegionalRegistrations](../../Astrux/ImageStackProcessor.swift#L567) で領域別の照合を作り(実装は L567-579)、[refineRegionalAlignment](../../Astrux/ImageStackProcessor.swift#L602) が領域精緻と全体精緻の両方を試して、対応数が増える結果だけを採用する(実装は L602-630)。
+候補の採否は [isBetter](../../Astrux/ImageStackProcessor.swift#L766) が決める(実装は L766-773)。matches 数が現行より 3 以上多ければ無条件で勝ち、3 以上少なければ負け、同数帯では validationP90 を比較する。精緻化の要否は [needsGlobalRefinement](../../Astrux/ImageStackProcessor.swift#L562) が usesCoarseCorrespondences か validationP90>0.5 で判定する(実装は L562-565)。要なら [refinePredictedAlignment](../../Astrux/ImageStackProcessor.swift#L581) が逆ホモグラフィで参照星を射影して refineGlobally する(実装は L581-600)。4 象限それぞれに 6 点以上あるときは [makeRegionalRegistrations](../../Astrux/ImageStackProcessor.swift#L567) で領域別の照合を作り(実装は L567-579)、[refineRegionalAlignment](../../Astrux/ImageStackProcessor.swift#L602) が領域精緻と全体精緻の両方を試して、対応数が増える結果だけを採用する(実装は L602-630)。
 
 ### 5.9 計算量
 

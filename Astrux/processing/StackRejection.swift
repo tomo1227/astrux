@@ -1,14 +1,27 @@
 import Foundation
 
 nonisolated enum StackRejection {
-    static func percentileMean(_ sorted: ArraySlice<Float>) -> Float {
+    static func percentileMean(_ sorted: ArraySlice<Float>, width: Double) -> Float {
         let center = median(sorted)
-        let scale = abs(center)
-        let kept = within(sorted, low: center - 0.2 * scale, high: center + 0.1 * scale)
+        let radius = width * abs(center)
+        let kept = within(sorted, low: center - radius, high: center + radius)
         return kept.isEmpty ? Float(center) : mean(kept)
     }
 
-    static func madMean(_ sorted: ArraySlice<Float>, k: Double, scratch: inout [Float]) -> Float {
+    /// The linear width of one tone of a gamma-encoded photo, such as `encodedStep` 1/255 for 8 bits.
+    ///
+    /// Rounding alone can move a value and the median one tone apart, so a narrower limit would reject good values
+    /// whenever most photos agree on a tone and the measured spread is zero.
+    static func toneWidth(at level: Double, encodedStep: Double) -> Double {
+        guard encodedStep > 0 else { return 0 }
+        // The derivative of the sRGB decoding curve, with some room for photos matched to a different background.
+        let slope = level <= 0.0031308 ? 1 / 12.92 : 2.4 / 1.055 * pow(level, 1.4 / 2.4)
+        return 1.1 * slope * encodedStep
+    }
+
+    static func madMean(
+        _ sorted: ArraySlice<Float>, k: Double, encodedStep: Double = 0, scratch: inout [Float]
+    ) -> Float {
         var values = sorted
         for _ in 0..<5 where values.count >= 3 {
             let center = median(values)
@@ -16,7 +29,8 @@ nonisolated enum StackRejection {
                 scratch[index] = Float(abs(Double(value) - center))
             }
             scratch.withUnsafeMutableBufferPointer { $0[..<values.count].sort() }
-            let radius = k * 1.4826 * median(scratch[..<values.count])
+            let radius = max(
+                k * 1.4826 * median(scratch[..<values.count]), toneWidth(at: center, encodedStep: encodedStep))
             let kept = within(values, low: center - radius, high: center + radius)
             guard !kept.isEmpty, kept.count < values.count else { break }
             values = kept
@@ -43,12 +57,13 @@ nonisolated enum StackRejection {
         return mean(scratch[..<count])
     }
 
-    static func winsorizedMean(_ sorted: ArraySlice<Float>, k: Double) -> Float {
+    static func winsorizedMean(_ sorted: ArraySlice<Float>, k: Double, encodedStep: Double = 0) -> Float {
         var values = sorted
         for _ in 0..<5 where values.count >= 3 {
             let center = median(values)
             let scale = winsorizedScale(values, center: center, initialScale: deviation(values))
-            let kept = within(values, low: center - k * scale, high: center + k * scale)
+            let radius = max(k * scale, toneWidth(at: center, encodedStep: encodedStep))
+            let kept = within(values, low: center - radius, high: center + radius)
             guard !kept.isEmpty, kept.count < values.count else { break }
             values = kept
         }

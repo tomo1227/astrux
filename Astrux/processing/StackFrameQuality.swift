@@ -1,4 +1,5 @@
 import CoreImage
+import simd
 
 nonisolated struct StackFrameQuality {
     let fwhm: Float
@@ -79,43 +80,83 @@ nonisolated struct StackFrameQuality {
         let centerX = samples.reduce(Float.zero) { $0 + $1.x * $1.flux } / flux
         let centerY = samples.reduce(Float.zero) { $0 + $1.y * $1.flux } / flux
         guard hypot(centerX, centerY) < 2 else { return nil }
-        return shape(samples.map { ($0.x - centerX, $0.y - centerY, $0.flux) }, flux: flux, peak: peak, noise: noise)
+        guard
+            let moments = adaptiveMoments(
+                luminance.map { $0 - background }, side: side, center: SIMD2(centerX + 10, centerY + 10)),
+            let halfFluxRadius = halfFluxRadius(
+                samples.map { (hypot($0.x - centerX, $0.y - centerY), $0.flux) }, flux: flux)
+        else { return nil }
+        let fwhm = 2.35482 * sqrt((moments.major + moments.minor) / 2)
+        return Profile(
+            fwhm: fwhm, hfd: max(0.5, 2 * halfFluxRadius), roundness: sqrt(moments.minor / moments.major),
+            snr: peak / noise, concentration: moments.flux / (fwhm * fwhm * noise))
     }
 
-    private static func shape(
-        _ samples: [(x: Float, y: Float, flux: Float)], flux: Float, peak: Float, noise: Float
-    ) -> Profile? {
-        var xx: Float = 0
-        var yy: Float = 0
-        var xy: Float = 0
-        var radii: [(radius: Float, flux: Float)] = []
-        for (x, y, weight) in samples {
-            xx += x * x * weight
-            yy += y * y * weight
-            xy += x * y * weight
-            radii.append((hypot(x, y), weight))
-        }
-        let spread = hypot(xx - yy, 2 * xy)
-        let major = (xx + yy + spread) / (2 * flux)
-        let minor = (xx + yy - spread) / (2 * flux)
-        guard minor > 0, major.isFinite else { return nil }
-        radii.sort { $0.radius < $1.radius }
+    private static func halfFluxRadius(_ samples: [(radius: Float, flux: Float)], flux: Float) -> Float? {
         var cumulative: Float = 0
-        let half = radii.first { sample in
+        return samples.sorted { $0.radius < $1.radius }.first { sample in
             cumulative += sample.flux
             return cumulative >= flux / 2
+        }?.radius
+    }
+
+    /// Measures a star under an elliptical Gaussian window that follows the shape of the star.
+    ///
+    /// Keeping only the pixels above the noise would cut the wings of faint stars, and plain moments of all pixels
+    /// would add the noise far away. A matched window avoids both, so the size does not depend on the brightness.
+    private static func adaptiveMoments(
+        _ light: [Float], side: Int, center start: SIMD2<Float>
+    ) -> (major: Float, minor: Float, flux: Float)? {
+        var center = start
+        var shape = simd_float2x2(diagonal: SIMD2(1.5, 1.5))
+        for _ in 0..<40 {
+            // A window as narrow as the star would shrink onto a single bright row of pixels.
+            let window = shape + matrix_identity_float2x2
+            let windowInverse = window.inverse
+            var total: Float = 0
+            var offset = SIMD2<Float>.zero
+            var second = simd_float2x2()
+            for y in 0..<side {
+                for x in 0..<side {
+                    let position = SIMD2(Float(x), Float(y)) - center
+                    let distance = simd_dot(position, windowInverse * position)
+                    guard distance < 32 else { continue }
+                    let weighted = exp(-distance / 2) * light[y * side + x]
+                    total += weighted
+                    offset += weighted * position
+                    second += simd_float2x2(
+                        columns: (weighted * position.x * position, weighted * position.y * position))
+                }
+            }
+            guard total > 0 else { return nil }
+            let shift = offset / total
+            let seen = (1 / total) * second - simd_float2x2(columns: (shift.x * shift, shift.y * shift))
+            guard seen.determinant > 0 else { return nil }
+            // Inverse covariances of multiplied Gaussians add up, so subtracting the window leaves the star.
+            let starInverse = seen.inverse - windowInverse
+            guard starInverse.determinant > 0, starInverse[0][0] > 0 else { return nil }
+            let updated = starInverse.inverse
+            center += updated * (seen.inverse * shift)
+            let trace = updated[0][0] + updated[1][1]
+            guard simd_distance(center, start) < 2, trace.isFinite, trace < 60 else { return nil }
+            let change = updated - shape
+            shape = updated
+            let largestChange = max(abs(change[0][0]), abs(change[1][1]), abs(change[0][1]))
+            guard largestChange < 0.002 * trace else { continue }
+            let spread = hypot(shape[0][0] - shape[1][1], 2 * shape[0][1])
+            let minor = (trace - spread) / 2
+            let flux = total * (shape.determinant / seen.determinant).squareRoot()
+            return minor > 0 ? ((trace + spread) / 2, minor, flux) : nil
         }
-        let fwhm = 2.35482 * sqrt((major + minor) / 2)
-        return Profile(
-            fwhm: fwhm, hfd: max(0.5, 2 * (half?.radius ?? 0)), roundness: sqrt(minor / major),
-            snr: peak / noise, concentration: flux / (fwhm * fwhm * noise))
+        return nil
     }
 
     func weight(_ method: StarProtection.Weighting) -> Float {
         switch method {
         case .none: 1
         case .weightedFWHM: sqrt(Float(count)) / fwhm
-        case .psfSignal: concentration
+        // The concentration is proportional to signal / noise, and the best weight to its square.
+        case .psfSignal: concentration * concentration
         }
     }
 

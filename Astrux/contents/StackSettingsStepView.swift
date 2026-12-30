@@ -9,6 +9,7 @@ struct StackSettingsStepView: View {
     @Binding var blendPolicy: BlendPolicy
     @Binding var percentileValue: Double
     @Binding var sigmaClipSigma: Double
+    @Binding var rejection: StackRejectionParameters
     @Binding var weightedStarBoost: Double
     @Binding var featherRadius: Double
     @Binding var exposureCompensation: Double
@@ -97,6 +98,7 @@ struct StackSettingsStepView: View {
             Text(skyStackMode.featureSummary)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            rejectionWarning(for: skyStackMode)
 
             if skyStackMode == .drizzleIntegration {
                 let scale = Int(skyStackMode.skySampling(using: skySampling).scale)
@@ -126,6 +128,7 @@ struct StackSettingsStepView: View {
             Text(groundStackMode.featureSummary)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            rejectionWarning(for: groundStackMode)
 
             HStack(spacing: 12) {
                 Text("空・地上合成ポリシー")
@@ -162,6 +165,30 @@ struct StackSettingsStepView: View {
                     ResettableSlider(
                         value: $sigmaClipSigma, range: 1.6...4.0, step: 0.1,
                         defaultValue: defaultRecommendation.sigmaClipSigma
+                    )
+                }
+            }
+
+            if skyStackMode == .linearFitClipMean || groundStackMode == .linearFitClipMean {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Linear Fit係数: \(String(format: "%.1f", rejection.linearFitFactor))")
+                        .font(.caption)
+                    ResettableSlider(
+                        value: $rejection.linearFitFactor,
+                        range: StackRejectionParameters.linearFitFactorRange, step: 0.5,
+                        defaultValue: StackRejectionParameters().linearFitFactor
+                    )
+                }
+            }
+
+            if skyStackMode == .percentileClipMean || groundStackMode == .percentileClipMean {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("残す範囲: 中央値の±\(Int((rejection.percentileClipWidth * 100).rounded()))%")
+                        .font(.caption)
+                    ResettableSlider(
+                        value: $rejection.percentileClipWidth,
+                        range: StackRejectionParameters.percentileClipWidthRange, step: 0.05,
+                        defaultValue: StackRejectionParameters().percentileClipWidth
                     )
                 }
             }
@@ -230,6 +257,17 @@ struct StackSettingsStepView: View {
                     ? (!canCancelProcessing || isCancellingProcessing)
                     : sourceImageCount < 2
             )
+        }
+    }
+
+    @ViewBuilder
+    private func rejectionWarning(for mode: StackMode) -> some View {
+        if let message = StackRejectionGuide.warning(
+            for: mode, frameCount: sourceImageCount, sigma: sigmaClipSigma, rejection: rejection)
+        {
+            Label(message, systemImage: "exclamationmark.triangle")
+                .font(.caption)
+                .foregroundStyle(.orange)
         }
     }
 }

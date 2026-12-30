@@ -14,11 +14,20 @@
 			remoteGlobalIDString = 55430C9B2FD3693700580A32;
 			remoteInfo = Astrux;
 		};
+		A1050CB82FD3693800580A32 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 55430C942FD3693700580A32 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A1050C9B2FD3693700580A32;
+			remoteInfo = AstruxiOS;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		55430C9C2FD3693700580A32 /* Astrux.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Astrux.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1050C9C2FD3693700580A32 /* Astrux.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Astrux.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		55430CB12FD3693800580A32 /* AstruxTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AstruxTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1050CB12FD3693800580A32 /* AstruxiOSTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AstruxiOSTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -29,6 +38,13 @@
 			);
 			target = 55430C9B2FD3693700580A32 /* Astrux */;
 		};
+		A1D5260D0E2D4847B2E5A1C0 /* Exceptions for "Astrux" folder in "AstruxiOS" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = A1050C9B2FD3693700580A32 /* AstruxiOS */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -36,6 +52,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				01D5260D0E2D4847B2E5A1C0 /* Exceptions for "Astrux" folder in "Astrux" target */,
+				A1D5260D0E2D4847B2E5A1C0 /* Exceptions for "Astrux" folder in "AstruxiOS" target */,
 			);
 			path = Astrux;
 			sourceTree = "<group>";
@@ -55,7 +72,21 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A1050C992FD3693700580A32 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		55430CB32FD3693800580A32 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1050CB32FD3693800580A32 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -78,7 +109,9 @@
 			isa = PBXGroup;
 			children = (
 				55430C9C2FD3693700580A32 /* Astrux.app */,
+				A1050C9C2FD3693700580A32 /* Astrux.app */,
 				55430CB12FD3693800580A32 /* AstruxTests.xctest */,
+				A1050CB12FD3693800580A32 /* AstruxiOSTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -108,6 +141,28 @@
 			productReference = 55430C9C2FD3693700580A32 /* Astrux.app */;
 			productType = "com.apple.product-type.application";
 		};
+		A1050C9B2FD3693700580A32 /* AstruxiOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1050CA72FD3693800580A32 /* Build configuration list for PBXNativeTarget "AstruxiOS" */;
+			buildPhases = (
+				A1050C982FD3693700580A32 /* Sources */,
+				A1050C992FD3693700580A32 /* Frameworks */,
+				A1050C9A2FD3693700580A32 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				55430C9E2FD3693700580A32 /* Astrux */,
+			);
+			name = AstruxiOS;
+			packageProductDependencies = (
+			);
+			productName = AstruxiOS;
+			productReference = A1050C9C2FD3693700580A32 /* Astrux.app */;
+			productType = "com.apple.product-type.application";
+		};
 		55430CB02FD3693800580A32 /* AstruxTests */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 55430CB52FD3693800580A32 /* Build configuration list for PBXNativeTarget "AstruxTests" */;
@@ -128,6 +183,26 @@
 			productReference = 55430CB12FD3693800580A32 /* AstruxTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		A1050CB02FD3693800580A32 /* AstruxiOSTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1050CB52FD3693800580A32 /* Build configuration list for PBXNativeTarget "AstruxiOSTests" */;
+			buildPhases = (
+				A1050CB42FD3693800580A32 /* Sources */,
+				A1050CB32FD3693800580A32 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A1050CB92FD3693800580A32 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				55430CB22FD3693800580A32 /* AstruxTests */,
+			);
+			name = AstruxiOSTests;
+			productName = AstruxiOSTests;
+			productReference = A1050CB12FD3693800580A32 /* AstruxiOSTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -141,8 +216,14 @@
 					55430C9B2FD3693700580A32 = {
 						CreatedOnToolsVersion = 26.5;
 					};
+					A1050C9B2FD3693700580A32 = {
+						CreatedOnToolsVersion = 26.5;
+					};
 					55430CB02FD3693800580A32 = {
 						TestTargetID = 55430C9B2FD3693700580A32;
+					};
+					A1050CB02FD3693800580A32 = {
+						TestTargetID = A1050C9B2FD3693700580A32;
 					};
 				};
 			};
@@ -162,13 +243,22 @@
 			projectRoot = "";
 			targets = (
 				55430C9B2FD3693700580A32 /* Astrux */,
+				A1050C9B2FD3693700580A32 /* AstruxiOS */,
 				55430CB02FD3693800580A32 /* AstruxTests */,
+				A1050CB02FD3693800580A32 /* AstruxiOSTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		55430C9A2FD3693700580A32 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1050C9A2FD3693700580A32 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -185,7 +275,21 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A1050C982FD3693700580A32 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		55430CB42FD3693800580A32 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1050CB42FD3693800580A32 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -199,6 +303,11 @@
 			isa = PBXTargetDependency;
 			target = 55430C9B2FD3693700580A32 /* Astrux */;
 			targetProxy = 55430CB82FD3693800580A32 /* PBXContainerItemProxy */;
+		};
+		A1050CB92FD3693800580A32 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A1050C9B2FD3693700580A32 /* AstruxiOS */;
+			targetProxy = A1050CB82FD3693800580A32 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -347,6 +456,41 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Astrux;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "スタックした星景写真をカメラロールへ保存するために使用します。";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.5;
+				MARKETING_VERSION = 1.0.0;
+				MTLLINKER_FLAGS = "$(inherited) -fcikernel";
+				MTL_COMPILER_FLAGS = "$(inherited) -fcikernel";
+				PRODUCT_BUNDLE_IDENTIFIER = com.tomokiota.astrux;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		A1050CA82FD3693800580A32 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = LLMM2L4997;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Astrux/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Astrux;
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "スタックした星景写真をカメラロールへ保存するために使用します。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -355,14 +499,14 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 26.5;
 				MARKETING_VERSION = 1.0.0;
 				MTLLINKER_FLAGS = "$(inherited) -fcikernel";
 				MTL_COMPILER_FLAGS = "$(inherited) -fcikernel";
 				PRODUCT_BUNDLE_IDENTIFIER = com.tomokiota.astrux;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_NAME = Astrux;
+				SDKROOT = iphoneos;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
@@ -390,6 +534,41 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Astrux;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "スタックした星景写真をカメラロールへ保存するために使用します。";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.5;
+				MARKETING_VERSION = 1.0.0;
+				MTLLINKER_FLAGS = "$(inherited) -fcikernel";
+				MTL_COMPILER_FLAGS = "$(inherited) -fcikernel";
+				PRODUCT_BUNDLE_IDENTIFIER = com.tomokiota.astrux;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		A1050CA92FD3693800580A32 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = LLMM2L4997;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Astrux/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Astrux;
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "スタックした星景写真をカメラロールへ保存するために使用します。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -398,14 +577,14 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 26.5;
 				MARKETING_VERSION = 1.0.0;
 				MTLLINKER_FLAGS = "$(inherited) -fcikernel";
 				MTL_COMPILER_FLAGS = "$(inherited) -fcikernel";
 				PRODUCT_BUNDLE_IDENTIFIER = com.tomokiota.astrux;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_NAME = Astrux;
+				SDKROOT = iphoneos;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
@@ -427,7 +606,23 @@
 				MACOSX_DEPLOYMENT_TARGET = 26.5;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tomokiota.StarStackerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Astrux.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Astrux";
+			};
+			name = Debug;
+		};
+		A1050CB62FD3693800580A32 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				DEAD_CODE_STRIPPING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.tomokiota.StarStackerTests.iOS;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Astrux.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Astrux";
@@ -443,7 +638,23 @@
 				MACOSX_DEPLOYMENT_TARGET = 26.5;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tomokiota.StarStackerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Astrux.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Astrux";
+			};
+			name = Release;
+		};
+		A1050CB72FD3693800580A32 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				DEAD_CODE_STRIPPING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.tomokiota.StarStackerTests.iOS;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Astrux.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Astrux";
@@ -471,11 +682,29 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		A1050CA72FD3693800580A32 /* Build configuration list for PBXNativeTarget "AstruxiOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1050CA82FD3693800580A32 /* Debug */,
+				A1050CA92FD3693800580A32 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		55430CB52FD3693800580A32 /* Build configuration list for PBXNativeTarget "AstruxTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				55430CB62FD3693800580A32 /* Debug */,
 				55430CB72FD3693800580A32 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1050CB52FD3693800580A32 /* Build configuration list for PBXNativeTarget "AstruxiOSTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1050CB62FD3693800580A32 /* Debug */,
+				A1050CB72FD3693800580A32 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

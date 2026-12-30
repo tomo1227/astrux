@@ -1,4 +1,3 @@
-import Accelerate
 import CoreGraphics
 import CoreImage
 import CoreImage.CIFilterBuiltins
@@ -7,6 +6,13 @@ import Foundation
 nonisolated enum StackPixelCombiner {
     static let colorSpace = CGColorSpace(name: CGColorSpace.extendedLinearSRGB)
     static let luma = SIMD3<Float>(0.2126, 0.7152, 0.0722)
+
+    /// The default working format is half float. On iOS it truncates partial renders, and averaging frames
+    /// cannot remove that bias, so anything that combines or measures pixels needs full float.
+    static func makeContext() -> CIContext {
+        CIContext(options: [.cacheIntermediates: false, .workingFormat: CIFormat.RGBAf])
+    }
+
     static func maskExtrema(_ mask: CIImage, bounds: CGRect, context: CIContext) -> (min: Float, max: Float)? {
         let filter = CIFilter.areaMinMaxRed()
         filter.inputImage = mask
@@ -36,9 +42,9 @@ nonisolated enum StackPixelCombiner {
         let (requiredBytes, requiredOverflow) = linearByteCount.addingReportingOverflow(displayByteCount)
         let (requiredWithReserve, reserveOverflow) = UInt64(requiredBytes)
             .addingReportingOverflow(256 * 1024 * 1024)
-        let (rowBytes, rowOverflow) = width.multipliedReportingOverflow(by: 4)
-        let (linearRowBytes, linearRowOverflow) = width.multipliedReportingOverflow(by: 8)
-        guard !displayOverflow, !requiredOverflow, !reserveOverflow, !rowOverflow, !linearRowOverflow else {
+        let (_, linearRowOverflow) = width.multipliedReportingOverflow(
+            by: LinearStackImage.Precision.full.bytesPerPixel)
+        guard !displayOverflow, !requiredOverflow, !reserveOverflow, !linearRowOverflow else {
             return nil
         }
         if let available = ImageProcessingMemory.availableBytes,
@@ -56,10 +62,17 @@ nonisolated enum StackPixelCombiner {
         #else
         let stripRows = min(memoryLimitedStripRows, max(1, height / 100))
         #endif
+        let depth = OutputDepth.best(pixelCount: pixelCount, otherBytes: UInt64(linearByteCount))
+        // Never larger than a row of the linear buffer, which was checked for overflow above.
+        let rowBytes = width * depth.bytesPerPixel
+        // The finished image and its display or save copy come first; extra linear precision uses what is left.
+        let precision = LinearStackImage.Precision.best(
+            pixelCount: pixelCount, otherBytes: UInt64(2 * height * rowBytes))
+        let linearRowBytes = width * precision.bytesPerPixel
         guard let output = calloc(height, rowBytes) else { return nil }
         var ownsOutput = true
         defer { if ownsOutput { free(output) } }
-        var linearOutput = Data(count: linearByteCount)
+        var linearOutput = Data(count: linearRowBytes * height)
         let renderedLinear = linearOutput.withUnsafeMutableBytes { linearBytes -> Bool in
             guard let linearBase = linearBytes.baseAddress else { return false }
             for top in Swift.stride(from: 0, to: height, by: stripRows) {
@@ -72,11 +85,11 @@ nonisolated enum StackPixelCombiner {
                     guard let image = stripImage(bounds) else { return false }
                     context.render(
                         image, toBitmap: output + top * rowBytes, rowBytes: rowBytes, bounds: bounds,
-                        format: .RGBA8, colorSpace: outputSpace
+                        format: depth.format, colorSpace: outputSpace
                     )
                     context.render(
                         image, toBitmap: linearBase.advanced(by: top * linearRowBytes),
-                        rowBytes: linearRowBytes, bounds: bounds, format: .RGBAh,
+                        rowBytes: linearRowBytes, bounds: bounds, format: precision.format,
                         colorSpace: colorSpace
                     )
                     return true
@@ -95,24 +108,21 @@ nonisolated enum StackPixelCombiner {
         else { return nil }
         ownsOutput = false
         guard
-            let image = CGImage(
-                width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: rowBytes,
-                space: outputSpace, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-                provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
-            )
+            let image = depth.image(width: width, height: height, provider: provider, colorSpace: outputSpace)
         else { return nil }
         return (image, linearOutput)
     }
 
     static func combine(
         _ images: [CIImage], weights: [Float], mode: StackMode, percentile: Double, sigma: Double,
+        rejection: StackRejectionParameters = StackRejectionParameters(), encodedStep: Double = 0,
         extent: CGRect, context: CIContext, fractionalCoverage: Bool = false, preserveCoverage: Bool = false,
         memoryBudget: Int? = nil, workerLimit: Int? = nil
     ) -> CIImage? {
         let usesFrameWeights = mode == .weightedMean || mode == .drizzleIntegration
         guard !Task.isCancelled, !images.isEmpty, images.count == weights.count,
             !extent.isEmpty, !extent.isInfinite, extent == extent.integral,
-            percentile.isFinite, sigma.isFinite,
+            percentile.isFinite, sigma.isFinite, rejection.isFinite,
             !usesFrameWeights || weights.allSatisfy({ $0.isFinite && $0 > 0 }),
             mode != .drizzleIntegration || fractionalCoverage,
             !preserveCoverage || fractionalCoverage
@@ -121,7 +131,7 @@ nonisolated enum StackPixelCombiner {
         let width = Int(extent.width)
         let height = Int(extent.height)
         let (stride, strideOverflow) = width.multipliedReportingOverflow(by: 4)
-        let (outputRowBytes, rowOverflow) = stride.multipliedReportingOverflow(by: MemoryLayout<UInt16>.stride)
+        let (outputRowBytes, rowOverflow) = stride.multipliedReportingOverflow(by: MemoryLayout<Float>.stride)
         let (outputByteCount, outputOverflow) = outputRowBytes.multipliedReportingOverflow(by: height)
         guard !strideOverflow, !rowOverflow, !outputOverflow else { return nil }
         let budget = memoryBudget ?? StackMemoryPlanner.defaultBudget(for: mode, frameCount: images.count)
@@ -200,7 +210,8 @@ nonisolated enum StackPixelCombiner {
                                 }
                                 let rgb = combineSamples(
                                     samples, count: count, channel: &channel, scratch: &scratch,
-                                    mode: mode, percentile: p, sigma: k, esdCritical: critical)
+                                    mode: mode, percentile: p, sigma: k, rejection: rejection,
+                                    encodedStep: encodedStep, esdCritical: critical)
                                 let alpha = preserveCoverage ? maximumCoverage : (count > 0 ? 1 : 0)
                                 tileOutput[offset] = rgb.x * alpha
                                 tileOutput[offset + 1] = rgb.y * alpha
@@ -210,18 +221,11 @@ nonisolated enum StackPixelCombiner {
                         }
                     }
                     guard !cancellation.isCancelled else { return false }
-                    let status = tileOutput.withUnsafeMutableBytes { tile in
-                        var source = vImage_Buffer(
-                            data: tile.baseAddress, height: vImagePixelCount(rows), width: vImagePixelCount(stride),
-                            rowBytes: stride * MemoryLayout<Float>.stride)
-                        var destination = vImage_Buffer(
-                            data: writer.baseAddress.advanced(by: top * outputRowBytes),
-                            height: vImagePixelCount(rows), width: vImagePixelCount(stride),
-                            rowBytes: outputRowBytes)
-                        return vImageConvert_PlanarFtoPlanar16F(
-                            &source, &destination, vImage_Flags(kvImageDoNotTile))
+                    tileOutput.withUnsafeBytes { tile in
+                        guard let source = tile.baseAddress else { return }
+                        writer.baseAddress.advanced(by: top * outputRowBytes)
+                            .copyMemory(from: source, byteCount: rows * outputRowBytes)
                     }
-                    guard status == kvImageNoError else { return false }
                 }
                 return true
             }
@@ -230,7 +234,7 @@ nonisolated enum StackPixelCombiner {
 
         return CIImage(
             bitmapData: output, bytesPerRow: outputRowBytes,
-            size: extent.size, format: .RGBAh, colorSpace: colorSpace
+            size: extent.size, format: .RGBAf, colorSpace: colorSpace
         ).transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY))
     }
 
@@ -317,9 +321,10 @@ nonisolated enum StackPixelCombiner {
         return rgb.x.isFinite && rgb.y.isFinite && rgb.z.isFinite ? rgb : nil
     }
 
-    private static func combineSamples(
+    static func combineSamples(
         _ samples: [SIMD3<Float>], count: Int, channel: inout [Float], scratch: inout [Float],
-        mode: StackMode, percentile: Float, sigma: Float, esdCritical: [Double]
+        mode: StackMode, percentile: Float, sigma: Float,
+        rejection: StackRejectionParameters, encodedStep: Double = 0, esdCritical: [Double]
     ) -> SIMD3<Float> {
         guard count > 0 else { return .zero }
         var combined = SIMD3<Float>.zero
@@ -341,7 +346,8 @@ nonisolated enum StackPixelCombiner {
                     channel[index] = samples[index][component]
                 }
                 if mode == .percentileClipMean {
-                    combined[component] = percentileClipMeanBySelection(&channel, count: count)
+                    combined[component] = percentileClipMeanBySelection(
+                        &channel, count: count, width: rejection.percentileClipWidth)
                     continue
                 }
                 if mode == .median || mode == .percentile {
@@ -359,15 +365,19 @@ nonisolated enum StackPixelCombiner {
             case .minHorizonNoise, .maxHorizonAccuracy:
                 combined[component] = horizonTrimmedMean(sigmaClipped(sorted, sigma: sigma, centerOnMean: false))
             case .percentileClipMean:
-                combined[component] = StackRejection.percentileMean(sorted)
+                combined[component] = StackRejection.percentileMean(
+                    sorted, width: rejection.percentileClipWidth)
             case .madClipMean:
-                combined[component] = StackRejection.madMean(sorted, k: Double(sigma), scratch: &scratch)
+                combined[component] = StackRejection.madMean(
+                    sorted, k: Double(sigma), encodedStep: encodedStep, scratch: &scratch)
             case .medianSigmaClipMean:
                 combined[component] = StackRejection.medianSigmaMean(sorted, k: Double(sigma), scratch: &scratch)
             case .winsorizedSigmaClipMean:
-                combined[component] = StackRejection.winsorizedMean(sorted, k: Double(sigma))
+                combined[component] = StackRejection.winsorizedMean(
+                    sorted, k: Double(sigma), encodedStep: encodedStep)
             case .linearFitClipMean:
-                combined[component] = StackRejection.linearFitMean(sorted, k: Double(sigma), scratch: &scratch)
+                combined[component] = StackRejection.linearFitMean(
+                    sorted, k: rejection.linearFitFactor, scratch: &scratch)
             case .generalizedESDMean:
                 combined[component] = StackRejection.esdMean(sorted, critical: esdCritical)
             default:
@@ -377,7 +387,9 @@ nonisolated enum StackPixelCombiner {
         return combined
     }
 
-    private static func percentileClipMeanBySelection(_ values: inout [Float], count: Int) -> Float {
+    private static func percentileClipMeanBySelection(
+        _ values: inout [Float], count: Int, width: Double
+    ) -> Float {
         let middle = count / 2
         let upper = Double(select(&values, count: count, target: middle))
         let center: Double
@@ -391,9 +403,9 @@ nonisolated enum StackPixelCombiner {
             center = upper
         }
 
-        let scale = abs(center)
-        let low = center - 0.2 * scale
-        let high = center + 0.1 * scale
+        let radius = width * abs(center)
+        let low = center - radius
+        let high = center + radius
         var sum = 0.0
         var keptCount = 0
         for value in values[..<count] {
@@ -496,7 +508,7 @@ nonisolated enum StackPixelCombiner {
             let mid = values.startIndex + values.count / 2
             let median = values.count.isMultiple(of: 2) ? (values[mid - 1] + values[mid]) * 0.5 : values[mid]
             let average = values.reduce(0, +) / Float(values.count)
-            let variance = values.reduce(Float.zero) { $0 + ($1 - average) * ($1 - average) } / Float(values.count)
+            let variance = values.reduce(Float.zero) { $0 + ($1 - average) * ($1 - average) } / Float(values.count - 1)
             let radius = sigma * sqrt(variance)
             let center = centerOnMean ? average : median
             var next = values
@@ -509,8 +521,9 @@ nonisolated enum StackPixelCombiner {
     }
 
     private static func horizonTrimmedMean(_ sorted: ArraySlice<Float>) -> Float {
-        let lower = 0.15 * Float(sorted.count)
-        let upper = lower + 0.50 * Float(sorted.count)
+        // Trimming both ends equally keeps the result centered on the noise.
+        let lower = 0.25 * Float(sorted.count)
+        let upper = 0.75 * Float(sorted.count)
         var sum: Float = 0
         // Each sample occupies one rank interval; include partial intervals at the trim boundaries.
         for rank in Int(lower)..<Int(upper.rounded(.up)) {

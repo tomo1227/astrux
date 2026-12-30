@@ -244,7 +244,12 @@ struct SharpeningTests {
                 from: input.images, groundBrushMask: [], brushMaskResolution: 2, options: input.options))
         #expect(aligned.count == 2)
         #expect(aligned[0].extent == CGRect(x: 0, y: 0, width: side, height: side))
-        #expect(aligned[1].extent.width < CGFloat(side))
+        // The second photo moves two pixels left, so nothing covers the right edge.
+        var edge = [Float](repeating: 0, count: 8)
+        CIContext().render(
+            aligned[1], toBitmap: &edge, rowBytes: 32, bounds: CGRect(x: side - 2, y: 64, width: 2, height: 1),
+            format: .RGBAf, colorSpace: StackPixelCombiner.colorSpace)
+        #expect(edge[7] == 0)
         await #expect(throws: SharpeningProcessor.Failure.invalidRestorationFrames) {
             try await SharpeningProcessor.apply([.multiFrameRestoration], to: first)
         }
@@ -367,7 +372,11 @@ struct SharpeningTests {
                 > pixel(input, at: CGPoint(x: 32, y: 32), context: context))
     }
 
-    @Test func registersColorChannelsUsingSelectedStars() async throws {
+    @Test(arguments: [
+        (SIMD2<Float>(2, 1), SIMD2<Float>(-1, -2)), (SIMD2(0.3, -0.4), SIMD2(-0.5, 0.5)),
+        (SIMD2(1.5, 0.7), SIMD2(-0.8, 1.3)),
+    ])
+    func registersColorChannelsUsingSelectedStars(red: SIMD2<Float>, blue: SIMD2<Float>) async throws {
         let side = 128
         let centers = [SIMD2(32, 32), SIMD2(96, 32), SIMD2(32, 96), SIMD2(96, 96)]
         let pixels: [Float] = (0..<(side * side)).flatMap { i in
@@ -380,7 +389,7 @@ struct SharpeningTests {
                     return total + 0.5 * exp(-(xx * xx + yy * yy) / 5)
                 }
             }
-            return [value(2, 1), value(0, 0), value(-1, -2), 1]
+            return [value(red.x, red.y), value(0, 0), value(blue.x, blue.y), 1]
         }
         let extent = CGRect(x: 0, y: 0, width: side, height: side)
         let image = CIImage(
@@ -407,6 +416,24 @@ struct SharpeningTests {
             }
         }
         #expect(mismatch(output) < mismatch(CIImage(cgImage: cgImage)) * 0.2)
+        let linear = try #require(StackPixelCombiner.colorSpace)
+        let remaining = try ChromaticRegistration.estimate(
+            image: output, stars: stars, context: context, colorSpace: linear)
+        for shift in [remaining.red, remaining.blue] {
+            #expect(abs(shift.x) < 0.05 && abs(shift.y) < 0.05, "\(remaining)")
+        }
+    }
+
+    @Test func colorRegistrationKeepsUnshiftedPixels() {
+        let side = 8
+        let original = (0..<(side * side * 4)).map { $0 % 4 == 3 ? 1 : Float($0 % 37) / 37 }
+        var pixels = original
+        ChromaticRegistration.apply(.init(red: .zero, blue: SIMD2(1, 0)), to: &pixels, side: side)
+        for index in 0..<(side * side) {
+            #expect(pixels[4 * index] == original[4 * index])
+            let source = index % side == side - 1 ? index : index + 1
+            #expect(abs(pixels[4 * index + 2] - original[4 * source + 2]) < 1e-6)
+        }
     }
 
     @Test func deconvolvesEachColorUsingItsFittedPSF() async throws {
@@ -568,6 +595,50 @@ struct SharpeningTests {
         let flat = [Float](repeating: 0.15, count: side * side)
         let flatResult = try SharpeningProcessor.filter(flat, method: method, side: side, spectrum: nil)
         #expect(flatResult.allSatisfy { abs($0 - 0.15) < 0.0001 })
+    }
+
+    @Test(arguments: [SharpeningMethod.nonLocalMeans, .waveletDenoise, .bm3d], [Float(0.0005), 0.005, 0.03])
+    func denoisingAdaptsToTheNoiseAndKeepsFaintStars(_ method: SharpeningMethod, deviation: Float) throws {
+        let side = 128
+        let centers = stride(from: 20, to: 120, by: 24).flatMap { y in
+            stride(from: 20, to: 120, by: 24).map { x in (x, y) }
+        }
+        var random = SeededNoise(seed: 12)
+        var signal = [Float](repeating: 0.1, count: side * side)
+        for (x, y) in centers {
+            for dy in -6...6 {
+                for dx in -6...6 {
+                    signal[(y + dy) * side + x + dx] += 10 * deviation * exp(-Float(dx * dx + dy * dy) / 3.4)
+                }
+            }
+        }
+        let noisy = signal.map { $0 + deviation * Float(random.next()) }
+        let filtered = try SharpeningProcessor.filter(noisy, method: method, side: side, spectrum: nil)
+        let peaks = centers.map { x, y in (filtered[y * side + x] - 0.1) / (10 * deviation) }
+        #expect(peaks.reduce(0, +) / Float(peaks.count) > 0.9)
+        let background = signal.indices.filter { signal[$0] == 0.1 }
+        let remaining = background.reduce(Float.zero) { $0 + pow(filtered[$1] - 0.1, 2) } / Float(background.count)
+        #expect(remaining.squareRoot() < 0.45 * deviation)
+    }
+
+    @Test func laterDenoisingUsesTheNoiseLeftByEarlierDenoising() throws {
+        let side = 256
+        var random = SeededNoise(seed: 3)
+        let pixels: [Float] = (0..<(side * side)).flatMap { index -> [Float] in
+            // The left half is a rough landscape, which must not raise the estimate.
+            let deviation: Float = index % side < side / 2 ? 0.05 : 0.004
+            let value = 0.2 + deviation * Float(random.next())
+            return [value, value, value, 1]
+        }
+        let image = CIImage(
+            bitmapData: pixels.withUnsafeBytes { Data($0) }, bytesPerRow: side * 16,
+            size: CGSize(width: side, height: side), format: .RGBAf, colorSpace: StackPixelCombiner.colorSpace)
+        let noise = try ImageNoise.beforeEach([.nonLocalMeans, .unsharp, .bm3d], in: image, context: CIContext())
+        #expect(noise.count == 2)
+        let first = try #require(noise[.nonLocalMeans])
+        let second = try #require(noise[.bm3d])
+        #expect(abs(first.pixel / 0.004 - 1) < 0.1, "\(first.pixel)")
+        #expect(second.pixel < 0.5 * first.pixel)
     }
 
     @Test(arguments: [SharpeningMethod.nonLocalMeans, .waveletDenoise, .bm3d])

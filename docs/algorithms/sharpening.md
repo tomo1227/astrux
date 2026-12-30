@@ -39,4 +39,4 @@ $$
 
 ## 外部方式へのTIFF受け渡し
 
-BlurXTerminatorとCosmic Clarity SharpenのアルゴリズムはAstrux内では実行しない。[`runSharpening`](../../Astrux/ContentView.swift#L2876) は方式一覧の外部方式で処理を一時停止する。[`externalInput` と `readExternalOutput`](../../Astrux/processing/SharpeningProcessor.swift#L286) は16ビットのリニアTIFFを書き出し、向き補正後の縦横サイズが同じTIFFだけを受け入れる。取り込んだ画像は8ビット／チャンネルのsRGBに変換し、残りの方式を続ける。受け渡し用TIFFが16ビットでも、元の8ビットのスタックで失った階調は復元しない。
+BlurXTerminatorとCosmic Clarity SharpenのアルゴリズムはAstrux内では実行しない。[`runSharpening`](../../Astrux/ContentView.swift#L2876) は方式一覧の外部方式で処理を一時停止する。[`externalInput` と `readExternalOutput`](../../Astrux/processing/SharpeningProcessor.swift#L286) は16ビットのリニアTIFFを書き出し、向き補正後の縦横サイズが同じTIFFだけを受け入れる。取り込んだ画像は16ビット／チャンネルのsRGB（空きメモリが足りない端末では8ビット）に変換し、残りの方式を続ける。

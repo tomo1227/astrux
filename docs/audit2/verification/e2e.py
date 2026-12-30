@@ -21,8 +21,8 @@ hot = rng.integers(0, [HH, W], (150, 2)); dead = rng.integers(0, [HH, W], (150, 
 for f in range(N):
     th = 2e-4 * f; dx, dy = 1.37 * f, -.61 * f; c, s = np.cos(th), np.sin(th)
     X, Y = c * (sx - W / 2) - s * (sy - HH / 2) + W / 2 + dx, s * (sx - W / 2) + c * (sy - HH / 2) + HH / 2 + dy; tr.append((X, Y))
-    im = render(X, Y) + sky * (1 + (.25 * f / N if "drift" in case else 0) * np.array([1, .6, .2]))
-    e = 6000 * np.array([.6, 1, .5]); im = rng.poisson(im * e) / e + .0012 * np.array([1.2, 1, 1.4]) * rng.standard_normal(im.shape)
+    im = render(X, Y) * (.7 if "haze" in case and f in (5, 6, 7, 8) else 1) + sky * (1 + (.25 * f / N if "drift" in case else 0) * np.array([1, .6, .2]))
+    e = 6000 * np.array([.6, 1, .5]); im = rng.poisson(im * e) / e + .0012 * (6 if "noisy" in case and f % 2 else 1) * np.array([1.2, 1, 1.4]) * rng.standard_normal(im.shape)
     if "clean" not in case:
         im[hot[:, 0], hot[:, 1]] = .8; im[dead[:, 0], dead[:, 1]] = 0
         for _ in range(25): y, x = rng.integers(5, HH - 5), rng.integers(5, W - 5); im[y, x:x + rng.integers(1, 5)] = .9
@@ -45,14 +45,15 @@ def measure(o, z=1):
         else: FS.append(F / tru)
     return f"FWHM {np.median(FW):.3f} 重心誤差 {np.sqrt(np.mean(np.square(CE))):.4f} フラックス誤差% {100*np.median(FE):+.2f} 微光星フラックス比 {np.mean(FS):.3f}±{np.std(FS):.3f}"
 print("正解画像:", measure(truth)); r0 = measure(frames[0]) ; print("1枚目:", r0, "背景RMS %.2e" % (frames[0] - truth)[far].std())
-runs = [("mean", "automatic", 2.5, "none"), ("median", "automatic", 2.5, "none"), ("sigmaClipMean", "automatic", 2.5, "none"), ("sigmaClipMean", "bicubic", 2.5, "none"), ("sigmaClipMean", "lanczos3", 2.5, "none"), ("sigmaClipMean", "lanczos4", 2.5, "none"), ("winsorizedSigmaClipMean", "automatic", 2.5, "none"), ("madClipMean", "automatic", 2.5, "none"), ("kappaSigmaClipping", "automatic", 2.5, "none"), ("medianSigmaClipMean", "automatic", 2.5, "none"), ("linearFitClipMean", "automatic", 2.5, "none"), ("generalizedESDMean", "automatic", 2.5, "none"), ("percentileClipMean", "automatic", 2.5, "none"), ("minHorizonNoise", "automatic", 2.5, "none"), ("max", "automatic", 2.5, "none"), ("min", "automatic", 2.5, "none"), ("drizzleIntegration", "drizzle2", 2.5, "none")]
+runs = [("mean", "automatic", 2.5, "none"), ("median", "automatic", 2.5, "none"), ("sigmaClipMean", "automatic", 2.5, "none"), ("sigmaClipMean", "bicubic", 2.5, "none"), ("sigmaClipMean", "lanczos3", 2.5, "none"), ("sigmaClipMean", "lanczos4", 2.5, "none"), ("winsorizedSigmaClipMean", "automatic", 2.5, "none"), ("madClipMean", "automatic", 2.5, "none"), ("kappaSigmaClipping", "automatic", 2.5, "none"), ("medianSigmaClipMean", "automatic", 2.5, "none"), ("linearFitClipMean", "automatic", 2.5, "none"), ("generalizedESDMean", "automatic", 2.5, "none"), ("percentileClipMean", "automatic", 2.5, "none"), ("minHorizonNoise", "automatic", 2.5, "none"), ("max", "automatic", 2.5, "none"), ("min", "automatic", 2.5, "none"), ("drizzleIntegration", "drizzle2", 2.5, "none"), ("sigmaClipMean", "bilinear", 2.5, "none"), ("weightedMean", "automatic", 2.5, "none"), ("weightedMean", "automatic", 2.5, "psf")]
 if "drift" in case: runs = [runs[i] for i in (0, 2, 4, 6)]
+if len(sys.argv) > 3: runs = [r for r in runs if f"{r[0]}/{r[1]}" in sys.argv[3].split(",")]   # 例: mean/automatic,sigmaClipMean/bicubic
 sel = far[60:-60, 60:-90]
 for m, s, k, w in runs:
     z = 2 if s.startswith("drizzle") else 1; p = f"{TMP}/eo.f32"
     r = subprocess.run(["/usr/bin/time", "-l", H, *map(str, ("full", N, W, HH, src, p, m, s, k, w, 0))], capture_output=True, text=True, check=True); mem = next(int(l.split()[0]) for l in r.stderr.splitlines() if "peak memory footprint" in l) / 2 ** 20
     o = np.fromfile(p, np.float32).reshape(HH * z, W * z, 4)[..., :3]
-    t = r.stdout.split(); line = f"{m}/{s}: 採用{t[1]} "
+    t = r.stdout.split(); line = f"{m}/{s}{'' if w == 'none' else '/' + w}: 採用{t[1]} "
     line += measure(o, z)
     if z == 1:
         a, b = o[60:-60, 60:-90], truth[60:-60, 60:-90]; e = a - b; rm = np.sqrt((e ** 2).mean())

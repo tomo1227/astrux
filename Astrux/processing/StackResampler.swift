@@ -26,7 +26,7 @@ nonisolated enum StackResampler {
         guard pixelCount.isFinite, pixelCount <= maximumDrizzlePixelCount else {
             throw DrizzleFailure.outputTooLarge
         }
-        // Budget for the RGBA8 result, an output-sized copy during display/save, and working buffers.
+        // Budget for the smallest (8-bit) result, an output-sized copy during display/save, and working buffers.
         let requiredBytes = Double(pixelCount) * 8 + 256 * 1024 * 1024
         if let availableMemory, Double(availableMemory) < requiredBytes {
             throw DrizzleFailure.insufficientMemory
@@ -35,29 +35,38 @@ nonisolated enum StackResampler {
 
     static func warp(
         _ image: CIImage, alignment: StarAlignment?, extent: CGRect,
-        sampling: StarProtection.Sampling, reduceDistortion: Bool
+        sampling: StarProtection.Sampling
     ) -> CIImage? {
-        if sampling == .automatic && !reduceDistortion {
-            guard let alignment else { return image }
-            return alignment.warp(image, to: extent)
+        let distortion = alignment?.distortion
+        if distortion == nil {
+            // The base photo is not moved, so there is nothing to interpolate.
+            guard let alignment else {
+                return sampling.scale == 1 ? image : resample(image, alignment: nil, extent: extent, sampling: sampling)
+            }
+            if sampling == .bilinear { return alignment.warp(image, to: extent) }
         }
+        return resample(image, alignment: alignment, extent: extent, sampling: sampling)
+    }
+
+    private static func resample(
+        _ image: CIImage, alignment: StarAlignment?, extent: CGRect, sampling: StarProtection.Sampling
+    ) -> CIImage? {
         guard let kernel else { return nil }
+        let distortion = alignment?.distortion
         let forward = alignment?.homography ?? matrix_identity_double3x3
         let inverse = forward.inverse
         let mode: Int
         switch sampling {
-        case .automatic, .bicubic: mode = 2
+        case .bilinear: mode = 1
+        case .bicubic: mode = 2
         case .lanczos3: mode = 3
         case .lanczos4: mode = 4
         case .drizzle2, .drizzle3: mode = 0
         }
-        let radial =
-            reduceDistortion
-            ? alignment.map { radialCoefficient(for: $0, inverse: inverse, extent: extent) } ?? 0 : 0
+        let lens = distortion ?? LensDistortion(coefficient: 0, extent: extent)
         let scale = sampling.scale
         let output = extent.applying(CGAffineTransform(scaleX: scale, y: scale))
-        let radius = max(extent.width, extent.height) / 2
-        let geometry = CIVector(x: extent.midX, y: extent.midY, z: radius, w: radial)
+        let geometry = CIVector(x: lens.center.x, y: lens.center.y, z: lens.radius, w: lens.coefficient)
         func rows(_ transform: simd_double3x3) -> [CIVector] {
             let t = transform.transpose
             return (0..<3).map { i in CIVector(x: t[i].x, y: t[i].y, z: t[i].z) }
@@ -71,11 +80,13 @@ nonisolated enum StackResampler {
             roiCallback: { _, rect in
                 let corners = [rect.minX, rect.maxX].flatMap { x in
                     [rect.minY, rect.maxY].map { y in
-                        project(CGPoint(x: x / scale, y: y / scale), using: inverse)
+                        lens.distort(
+                            project(lens.undistort(CGPoint(x: x / scale, y: y / scale)), using: inverse))
                     }
                 }
                 let box = corners.reduce(CGRect.null) { $0.union(CGRect(origin: $1, size: .zero)) }
-                let pad = 6 + 3 * abs(radial) * radius
+                // Straight rectangle edges become curves between the mapped corners.
+                let pad = 6 + 3 * abs(lens.coefficient) * lens.radius
                 return box.insetBy(dx: -pad, dy: -pad).integral
             }, arguments: args)
     }
@@ -83,36 +94,6 @@ nonisolated enum StackResampler {
     private static func project(_ point: CGPoint, using matrix: simd_double3x3) -> CGPoint {
         let q = matrix * SIMD3(Double(point.x), Double(point.y), 1)
         return CGPoint(x: q.x / q.z, y: q.y / q.z)
-    }
-
-    private static func radialCoefficient(
-        for alignment: StarAlignment, inverse: simd_double3x3, extent: CGRect
-    ) -> CGFloat {
-        guard alignment.matches.count >= 16 else { return 0 }
-        let center = CGPoint(x: extent.midX, y: extent.midY)
-        let radius = max(extent.width, extent.height) / 2
-        let observations = alignment.matches.map { match in
-            let estimate = project(match.reference, using: inverse)
-            let dx = estimate.x - center.x
-            let dy = estimate.y - center.y
-            let r2 = (dx * dx + dy * dy) / (radius * radius)
-            return (
-                basis: SIMD2(Double(dx * r2), Double(dy * r2)),
-                residual: SIMD2(Double(match.moving.x - estimate.x), Double(match.moving.y - estimate.y))
-            )
-        }
-        let training = observations.enumerated().filter { $0.offset.isMultiple(of: 2) }.map(\.element)
-        let validation = observations.enumerated().filter { !$0.offset.isMultiple(of: 2) }.map(\.element)
-        let energy = training.reduce(Double.zero) { $0 + simd_dot($1.basis, $1.basis) }
-        guard energy > 1 else { return 0 }
-        let coefficient = training.reduce(Double.zero) { $0 + simd_dot($1.basis, $1.residual) } / energy
-        guard coefficient.isFinite, abs(coefficient) < 0.005 else { return 0 }
-        let before = validation.reduce(Double.zero) { $0 + simd_dot($1.residual, $1.residual) }
-        let after = validation.reduce(Double.zero) {
-            let error = $1.residual - coefficient * $1.basis
-            return $0 + simd_dot(error, error)
-        }
-        return after < 0.9 * before ? CGFloat(coefficient) : 0
     }
 
     private static let kernel: CIKernel? = {

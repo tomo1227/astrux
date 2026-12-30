@@ -2,16 +2,16 @@ import Foundation
 
 nonisolated enum BM3DDenoising {
     private static let block = 8
-    private static let sigma: Float = 0.03
     private static let invSqrt2: Float = 0.7071067811865476
 
-    static func apply(_ input: [Float], side: Int) throws -> [Float] {
+    static func apply(_ input: [Float], side: Int, sigma: Float) throws -> [Float] {
         guard side >= block, input.count == side * side else { throw SharpeningProcessor.Failure.invalidImage }
-        let basic = try stage(input, guide: input, side: side, wiener: false)
-        return try stage(input, guide: basic, side: side, wiener: true)
+        let basic = try stage(input, guide: input, side: side, sigma: sigma, wiener: false)
+        return try stage(input, guide: basic, side: side, sigma: sigma, wiener: true)
     }
 
-    private static func stage(_ input: [Float], guide: [Float], side: Int, wiener: Bool) throws -> [Float] {
+    private static func stage(_ input: [Float], guide: [Float], side: Int, sigma: Float, wiener: Bool) throws -> [Float]
+    {
         let last = side - block
         var positions = Array(stride(from: 0, through: last, by: 4))
         if positions.last != last { positions.append(last) }
@@ -20,7 +20,7 @@ nonisolated enum BM3DDenoising {
         for y in positions {
             try Task.checkCancellation()
             for x in positions {
-                let blocks = matches(guide, side: side, x: x, y: y)
+                let blocks = matches(guide, side: side, sigma: sigma, x: x, y: y)
                 var observed = blocks.flatMap { patch(input, side: side, x: $0.0, y: $0.1) }
                 for index in blocks.indices { transform2D(&observed, offset: index * 64, inverse: false) }
                 transformGroup(&observed, count: blocks.count, inverse: false)
@@ -63,7 +63,7 @@ nonisolated enum BM3DDenoising {
         return sum.indices.map { sum[$0] / total[$0] }
     }
 
-    private static func matches(_ guide: [Float], side: Int, x: Int, y: Int) -> [(Int, Int)] {
+    private static func matches(_ guide: [Float], side: Int, sigma: Float, x: Int, y: Int) -> [(Int, Int)] {
         var candidates: [(distance: Float, x: Int, y: Int)] = []
         for dy in stride(from: -8, through: 8, by: 4) {
             for dx in stride(from: -8, through: 8, by: 4) {

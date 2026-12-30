@@ -14,11 +14,12 @@ def save(x, name, dtype=np.float32):
     p = f"{TMP}/{name}"; np.asarray(x, dtype).tofile(p); return p
 MODES = ("mean median sigmaClipMean kappaSigmaClipping percentileClipMean madClipMean medianSigmaClipMean "
          "winsorizedSigmaClipMean linearFitClipMean generalizedESDMean minHorizonNoise maxHorizonAccuracy").split()
-def combine(x, modes, k=2.5, p=0.5, workers=0, weights=None):
+def combine(x, modes, k=2.5, p=0.5, workers=0, weights=None, step=0):
     """x: (N,H,W,3)。本番の StackPixelCombiner.combine を呼ぶ。戻り値 {mode:(H,W,3)}, 時間。"""
     n, h, w = x.shape[:3]
     src = save(rgba(x), "in.f32"); pre = f"{TMP}/o_"
     a = ["combine", ",".join(modes), n, w, h, k, p, src, pre, workers]
-    if weights is not None: a.append(",".join(map(str, weights)))
+    if weights is not None or step: a.append(",".join(map(str, np.ones(n) if weights is None else weights)))
+    if step: a.append(step)   # 符号化値の1段 (8bitなら 1/255)
     t = dict(l.split() for l in run(*a).splitlines())
     return {m: np.fromfile(pre + m + ".f32", np.float32).reshape(h, w, 4)[..., :3] for m in modes}, t

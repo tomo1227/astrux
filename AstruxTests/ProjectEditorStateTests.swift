@@ -98,12 +98,27 @@ struct ProjectEditorStateTests {
         state.stackMode = .kappaSigmaClipping
         state.groundStackMode = .kappaSigmaClipping
         state.sigmaClipSigma = 1.8
+        #expect(state.stackRejection == nil)
+        state.stackRejection = StackRejectionParameters(percentileClipWidth: 0.35, linearFitFactor: 6)
 
         let data = try JSONEncoder().encode(state)
         let restored = try JSONDecoder().decode(ProjectEditorState.self, from: data)
         #expect(restored.stackMode == .kappaSigmaClipping)
         #expect(restored.groundStackMode == .kappaSigmaClipping)
         #expect(restored.sigmaClipSigma == 1.8)
+        #expect(restored.stackRejection == state.stackRejection)
+    }
+
+    @MainActor
+    @Test func readsPresetsSavedBeforeRejectionLimitsCouldBeChanged() throws {
+        let preset = BeginnerPreset.astroBalanced.recommendation
+        let data = try JSONEncoder().encode(preset)
+        let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(json["rejection"] == nil)
+        #expect(try JSONDecoder().decode(PresetRecommendation.self, from: data) == preset)
+        #expect(
+            try JSONDecoder().decode(StackRejectionParameters.self, from: Data("{}".utf8))
+                == StackRejectionParameters())
     }
 
     @MainActor

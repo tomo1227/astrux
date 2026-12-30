@@ -20,6 +20,26 @@ nonisolated enum ImportedImageSource {
         return CGImageSourceCreateWithData(data as CFData, options)
     }
 
+    /// Decodes sensor data without the tone curve, noise reduction, and sharpening used for display.
+    static func linearRaw(
+        data: Data, typeIdentifier: String, orientation: CGImagePropertyOrientation? = nil
+    ) -> CIImage? {
+        guard let filter = CIRAWFilter(imageData: data, identifierHint: typeIdentifier) else { return nil }
+        if let orientation { filter.orientation = orientation }
+        filter.boostAmount = 0
+        filter.boostShadowAmount = 0
+        filter.contrastAmount = 0
+        filter.localToneMapAmount = 0
+        filter.isGamutMappingEnabled = false
+        filter.luminanceNoiseReductionAmount = 0
+        filter.colorNoiseReductionAmount = 0
+        filter.moireReductionAmount = 0
+        filter.sharpnessAmount = 0
+        filter.detailAmount = 0
+        guard let image = filter.outputImage, !image.extent.isEmpty, !image.extent.isInfinite else { return nil }
+        return image
+    }
+
     static func isRaw(fileName: String) -> Bool {
         let fileExtension = URL(fileURLWithPath: fileName).pathExtension
         return UTType(filenameExtension: fileExtension)?.conforms(to: .rawImage) == true
@@ -45,7 +65,9 @@ nonisolated enum ImportedImageSource {
             let rendered = rawContext.createCGImage(
                 image, from: image.extent.integral, format: .RGBA16, colorSpace: image.colorSpace)
         else { return nil }
-        return UIImage(cgImage: rendered)
+        let result = UIImage(cgImage: rendered)
+        result.linearRaw = linearRaw(data: data, typeIdentifier: type.identifier)
+        return result
     }
 
     static func decodePickedImage(
@@ -77,10 +99,13 @@ nonisolated enum ImportedImageSource {
 nonisolated struct StackImage: Sendable {
     let cgImage: CGImage
     let orientation: CGImagePropertyOrientation
+    /// Unoriented linear sensor data for stacking; `cgImage` keeps the developed appearance for display.
+    let linearRaw: CIImage?
 
-    init(cgImage: CGImage, orientation: CGImagePropertyOrientation = .up) {
+    init(cgImage: CGImage, orientation: CGImagePropertyOrientation = .up, linearRaw: CIImage? = nil) {
         self.cgImage = cgImage
         self.orientation = orientation
+        self.linearRaw = linearRaw
     }
 
     init?(data: Data, fileName: String? = nil) {
@@ -89,8 +114,16 @@ nonisolated struct StackImage: Sendable {
         else { return nil }
         let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         let rawOrientation = properties?[kCGImagePropertyOrientation] as? UInt32
+        let type = (CGImageSourceGetType(source) as String?).flatMap { UTType($0) }
+        let linearRaw =
+            type?.conforms(to: .rawImage) == true
+            ? type.flatMap {
+                ImportedImageSource.linearRaw(data: data, typeIdentifier: $0.identifier, orientation: .up)
+            }
+            : nil
         self.init(
-            cgImage: cgImage, orientation: rawOrientation.flatMap(CGImagePropertyOrientation.init(rawValue:)) ?? .up)
+            cgImage: cgImage, orientation: rawOrientation.flatMap(CGImagePropertyOrientation.init(rawValue:)) ?? .up,
+            linearRaw: linearRaw)
     }
 
     var size: CGSize {
@@ -106,6 +139,10 @@ nonisolated struct StackImage: Sendable {
         CIImage(cgImage: cgImage).oriented(orientation)
     }
 
+    var stackingCIImage: CIImage {
+        linearRaw?.oriented(orientation) ?? normalizedCIImage
+    }
+
     func rotated(clockwise: Bool) -> Self {
         let next: CGImagePropertyOrientation =
             switch orientation {
@@ -119,7 +156,7 @@ nonisolated struct StackImage: Sendable {
             case .leftMirrored: clockwise ? .upMirrored : .downMirrored
             @unknown default: clockwise ? .right : .left
             }
-        return Self(cgImage: cgImage, orientation: next)
+        return Self(cgImage: cgImage, orientation: next, linearRaw: linearRaw)
     }
 
     var displayOrientation: Image.Orientation {
@@ -142,6 +179,14 @@ import UIKit
 typealias StackImage = UIImage
 
 extension StackImage {
+    nonisolated(unsafe) private static var linearRawKey: UInt8 = 0
+
+    /// Linear sensor data for stacking; the image itself keeps the developed appearance for display.
+    nonisolated fileprivate(set) var linearRaw: CIImage? {
+        get { objc_getAssociatedObject(self, &Self.linearRawKey) as? CIImage }
+        set { objc_setAssociatedObject(self, &Self.linearRawKey, newValue, .OBJC_ASSOCIATION_RETAIN) }
+    }
+
     func rotated(clockwise: Bool) -> StackImage {
         let orientation: UIImage.Orientation? =
             switch imageOrientation {
@@ -152,7 +197,9 @@ extension StackImage {
             default: nil
             }
         if let cgImage, let orientation {
-            return UIImage(cgImage: cgImage, scale: scale, orientation: orientation)
+            let result = UIImage(cgImage: cgImage, scale: scale, orientation: orientation)
+            result.linearRaw = linearRaw
+            return result
         }
 
         let targetSize = CGSize(width: size.height, height: size.width)
@@ -174,5 +221,18 @@ extension Image {
         #else
         self.init(uiImage: stackImage)
         #endif
+    }
+}
+
+extension StackImage {
+    /// The distance between neighboring tones of a gamma-encoded 8-bit photo, or 0 when the tones are finer.
+    nonisolated var encodedToneStep: Double {
+        #if os(macOS)
+        let source: CGImage? = cgImage
+        #else
+        let source = cgImage
+        #endif
+        guard linearRaw == nil, let source, source.bitsPerComponent <= 8 else { return 0 }
+        return 1 / 255
     }
 }

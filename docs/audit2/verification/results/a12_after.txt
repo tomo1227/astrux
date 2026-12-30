@@ -1,0 +1,46 @@
+# 修正前
+## ノイズ除去 (固定閾値): 背景0.02, σ → 背景RMS比, 星(振幅10σ, σ_psf=1.3px)のピーク残存率, 明るい星(0.3)の残存率
+0.0005 bm3d 背景 0.188 微光星 0.02 明星 0.67
+0.0005 nonLocalMeans 背景 0.210 微光星 0.38 明星 0.98
+0.0005 waveletDenoise 背景 2.980 微光星 0.07 明星 0.86
+0.002 bm3d 背景 0.106 微光星 0.04 明星 0.67
+0.002 nonLocalMeans 背景 0.208 微光星 0.39 明星 0.99
+0.002 waveletDenoise 背景 0.830 微光星 0.07 明星 0.86
+0.005 bm3d 背景 0.101 微光星 0.04 明星 0.67
+0.005 nonLocalMeans 背景 0.208 微光星 0.43 明星 0.99
+0.005 waveletDenoise 背景 0.348 微光星 0.27 明星 0.86
+0.03 bm3d 背景 0.101 微光星 nan 明星 0.75
+0.03 nonLocalMeans 背景 0.297 微光星 nan 明星 0.97
+0.03 waveletDenoise 背景 0.397 微光星 nan 明星 0.84
+相関σ=0px 星3σ: bm3d 背景 0.08 星 0.03 | nonLocalMeans 背景 0.20 星 0.38 | waveletDenoise 背景 0.08 星 0.07
+相関σ=0px 星5σ: bm3d 背景 0.08 星 0.03 | nonLocalMeans 背景 0.21 星 0.38 | waveletDenoise 背景 0.09 星 0.07
+相関σ=0px 星10σ: bm3d 背景 0.11 星 0.04 | nonLocalMeans 背景 0.20 星 0.39 | waveletDenoise 背景 0.14 星 0.07
+相関σ=0.6px 星3σ: bm3d 背景 0.14 星 0.03 | nonLocalMeans 背景 0.37 星 0.39 | waveletDenoise 背景 0.14 星 0.07
+相関σ=0.6px 星5σ: bm3d 背景 0.15 星 0.03 | nonLocalMeans 背景 0.36 星 0.39 | waveletDenoise 背景 0.14 星 0.07
+相関σ=0.6px 星10σ: bm3d 背景 0.16 星 0.04 | nonLocalMeans 背景 0.37 星 0.39 | waveletDenoise 背景 0.18 星 0.07
+星雲(3σ, 半径12px) bm3d 中心の残存率 0.90 RMS誤差/σ 0.15
+星雲(3σ, 半径12px) nonLocalMeans 中心の残存率 0.97 RMS誤差/σ 0.36
+星雲(3σ, 半径12px) waveletDenoise 中心の残存率 0.91 RMS誤差/σ 0.14
+# 修正後
+## ノイズ除去 (固定閾値): 背景0.02, σ → 背景RMS比, 星(振幅10σ, σ_psf=1.3px)のピーク残存率, 明るい星(0.3)の残存率
+0.0005 bm3d 背景 0.080 微光星 1.00 明星 1.00
+0.0005 nonLocalMeans 背景 0.234 微光星 1.00 明星 1.00
+0.0005 waveletDenoise 背景 0.349 微光星 1.00 明星 1.00
+0.002 bm3d 背景 0.076 微光星 1.01 明星 1.00
+0.002 nonLocalMeans 背景 0.236 微光星 1.01 明星 1.00
+0.002 waveletDenoise 背景 0.298 微光星 1.01 明星 1.00
+0.005 bm3d 背景 0.079 微光星 1.02 明星 1.00
+0.005 nonLocalMeans 背景 0.236 微光星 1.02 明星 1.00
+0.005 waveletDenoise 背景 0.256 微光星 1.02 明星 1.00
+0.03 bm3d 背景 0.083 微光星 nan 明星 0.99
+0.03 nonLocalMeans 背景 0.241 微光星 nan 明星 0.99
+0.03 waveletDenoise 背景 0.137 微光星 nan 明星 0.99
+相関σ=0px 星3σ: bm3d 背景 0.08 星 0.79 | nonLocalMeans 背景 0.25 星 0.90 | waveletDenoise 背景 0.08 星 0.87
+相関σ=0px 星5σ: bm3d 背景 0.08 星 1.00 | nonLocalMeans 背景 0.25 星 1.02 | waveletDenoise 背景 0.09 星 1.00
+相関σ=0px 星10σ: bm3d 背景 0.08 星 1.00 | nonLocalMeans 背景 0.24 星 1.00 | waveletDenoise 背景 0.14 星 0.99
+相関σ=0.6px 星3σ: bm3d 背景 0.30 星 0.35 | nonLocalMeans 背景 0.43 星 0.68 | waveletDenoise 背景 0.14 星 0.22
+相関σ=0.6px 星5σ: bm3d 背景 0.28 星 0.82 | nonLocalMeans 背景 0.42 星 0.96 | waveletDenoise 背景 0.14 星 0.77
+相関σ=0.6px 星10σ: bm3d 背景 0.26 星 0.98 | nonLocalMeans 背景 0.42 星 1.01 | waveletDenoise 背景 0.18 星 1.00
+星雲(3σ, 半径12px) bm3d 中心の残存率 0.98 RMS誤差/σ 0.30
+星雲(3σ, 半径12px) nonLocalMeans 中心の残存率 0.97 RMS誤差/σ 0.44
+星雲(3σ, 半径12px) waveletDenoise 中心の残存率 0.92 RMS誤差/σ 0.14

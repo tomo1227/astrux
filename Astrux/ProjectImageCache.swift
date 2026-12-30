@@ -17,6 +17,7 @@ nonisolated enum ProjectImageCache {
     static let denoisedImageFileName = "denoised_image.tiff"
     static let sharpenedImageFileName = "sharpened_image.tiff"
     static let correctedImageFileNames = ["corrected_image_a.tiff", "corrected_image_b.tiff"]
+    /// The name is kept for existing projects; `LinearStackImage` tells the precision from the file size.
     static let linearImageFileName = "linear_image_rgba16f.bin"
 
     @concurrent static func replaceImportedImages(_ images: [Data], in directory: URL) async throws -> [String] {

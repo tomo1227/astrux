@@ -90,6 +90,9 @@ cd "$repo_root"
 swiftc -O -whole-module-optimization -D STACK_BUDGET \
   "$script_dir/RawStackBenchmark.swift" \
   Astrux/processing/StackRejection.swift \
+  Astrux/processing/StackRejectionParameters.swift \
+  Astrux/processing/OutputDepth.swift \
+  Astrux/processing/LinearStackImage.swift \
   Astrux/processing/ImageProcessingMemory.swift \
   Astrux/processing/StackMemoryPlanner.swift \
   Astrux/processing/StackProcessingScheduler.swift \

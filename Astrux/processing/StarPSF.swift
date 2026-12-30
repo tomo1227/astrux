@@ -108,7 +108,7 @@ nonisolated enum StarPSF {
             let colorSpace = StackPixelCombiner.colorSpace,
             !source.extent.isEmpty, !source.extent.isInfinite
         else { throw Failure.invalidImage }
-        let context = CIContext(options: [.cacheIntermediates: false])
+        let context = StackPixelCombiner.makeContext()
         let side = 21
         let half = side / 2
         var patches: [[Float]] = []

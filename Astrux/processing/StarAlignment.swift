@@ -23,31 +23,19 @@ nonisolated struct StarAlignment: Sendable {
     let rmsError: Float
     let validationP90: Double
     private let mapping: Mapping
+    /// When set, `homography` relates undistorted coordinates instead of image coordinates.
+    private(set) var distortion: LensDistortion?
 
-    func project(_ point: CGPoint) -> CGPoint { mapping.project(point) }
-
-    var homography: simd_double3x3 {
-        let p = mapping.coefficients
-        let t = mapping.coarse
-        let c = mapping.center
-        let s = mapping.scale
-        let normalize = simd_double3x3(
-            columns: (
-                SIMD3(t.a / s, t.b / s, 0), SIMD3(t.c / s, t.d / s, 0),
-                SIMD3((t.tx - c.x) / s, (t.ty - c.y) / s, 1)
-            ))
-        let model = simd_double3x3(
-            columns: (
-                SIMD3(p[0], p[3], p[6]), SIMD3(p[1], p[4], p[7]), SIMD3(p[2], p[5], 1)
-            ))
-        let denormalize = simd_double3x3(
-            columns: (
-                SIMD3(s, 0, 0), SIMD3(0, s, 0), SIMD3(c.x, c.y, 1)
-            ))
-        return denormalize * model * normalize
+    func project(_ point: CGPoint) -> CGPoint {
+        guard let distortion else { return mapping.project(point) }
+        return distortion.distort(mapping.project(distortion.undistort(point)))
     }
 
+    var homography: simd_double3x3 { mapping.homography }
+
     func warp(_ image: CIImage, to extent: CGRect) -> CIImage? {
+        // Core Image otherwise samples gamma-encoded pixels before converting them to linear light.
+        let image = image.insertingIntermediate(cache: false)
         if model != .projective {
             let origin = project(.zero)
             let x = project(CGPoint(x: 1, y: 0))
@@ -84,6 +72,8 @@ nonisolated struct StarAlignment: Sendable {
         refine(correspondences, coarse: coarse, extent: extent, constraint: .global, solver: solver)
     }
 
+    private static let inlierRadius = 2.0
+
     private enum Constraint {
         case nearCoarse(CGFloat)
         case global
@@ -119,8 +109,10 @@ nonisolated struct StarAlignment: Sendable {
             guard errors.count == inliers.count else { continue }
             let sorted = errors.sorted()
             let p90 = sorted[Int(ceil(0.9 * Double(sorted.count))) - 1]
-            guard p90.isFinite else { continue }
-            if case .global = constraint, p90 > 2 { continue }
+            // Unrelated stars can agree by chance, most easily when there are few of them. Held-out stars then miss
+            // by about as much as the inlier radius allows.
+            let errorLimit = inliers.count < 24 ? inlierRadius / 2 : inlierRadius
+            guard p90.isFinite, p90 <= errorLimit else { continue }
             if let best, inliers.count < best.matches.count + 3 {
                 guard inliers.count >= best.matches.count,
                     p90 <= min(0.8 * best.validationP90, best.validationP90 - 0.15)
@@ -135,11 +127,88 @@ nonisolated struct StarAlignment: Sendable {
         return best
     }
 
+    /// Estimates one coefficient for the whole sequence. Both photos in each pair are distorted by the same lens.
+    static func estimateDistortion(_ alignments: [StarAlignment], extent: CGRect) -> LensDistortion? {
+        func movement(_ alignment: StarAlignment) -> Double {
+            alignment.matches.reduce(0.0) { $0 + hypot($1.reference.x - $1.moving.x, $1.reference.y - $1.moving.y) }
+                / Double(alignment.matches.count)
+        }
+        // Photos that moved the most across the lens constrain the coefficient best.
+        let usable = alignments.filter { $0.matches.count >= 24 }
+            .sorted { movement($0) > movement($1) }.prefix(12).map(\.matches)
+        guard !usable.isEmpty else { return nil }
+
+        func residuals(_ coefficient: Double) -> (training: Double, validation: Double) {
+            let distortion = LensDistortion(coefficient: coefficient, extent: extent)
+            var training = 0.0
+            var validation = 0.0
+            for matches in usable {
+                let points = matches.map {
+                    Match(reference: distortion.undistort($0.reference), moving: distortion.undistort($0.moving))
+                }
+                let halves = [0, 1].map { half in points.indices.filter { $0 % 2 == half }.map { points[$0] } }
+                guard
+                    let mapping = solve(
+                        .projective, matches: halves[0], coarse: .identity, extent: extent, solver: .qr)
+                else { return (.infinity, .infinity) }
+                training += halves[0].reduce(0.0) { $0 + pow(mapping.error($1), 2) }
+                validation += halves[1].reduce(0.0) { $0 + pow(mapping.error($1), 2) }
+            }
+            return (training, validation)
+        }
+
+        let range = LensDistortion.coefficientRange
+        let step = (range.upperBound - range.lowerBound) / 20
+        let start =
+            (0...20).map { range.lowerBound + Double($0) * step }
+            .min { residuals($0).training < residuals($1).training } ?? 0
+        guard abs(start) < range.upperBound - step / 2 else { return nil }
+        var low = start - step
+        var high = start + step
+        for _ in 0..<24 {
+            let third = (high - low) / 3
+            if residuals(low + third).training < residuals(high - third).training {
+                high -= third
+            } else {
+                low += third
+            }
+        }
+        let coefficient = (low + high) / 2
+        let before = residuals(0).validation
+        let after = residuals(coefficient).validation
+        // Matches held out of the fit must improve, otherwise the lens does not need this correction.
+        guard after.isFinite, after < 0.9 * before else { return nil }
+        return LensDistortion(coefficient: coefficient, extent: extent)
+    }
+
+    /// Refits the geometry in undistorted coordinates, keeping this alignment when that does not reduce the error.
+    func corrected(for distortion: LensDistortion, extent: CGRect, solver: AlignmentLeastSquaresSolver) -> Self {
+        let points = matches.map {
+            Match(reference: distortion.undistort($0.reference), moving: distortion.undistort($0.moving))
+        }
+        guard points.count >= 12,
+            let (fit, _) = Self.fit(.projective, matches: points, coarse: .identity, extent: extent, solver: solver)
+        else { return self }
+        var result = Self(
+            model: .projective, matches: matches, rmsError: rmsError, validationP90: validationP90, mapping: fit)
+        result.distortion = distortion
+        let errors = matches.map { match -> Double in
+            let point = result.project(match.moving)
+            return hypot(point.x - match.reference.x, point.y - match.reference.y)
+        }.sorted()
+        let rms = Float(sqrt(errors.reduce(0.0) { $0 + $1 * $1 } / Double(errors.count)))
+        guard rms < rmsError else { return self }
+        result = Self(
+            model: .projective, matches: matches, rmsError: rms,
+            validationP90: errors[Int(ceil(0.9 * Double(errors.count))) - 1], mapping: fit)
+        result.distortion = distortion
+        return result
+    }
+
     private static func consensus(
         _ model: Model, matches: [Match], coarse: CGAffineTransform, extent: CGRect, constraint: Constraint,
         minimumSupport: Int, solver: AlignmentLeastSquaresSolver
     ) -> (Mapping, [Match])? {
-        let radius = 2.0
         let sampleCount = model.parameterCount / 2 + 1
         var iterationLimit = 256
         var best: (count: Int, error: Double, mapping: Mapping, inliers: [Match])?
@@ -165,7 +234,7 @@ nonisolated struct StarAlignment: Sendable {
             var sum = 0.0
             for match in matches {
                 let error = candidate.error(match)
-                if error <= radius {
+                if error <= inlierRadius {
                     inliers.append(match)
                     sum += error * error
                 }
@@ -547,6 +616,27 @@ nonisolated struct StarAlignment: Sendable {
             )
         }
 
+        var homography: simd_double3x3 {
+            let p = coefficients
+            let t = coarse
+            let c = center
+            let s = scale
+            let normalize = simd_double3x3(
+                columns: (
+                    SIMD3(t.a / s, t.b / s, 0), SIMD3(t.c / s, t.d / s, 0),
+                    SIMD3((t.tx - c.x) / s, (t.ty - c.y) / s, 1)
+                ))
+            let model = simd_double3x3(
+                columns: (
+                    SIMD3(p[0], p[3], p[6]), SIMD3(p[1], p[4], p[7]), SIMD3(p[2], p[5], 1)
+                ))
+            let denormalize = simd_double3x3(
+                columns: (
+                    SIMD3(s, 0, 0), SIMD3(0, s, 0), SIMD3(c.x, c.y, 1)
+                ))
+            return denormalize * model * normalize
+        }
+
         func error(_ match: Match) -> Double {
             let corrected = project(match.moving)
             return hypot(corrected.x - match.reference.x, corrected.y - match.reference.y)
@@ -567,6 +657,28 @@ nonisolated struct StarAlignment: Sendable {
         }
 
         func isPhysicallyPlausible(within extent: CGRect) -> Bool {
+            isMildDeformation(within: extent) || isCameraRotation(within: extent)
+        }
+
+        /// Wide-angle corners stretch by more than any fixed limit after a while, yet still follow a pure rotation.
+        private func isCameraRotation(within extent: CGRect) -> Bool {
+            let half = max(extent.width, extent.height) / 2
+            func normalization(_ scale: Double) -> simd_double3x3 {
+                simd_double3x3(
+                    columns: (
+                        SIMD3(scale, 0, 0), SIMD3(0, scale, 0),
+                        SIMD3(-scale * extent.midX, -scale * extent.midY, 1)
+                    ))
+            }
+            let toUnits = normalization(1 / half)
+            let x = extent.width / 2 / half
+            let y = extent.height / 2 / half
+            return CameraRotation.explains(
+                toUnits * homography * toUnits.inverse,
+                corners: [SIMD2(-x, -y), SIMD2(x, -y), SIMD2(-x, y), SIMD2(x, y)])
+        }
+
+        private func isMildDeformation(within extent: CGRect) -> Bool {
             let points = [
                 CGPoint(x: extent.minX, y: extent.minY), CGPoint(x: extent.maxX, y: extent.minY),
                 CGPoint(x: extent.minX, y: extent.maxY), CGPoint(x: extent.maxX, y: extent.maxY),

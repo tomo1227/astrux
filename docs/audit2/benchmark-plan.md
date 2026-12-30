@@ -22,14 +22,21 @@ cd docs/audit2/verification
 | `gamma_warp.py` | 補間がどの空間で行われるか | A01 |
 | `warp.py` | 補間ごとのFWHM、重心、フラックス、雑音 | A08、A25 |
 | `geometry.py`、`geometry_model.py distortion\|limit` | 固定撮影の幾何、歪曲、時間の限界 | A03、A20 |
-| `longseq.py 14 first` | 長い系列で採用される枚数 | A16、A20 |
+| `longseq.py 14 first [frames]` | 長い系列で採用される枚数。`first` を `middle`、`swap`(アプリと同じ並べ方の中央基準)、`last` に変えると基準の位置を変えられる。`frames` を付けるとコマごとの対応数と誤差 | A16、A20 |
+| `quality.py` | 星の明るさとフレーム品質の指標 | A21 |
+| `mutations.py <作業ディレクトリ>` | 修正を戻したときにテストが失敗すること | A18 |
+| `false_matches.py` | 誤対応が多い組で誤った変換を採用しないこと | A20 |
 | `stack_stats.py gauss\|blind\|percentile\|precision\|weights` | 効率、偏り、棄却の下限、丸め、重み | A04、A06、A07、A09、A10、A22、A23 |
 | `linearfit_k.py`、`workers.py`、`derivations.py` | 係数、並列化、数式 | A06、A07、A11、A13、A17 |
 | `post.py stretch\|denoise\|centroid` | 後段処理、重心、検出、品質指標 | A12、A13、A14、A21 |
 | `raw_check.py`、`raw_linearity.py`、`post.py raw`(引数にARW) | RAWの線形性 | A02 |
-| `e2e.py 15 outliers` | 全工程の画質、時間、メモリ | 全体 |
+| `denoise_limits.py` | 淡い星、相関した雑音、星雲でのノイズ除去 | A12 |
+| `chroma.py` | 色ずれ補正後の残差と光量 | A15 |
+| `ringing.py`、`ringing_rules.py` | 補間の輪、光量、背景の偏り | A25 |
+| `registration_speed.py` | 三角形照合の結果の一致と時間 | A16 |
+| `e2e.py 15 outliers [方式/補間,…]` | 全工程の画質、時間、メモリ。3番目の引数で条件を絞れる | 全体 |
 
-結果の全文は [verification/results/](./verification/results/) にある。
+`results/` のうち名前に `after` が付くもの以外は、修正前の記録である。結果の全文は [verification/results/](./verification/results/) にある。
 
 ## 2. 合成データが含む条件
 
@@ -43,7 +50,7 @@ cd docs/audit2/verification
 | 背景輝度の変動 | 済 | チャンネル別に最大25/15/5% |
 | 位置ずれ・サブピクセル・回転 | 済 | 1枚あたり1.37px、−0.61px、0.0002rad |
 | 周辺の歪曲 | 座標だけ | 画像は作らず、星の座標で評価 |
-| 色チャンネルのずれ | 未実施 | A15の検証で必要 |
+| 色チャンネルのずれ | 済 | 画面全体で一定のずれだけ。`chroma.py` |
 | 周辺の星像の変形(コマ、非点) | 未実施 | 棄却と重心への影響を見る |
 
 ## 3. 評価指標
@@ -83,6 +90,20 @@ GPUへの移行は、画素ごとに独立したσクリップなら技術的に
 - `Statistical Analysis`、`Scientific Visualization`、`Optimize for GPU` のSkillは、このリポジトリに入っていなかった。`statsmodels`、`scientific-critical-thinking`、`sympy`、`astropy` のSkillを参照した。グラフは作成していない。
 
 ### A18 テストが、今回見つかった誤りを検出できない
+
+> **対応済み(2026-12-29)**: roadmapの8項目をすべてテストにした。多くは各指摘の修正と一緒に入っており、今回は、符号化された星を全補間で動かしたときの総フラックスと、色ドリフトと薄雲を含む8枚を全工程に通す試験([StackPipelineTests.swift](../../AstruxTests/StackPipelineTests.swift))を加えた。
+> 検証方法に挙げた「修正前のコードで失敗する」ことは、修正を元の誤りに戻したコピーで確かめた。25件の誤りを、対応するテストがすべて検出した。手順は `verification/mutations.py`、結果は [a18_after.txt](./verification/results/a18_after.txt)。A16は結果を変えない高速化なので対象に含めていない。
+>
+> | roadmapの項目 | テスト |
+> | --- | --- |
+> | 1 補間とフラックス | `movingAnEncodedStarKeepsItsLight` |
+> | 2 両側の歪曲 | `LensDistortionTests` |
+> | 3 棄却の下限枚数 | `StackRejectionTests` |
+> | 4 色ドリフトと透過率 | `keepsColorAndStarLightThroughDriftAndHaze` |
+> | 5 暗い画像のStretch | `measuresTheNoiseOfDarkStacks` |
+> | 6 合成DNG | `stacksRawValuesInProportionToSensorLevels` |
+> | 7 16bitの書き出し | `exportsKeepSixteenBits` |
+> | 8 ワーカー数 | `workerCountDoesNotChangeASingleBit` |
 
 | 項目 | 内容 |
 | --- | --- |

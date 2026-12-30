@@ -2,16 +2,26 @@
 
 CONFIGURATION ?= Debug
 DESTINATION ?= platform=macOS
+IOS_DESTINATION ?= platform=iOS Simulator,name=iPhone 17
 SWIFT_PATHS ?= Astrux AstruxTests tools/swift
 XCODEBUILD := xcodebuild -project Astrux.xcodeproj -scheme Astrux \
 	-destination "$(DESTINATION)" -derivedDataPath .build
-.PHONY: build test run lint complex format fmt apm_ci apm_audit benchmark bench
+XCODEBUILD_IOS = xcodebuild -project Astrux.xcodeproj -scheme AstruxiOS \
+	-destination "$(IOS_DESTINATION)" -derivedDataPath .build/ios
+.PHONY: build build_ios test test_ios run lint complex format fmt apm_ci apm_audit benchmark bench
 
 build:
 	$(XCODEBUILD) -configuration "$(CONFIGURATION)" CODE_SIGNING_ALLOWED=NO build
 
 test:
 	$(XCODEBUILD) CODE_SIGN_IDENTITY=- test
+
+build_ios: IOS_DESTINATION = generic/platform=iOS Simulator
+build_ios:
+	$(XCODEBUILD_IOS) -configuration "$(CONFIGURATION)" CODE_SIGNING_ALLOWED=NO build
+
+test_ios:
+	$(XCODEBUILD_IOS) CODE_SIGN_IDENTITY=- test
 
 run: override DESTINATION = platform=macOS
 run: build

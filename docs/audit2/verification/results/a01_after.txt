@@ -1,0 +1,13 @@
+# A01修正後 (2026-12-28)。gamma.txt と e2e_out.txt は修正前の記録
+similarity model similarity p90 0.0 入力=linear automatic: 総フラックス誤差 -0.98% | RMS差: 線形Bilinear予測 1.5e-05, 符号化値Bilinear予測 9.7e-04
+similarity model similarity p90 0.0 入力=linear lanczos3: 総フラックス誤差 -0.00%
+similarity model similarity p90 0.0 入力=srgb automatic: 総フラックス誤差 -0.98% | RMS差: 線形Bilinear予測 1.5e-05, 符号化値Bilinear予測 9.7e-04
+similarity model similarity p90 0.0 入力=srgb lanczos3: 総フラックス誤差 -0.97%
+similarity model similarity p90 0.0 入力=srgb-linearized automatic: 総フラックス誤差 -0.98% | RMS差: 線形Bilinear予測 1.5e-05, 符号化値Bilinear予測 9.7e-04
+similarity model similarity p90 0.0 入力=srgb-linearized lanczos3: 総フラックス誤差 +0.03%
+projective model projective p90 1.1368683772161603e-13 入力=linear automatic: 総フラックス誤差 -1.12% | RMS差: 線形Bilinear予測 2.0e-05, 符号化値Bilinear予測 7.6e-04
+projective model projective p90 1.1368683772161603e-13 入力=linear lanczos3: 総フラックス誤差 -0.17%
+projective model projective p90 1.1368683772161603e-13 入力=srgb automatic: 総フラックス誤差 -1.12% | RMS差: 線形Bilinear予測 2.0e-05, 符号化値Bilinear予測 7.6e-04
+projective model projective p90 1.1368683772161603e-13 入力=srgb lanczos3: 総フラックス誤差 -1.12%
+projective model projective p90 1.1368683772161603e-13 入力=srgb-linearized automatic: 総フラックス誤差 -1.12% | RMS差: 線形Bilinear予測 2.0e-05, 符号化値Bilinear予測 7.6e-04
+projective model projective p90 1.1368683772161603e-13 入力=srgb-linearized lanczos3: 総フラックス誤差 -0.15%

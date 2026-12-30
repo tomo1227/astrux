@@ -25,8 +25,8 @@ nonisolated struct StarProtection: Codable, Sendable, Equatable {
     }
 
     enum Sampling: String, CaseIterable, Codable, Identifiable, Sendable {
-        case automatic = "標準"
         case bicubic = "Bicubic"
+        case bilinear = "Bilinear"
         case lanczos3 = "Lanczos-3"
         case lanczos4 = "Lanczos-4＋クランプ"
         case drizzle2 = "RGB Drizzle 2×"
@@ -39,6 +39,16 @@ nonisolated struct StarProtection: Codable, Sendable, Equatable {
             case .drizzle3: 3
             default: 1
             }
+        }
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            let name = try container.decode(String.self)
+            // Projects saved before the choice of a default had a name follow the current default.
+            guard let sampling = name == "標準" ? .bicubic : Self(rawValue: name) else {
+                throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unknown sampling: \(name)")
+            }
+            self = sampling
         }
     }
 
@@ -64,7 +74,7 @@ nonisolated struct StarProtection: Codable, Sendable, Equatable {
     var countWeight = 20
     var excludedFrames: Set<Int> = []
     var weighting: Weighting = .none
-    var sampling: Sampling = .automatic
+    var sampling: Sampling = .bicubic
     var reduceDistortion = false
     var horizon: Horizon = .standard
     var freezeGround = true

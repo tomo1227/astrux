@@ -3,7 +3,6 @@ import simd
 
 nonisolated struct StarRegistration {
     private typealias Point = SIMD2<Float>
-    private typealias Cell = SIMD2<Int>
     private typealias Match = (moving: Point, reference: Point, error: Float)
 
     struct Solution {
@@ -40,9 +39,60 @@ nonisolated struct StarRegistration {
         let positiveWinding: Bool
     }
 
+    /// Reference stars sorted by cell, so the stars of neighboring cells in a row are one contiguous range.
+    private struct Grid {
+        private let cellSize: Float
+        private let origin: SIMD2<Int>
+        private let columns: Int
+        private let rows: Int
+        private let starts: [Int]
+        private let stars: [Int]
+
+        init(_ points: [Point], cellSize: Float) {
+            self.cellSize = cellSize
+            let cells = points.map { Self.cell(for: $0, size: cellSize) }
+            let low = cells.reduce(cells.first ?? .zero) { pointwiseMin($0, $1) }
+            let high = cells.reduce(cells.first ?? .zero) { pointwiseMax($0, $1) }
+            origin = low
+            columns = high.x - low.x + 1
+            rows = high.y - low.y + 1
+            var starts = [Int](repeating: 0, count: columns * rows + 1)
+            let slots = cells.map { [columns] cell in (cell.y - low.y) * columns + cell.x - low.x }
+            for slot in slots { starts[slot + 1] += 1 }
+            for slot in 1..<starts.count { starts[slot] += starts[slot - 1] }
+            var next = starts
+            var stars = [Int](repeating: 0, count: points.count)
+            for (star, slot) in slots.enumerated() {
+                stars[next[slot]] = star
+                next[slot] += 1
+            }
+            self.starts = starts
+            self.stars = stars
+        }
+
+        /// Visits every star within one cell of the point.
+        func forEachStar(near point: Point, _ body: (Int) -> Void) {
+            let cell = Self.cell(for: point, size: cellSize) &- origin
+            let firstColumn = max(cell.x - 1, 0)
+            let lastColumn = min(cell.x + 1, columns - 1)
+            let firstRow = max(cell.y - 1, 0)
+            let lastRow = min(cell.y + 1, rows - 1)
+            guard firstColumn <= lastColumn, firstRow <= lastRow else { return }
+            for row in firstRow...lastRow {
+                for slot in starts[row * columns + firstColumn]..<starts[row * columns + lastColumn + 1] {
+                    body(stars[slot])
+                }
+            }
+        }
+
+        private static func cell(for point: Point, size: Float) -> SIMD2<Int> {
+            SIMD2(Int(floorf(point.x / size)), Int(floorf(point.y / size)))
+        }
+    }
+
     private let reference: [Point]
     private let patterns: [Triangle]
-    private let grid: [Cell: [Int]]
+    private let grid: Grid
     private let tolerance: Float
     static let maximumStarCount = AlignmentStarCountPreset.maximumStarCount
     private static let allowedScale: ClosedRange<Float> = 0.92...1.08
@@ -54,7 +104,7 @@ nonisolated struct StarRegistration {
         self.reference = points
         self.tolerance = tolerance
         patterns = Self.triangles(points, tolerance: tolerance).sorted { $0.shortRatio < $1.shortRatio }
-        grid = Dictionary(grouping: points.indices) { Self.cell(for: points[$0], size: tolerance) }
+        grid = Grid(points, cellSize: tolerance)
     }
 
     func estimate(moving: [StarPoint]) -> Estimate? {
@@ -86,12 +136,12 @@ nonisolated struct StarRegistration {
                 let tip = Self.rotate(triangle.tip, rotation: rotation) * scale + Point(candidate.dx, candidate.dy)
                 guard simd_distance_squared(tip, pattern.tip) <= 4 * tolerance * tolerance else { continue }
 
-                let matches = matchedStars(candidate, moving: points)
-                guard matches.count >= minInliers else { continue }
+                // Fewer matches than the best candidate cannot win; an equal number still can.
+                let needed = max(minInliers, best?.count ?? 0)
+                let matches = matchedStars(candidate, moving: points, atLeast: needed)
+                guard matches.count >= needed else { continue }
                 let quality = Self.meanError(matches)
-                if let best, matches.count < best.count || (matches.count == best.count && quality >= best.error) {
-                    continue
-                }
+                if let best, matches.count == best.count, quality >= best.error { continue }
                 best = (candidate, matches.count, quality)
             }
         }
@@ -175,29 +225,33 @@ nonisolated struct StarRegistration {
         return triangles
     }
 
-    private func matchedStars(_ solution: Solution, moving: [Point]) -> [Match] {
+    /// Returns no matches as soon as fewer than `minimum` are certain.
+    private func matchedStars(_ solution: Solution, moving: [Point], atLeast minimum: Int = 0) -> [Match] {
         let cosR = cosf(solution.rotation) * solution.scale
         let sinR = sinf(solution.rotation) * solution.scale
         let translation = Point(solution.dx, solution.dy)
         var matches = [Match?](repeating: nil, count: reference.count)
+        var possible = moving.count
         for point in moving {
             let projected = Point(point.x * cosR - point.y * sinR, point.x * sinR + point.y * cosR) + translation
-            let cell = Self.cell(for: projected, size: tolerance)
             var nearest: Int?
             var error = tolerance * tolerance
-            for y in -1...1 {
-                for x in -1...1 {
-                    guard let indices = grid[cell &+ Cell(x, y)] else { continue }
-                    for index in indices {
-                        let distance = simd_distance_squared(projected, reference[index])
-                        if distance < error {
-                            nearest = index
-                            error = distance
-                        }
-                    }
+            grid.forEachStar(near: projected) { index in
+                let distance = simd_distance_squared(projected, reference[index])
+                if distance < error {
+                    nearest = index
+                    error = distance
                 }
             }
-            guard let nearest, error < (matches[nearest]?.error ?? .infinity) else { continue }
+            guard let nearest, matches[nearest] == nil else {
+                // This star adds no reference star, though it may replace a worse match.
+                possible -= 1
+                guard possible >= minimum else { return [] }
+                if let nearest, error < (matches[nearest]?.error ?? .infinity) {
+                    matches[nearest] = (point, reference[nearest], error)
+                }
+                continue
+            }
             matches[nearest] = (point, reference[nearest], error)
         }
         return matches.compactMap { $0 }
@@ -240,10 +294,6 @@ nonisolated struct StarRegistration {
         let c = cosf(rotation)
         let s = sinf(rotation)
         return Point(point.x * c - point.y * s, point.x * s + point.y * c)
-    }
-
-    private static func cell(for point: Point, size: Float) -> Cell {
-        Cell(Int(floorf(point.x / size)), Int(floorf(point.y / size)))
     }
 
     private static func cross(_ a: Point, _ b: Point) -> Float { a.x * b.y - a.y * b.x }

@@ -35,7 +35,7 @@ struct StackingBenchmark {
                 size: CGSize(width: width, height: height), format: .RGBAf,
                 colorSpace: StackPixelCombiner.colorSpace)
         }
-        let context = CIContext(options: [.cacheIntermediates: false])
+        let context = StackPixelCombiner.makeContext()
         var cpuStart = rusage()
         guard getrusage(RUSAGE_SELF, &cpuStart) == 0 else { fatalError("Could not read CPU usage") }
         let start = DispatchTime.now()

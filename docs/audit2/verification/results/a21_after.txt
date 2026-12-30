@@ -1,0 +1,42 @@
+# quality.py (同じ星像で明るさだけを変える。64個、乱数の種4通りの平均。PSF Signal/SNR は一定が理想)
+## 修正前
+FWHM 2.0x2.0px SNR 12: fwhm 4.12 hfd 2.26 真円度 0.66 PSF Signal/SNR 0.29 星 64
+FWHM 2.0x2.0px SNR 25: fwhm 3.23 hfd 2.10 真円度 0.72 PSF Signal/SNR 0.45 星 64
+FWHM 2.0x2.0px SNR 50: fwhm 2.69 hfd 2.09 真円度 0.79 PSF Signal/SNR 0.64 星 64
+FWHM 2.0x2.0px SNR 200: fwhm 2.19 hfd 2.11 真円度 0.91 PSF Signal/SNR 0.95 星 64
+FWHM 3.0x3.0px SNR 12: fwhm 3.68 hfd 2.92 真円度 0.78 PSF Signal/SNR 0.74 星 64
+FWHM 3.0x3.0px SNR 25: fwhm 3.29 hfd 2.91 真円度 0.86 PSF Signal/SNR 0.93 星 64
+FWHM 3.0x3.0px SNR 50: fwhm 3.12 hfd 2.92 真円度 0.92 PSF Signal/SNR 1.04 星 64
+FWHM 3.0x3.0px SNR 200: fwhm 3.02 hfd 2.94 真円度 0.98 PSF Signal/SNR 1.13 星 64
+FWHM 5.0x5.0px SNR 12: fwhm 4.61 hfd 4.69 真円度 0.92 PSF Signal/SNR 1.24 星 64
+FWHM 5.0x5.0px SNR 25: fwhm 4.70 hfd 4.85 真円度 0.95 PSF Signal/SNR 1.24 星 64
+FWHM 5.0x5.0px SNR 50: fwhm 4.80 hfd 4.93 真円度 0.98 PSF Signal/SNR 1.22 星 64
+FWHM 5.0x5.0px SNR 200: fwhm 4.92 hfd 5.01 真円度 0.99 PSF Signal/SNR 1.18 星 64
+FWHM 4.0x3.0px SNR 12: fwhm 3.80 hfd 3.38 真円度 0.77 PSF Signal/SNR 0.90 星 64
+FWHM 4.0x3.0px SNR 25: fwhm 3.59 hfd 3.43 真円度 0.78 PSF Signal/SNR 1.04 星 64
+FWHM 4.0x3.0px SNR 50: fwhm 3.53 hfd 3.49 真円度 0.77 PSF Signal/SNR 1.09 星 64
+FWHM 4.0x3.0px SNR 200: fwhm 3.52 hfd 3.51 真円度 0.76 PSF Signal/SNR 1.11 星 64
+## 修正後
+FWHM 2.0x2.0px SNR 12: fwhm 2.03 hfd 2.26 真円度 0.85 PSF Signal/SNR 1.14 星 64
+FWHM 2.0x2.0px SNR 25: fwhm 2.01 hfd 2.10 真円度 0.92 PSF Signal/SNR 1.14 星 64
+FWHM 2.0x2.0px SNR 50: fwhm 2.00 hfd 2.09 真円度 0.96 PSF Signal/SNR 1.15 星 64
+FWHM 2.0x2.0px SNR 200: fwhm 2.00 hfd 2.11 真円度 0.99 PSF Signal/SNR 1.15 星 64
+FWHM 3.0x3.0px SNR 12: fwhm 3.02 hfd 2.92 真円度 0.91 PSF Signal/SNR 1.14 星 64
+FWHM 3.0x3.0px SNR 25: fwhm 3.01 hfd 2.91 真円度 0.96 PSF Signal/SNR 1.14 星 64
+FWHM 3.0x3.0px SNR 50: fwhm 3.00 hfd 2.92 真円度 0.98 PSF Signal/SNR 1.15 星 64
+FWHM 3.0x3.0px SNR 200: fwhm 3.00 hfd 2.94 真円度 0.99 PSF Signal/SNR 1.15 星 64
+FWHM 5.0x5.0px SNR 12: fwhm 5.02 hfd 4.69 真円度 0.95 PSF Signal/SNR 1.15 星 64
+FWHM 5.0x5.0px SNR 25: fwhm 5.01 hfd 4.85 真円度 0.97 PSF Signal/SNR 1.15 星 64
+FWHM 5.0x5.0px SNR 50: fwhm 5.00 hfd 4.93 真円度 0.99 PSF Signal/SNR 1.15 星 64
+FWHM 5.0x5.0px SNR 200: fwhm 5.00 hfd 5.01 真円度 1.00 PSF Signal/SNR 1.15 星 64
+FWHM 4.0x3.0px SNR 12: fwhm 3.56 hfd 3.38 真円度 0.74 PSF Signal/SNR 1.09 星 64
+FWHM 4.0x3.0px SNR 25: fwhm 3.54 hfd 3.43 真円度 0.75 PSF Signal/SNR 1.10 星 64
+FWHM 4.0x3.0px SNR 50: fwhm 3.54 hfd 3.49 真円度 0.75 PSF Signal/SNR 1.10 星 64
+FWHM 4.0x3.0px SNR 200: fwhm 3.54 hfd 3.51 真円度 0.75 PSF Signal/SNR 1.10 星 64
+# 実写RAW (14mm F1.8、先頭4枚。harness rawquality)。対応星の先頭64個のうち測れた数と中央値
+コマ  測定数        FWHM           真円度         (修正前 → 修正後)
+2     16 → 16      3.98 → 3.58    0.72 → 0.52
+3     19 → 19      3.69 → 3.57    0.66 → 0.49
+4     18 → 18      3.79 → 3.60    0.71 → 0.54
+測れない星の大半は、芯が白飛びしている
+# e2e.py 12 clean_noisy weightedMean + PSF Signal: RMSE 1.10e-03 → 1.11e-03、背景RMS 1.05e-03 → 1.06e-03 (差は乱数の範囲)

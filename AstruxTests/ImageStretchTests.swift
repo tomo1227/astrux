@@ -97,15 +97,79 @@ struct ImageStretchTests {
         #expect(compressedHighlight < normalHighlight)
     }
 
+    @Test(arguments: [(Float(0.002), Float(0.0001)), (0.05, 0.002), (0.2, 0.02), (0.6, 0.05)], [0.1, 0.2, 0.4])
+    func blanshanMovesTheBackgroundToTheTarget(background: (median: Float, deviation: Float), target: Double) {
+        var parameters = StretchParameters()
+        parameters.blanshanTargetBackground = target
+        let output = ImageStretchProcessor.blanshanTransfer(
+            background.median, channelMedian: background.median, channelDeviation: background.deviation,
+            parameters: parameters)
+        #expect(abs(Double(output) - target) < 0.002, "\(output)")
+    }
+
+    @Test(arguments: [(Float(0.002), Float(0.0001)), (0.01, 0.0003), (0.05, 0.002), (0.2, 0.02)])
+    func measuresTheNoiseOfDarkStacks(median: Float, deviation: Float) throws {
+        let side = 256
+        var random = SeededNoise(seed: 14)
+        let values = (0..<(side * side)).map { _ in median + deviation * Float(random.next()) }
+        let image = try makeLinearImage(width: side, height: side, values: values)
+        let statistics = try ImageStretchProcessor.channelStatistics(image)[0]
+        #expect(abs(statistics.median / median - 1) < 0.005, "\(statistics)")
+        #expect(abs(1.4826 * statistics.medianAbsoluteDeviation / deviation - 1) < 0.03, "\(statistics)")
+        let background = ImageStretchProcessor.blanshanTransfer(
+            median, channelMedian: statistics.median, channelDeviation: statistics.medianAbsoluteDeviation,
+            parameters: StretchParameters())
+        #expect(abs(background - 0.2) < 0.002, "\(background)")
+
+        let bounds = ImageStretchProcessor.histogramBounds(image, parameters: StretchParameters())
+        #expect(abs((median - bounds.black) / deviation - 3.09) < 0.3, "\(bounds)")
+        #expect(abs((bounds.white - median) / deviation - 3.09) < 0.3, "\(bounds)")
+    }
+
+    @Test(arguments: [nil, 0.15, 0.3, 0.6] as [Double?])
+    func backgroundAppearsAtTheDisplayedLevel(_ level: Double?) async throws {
+        let side = 128
+        var random = SeededNoise(seed: 19)
+        let values = (0..<(side * side)).map { _ in 0.01 + 0.0005 * Float(random.next()) }
+        let image = try makeLinearImage(width: side, height: side, values: values)
+        var parameters = StretchParameters()
+        if let level { parameters.blanshanDisplayBackground = level }
+        let result = try await ImageStretchProcessor.apply(.blanshanLinked, to: image, parameters: parameters)
+
+        // Read the stored sRGB numbers, which are what a viewer or another app shows.
+        let cgImage: CGImage? = result.cgImage
+        let source = CIImage(cgImage: try #require(cgImage))
+        var pixels = [UInt16](repeating: 0, count: side * side * 4)
+        CIContext().render(
+            source, toBitmap: &pixels, rowBytes: side * 8, bounds: source.extent, format: .RGBA16,
+            colorSpace: try #require(CGColorSpace(name: CGColorSpace.sRGB)))
+        let sorted = stride(from: 1, to: pixels.count, by: 4).map { pixels[$0] }.sorted()
+        let background = Double(sorted[sorted.count / 2]) / 65535
+        #expect(abs(background - parameters.blanshanDisplayBackground) < 0.004, "\(background)")
+    }
+
+    @Test func displayedBackgroundKeepsTheSavedLinearTarget() {
+        // Projects store the linear target, so their results must not change.
+        #expect(StretchParameters().blanshanTargetBackground == 0.2)
+        #expect(abs(StretchParameters().blanshanDisplayBackground - 0.4845) < 0.0001)
+        for target in [0.01, 0.05, 0.2, 0.45] {
+            var parameters = StretchParameters()
+            parameters.blanshanTargetBackground = target
+            parameters.blanshanDisplayBackground = parameters.blanshanDisplayBackground
+            #expect(abs(parameters.blanshanTargetBackground - target) < 1e-12)
+        }
+    }
+
     @Test func linkedBlanshanUsesSharedChannelBackgroundStatistics() {
-        let linked = ImageStretchProcessor.blanshanTransfer(
-            0.2, channelMedian: 0.2, channelDeviation: 0.02,
-            referenceMedian: 0.1, referenceDeviation: 0.01,
-            parameters: StretchParameters())
-        let unlinked = ImageStretchProcessor.blanshanTransfer(
-            0.2, channelMedian: 0.2, channelDeviation: 0.02,
-            parameters: StretchParameters())
-        #expect(linked != unlinked)
+        func transfer(_ value: Float, linked: Bool) -> Float {
+            ImageStretchProcessor.blanshanTransfer(
+                value, channelMedian: 0.2, channelDeviation: 0.02,
+                referenceMedian: linked ? 0.1 : nil, referenceDeviation: linked ? 0.01 : nil,
+                parameters: StretchParameters())
+        }
+        // The black point differs, but both keep the background of the channel on the target.
+        #expect(abs(transfer(0.2, linked: true) - transfer(0.2, linked: false)) < 0.001)
+        #expect(abs(transfer(0.18, linked: true) - transfer(0.18, linked: false)) > 0.01)
     }
 
     @Test func decodesStretchParametersWithoutBlanshanSettings() throws {

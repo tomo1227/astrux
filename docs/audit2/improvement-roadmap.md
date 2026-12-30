@@ -1,6 +1,34 @@
 # 改善ロードマップ
 
-> 監査日: 2026-12-28。この文書は計画であり、本番コードは変更していない。
+> 監査日: 2026-12-28。この文書は計画であり、監査では本番コードを変更していない。
+>
+> 進捗(2026-12-28):
+>
+> - A01: 修正済み。結果は [image-registration-review.md](./image-registration-review.md)
+> - A02: 修正済み。選択肢にはせず既定とした。結果は [raw-processing-review.md](./raw-processing-review.md)
+> - A03: 修正済み。歪曲の大きいレンズの実写確認は残っている。結果は [image-registration-review.md](./image-registration-review.md)
+> - A04: 修正済み。結果は [stack-algorithm-review.md](./stack-algorithm-review.md)
+> - A05: 修正済み。結果は [raw-processing-review.md](./raw-processing-review.md)
+> - A06: 修正済み。方式は自動で変えず、画面で知らせる。結果は [stack-algorithm-review.md](./stack-algorithm-review.md)
+> - A07: 修正済み。結果は [stack-algorithm-review.md](./stack-algorithm-review.md)
+> - A08: 修正済み。既定をBicubicにし、BilinearもUIに残した。結果は [image-registration-review.md](./image-registration-review.md)
+> - A09: 修正済み。結果は [stack-algorithm-review.md](./stack-algorithm-review.md)
+> - A10: 修正済み。結果は [stack-algorithm-review.md](./stack-algorithm-review.md)
+> - A11: 修正済み。結果は [stack-algorithm-review.md](./stack-algorithm-review.md)
+> - A12: 修正済み。結果は [stack-algorithm-review.md](./stack-algorithm-review.md)
+> - A13: 修正済み。結果は [numerical-analysis.md](./numerical-analysis.md)
+> - A14: 修正済み。結果は [numerical-analysis.md](./numerical-analysis.md)
+> - A15: 修正済み。放射方向の色ずれは残る。結果は [image-registration-review.md](./image-registration-review.md)
+> - A16: 修正済み。結果は [image-registration-review.md](./image-registration-review.md)
+> - A17: 修正済み。iPhone・iPadは2のまま。結果は [stack-algorithm-review.md](./stack-algorithm-review.md)
+> - A22: 修正済み。監査では現状維持としたが、指定を受けて対応した。結果は [numerical-analysis.md](./numerical-analysis.md)
+> - A23: 修正済み。結果は [numerical-analysis.md](./numerical-analysis.md)
+> - A24: 修正済み。結果は [numerical-analysis.md](./numerical-analysis.md)
+> - A25: 修正済み。結果は [image-registration-review.md](./image-registration-review.md)
+> - A20: 修正済み。結果は [image-registration-review.md](./image-registration-review.md)
+> - A18: 修正済み。結果は [benchmark-plan.md](./benchmark-plan.md)
+> - A19: 修正済み。計算と既定の見た目は変えず、数値の意味を表示値にそろえた。結果は [numerical-analysis.md](./numerical-analysis.md)
+> - A21: 修正済み。結果は [stack-algorithm-review.md](./stack-algorithm-review.md)
 
 最初に直すべきなのは、既定の補間がガンマ符号化値に対して行われる問題(A01)である。macOSの既定経路で、星のフラックスを4〜8%失わせることを確認した。iOSも同じ関数を使うが、実機では測っていない。原因と直し方の方向は、実測で確かめてある。次に、RAWの線形化(A02)、歪曲モデル(A03)、色別の背景正規化(A04)を進める。
 
@@ -83,7 +111,7 @@ A01を先に直すのは、後の比較の基準になるからである。A04�
 
 | 変更 | 良くなること | 失うもの・注意 |
 | --- | --- | --- |
-| A01 線形化 | フラックスと色の正確さ | 中間画像の分だけメモリと時間が増える(未計測)。明るい星が今より明るく写る |
+| A01 線形化 | フラックスと色の正確さ | 中間画像の分だけメモリが増える(実写RAW 5枚で約7%、時間の差はなし)。明るい星が今より明るく写る |
 | A02 RAWの線形化 | 合算としての正しさ、輝度比 | スタック直後の見た目が暗くなる。既存プロジェクトと結果が変わる |
 | A03 両側モデル | 広角の四隅 | 星が少ないとkが不安定になる。系列で共有し、改善しなければ使わない |
 | A04 尺度の補正 | 色かぶり、薄雲 | 尺度の推定を誤ると雑音を増幅する。倍率に上限が必要 |

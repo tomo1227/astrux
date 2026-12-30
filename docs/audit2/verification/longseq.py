@@ -1,4 +1,4 @@
-"""長時間の固定撮影(基準=先頭 または 中央): 本番パイプラインの採用枚数。引数: 焦点距離mm first|middle"""
+"""長時間の固定撮影(基準=先頭 または 中央): 本番パイプラインの採用枚数。引数: 焦点距離mm first|middle|swap|last"""
 import sys
 from common import *
 f_mm, ref = float(sys.argv[1]), sys.argv[2]; W, HH, N, DT = 1536, 1024, 24, 1.5
@@ -14,7 +14,10 @@ for i in range(N):
         X, Y = int(x), int(y); im[Y - 7:Y + 8, X - 7:X + 8] += (.03 + .5 * b) * np.exp(-((Y + g + .5 - y)[:, None] ** 2 + (X + g + .5 - x) ** 2) / 2.2)
     frames.append(im + .002 * rng.standard_normal(im.shape))
 if ref == "middle": frames.insert(0, frames.pop(N // 2))
+if ref == "swap": frames[0], frames[N // 2] = frames[N // 2], frames[0]   # アプリの並べ方 (基準と先頭を入れ替える)
+if ref == "last": frames[0], frames[-1] = frames[-1], frames[0]
 src = save(rgba(np.clip(frames, 0, 1)), "l.f32"); q = [H, *map(str, ("full", N, W, HH, src, f"{TMP}/lo.f32", "mean", "automatic", 2.5, "none", 0))]
 p = subprocess.Popen(q, stdout=subprocess.PIPE, text=True)
-if len(sys.argv) > 3: subprocess.run(["sample", str(p.pid), "8", "-file", sys.argv[3]], capture_output=True)
+if len(sys.argv) > 3 and sys.argv[3] != "frames": subprocess.run(["sample", str(p.pid), "8", "-file", sys.argv[3]], capture_output=True)
 print(f"{f_mm}mm 基準={ref} 星{ok.sum()}個/枚 全{(N-1)*DT}分:", p.communicate()[0].strip())
+if sys.argv[-1] == "frames": print("コマごとの対応数/P90(-は不採用):", run("frames", N, W, HH, src))
