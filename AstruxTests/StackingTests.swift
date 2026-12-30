@@ -1823,8 +1823,10 @@ struct StackRegistrationTests {
     }
 
     /// The app swaps the base with the first photo, so the photos farthest from a middle base are aligned first.
-    @Test(arguments: [0, 6, 11])
-    func alignsEveryFrameOfALongSequenceWhicheverPhotoIsTheBase(base: Int) async throws {
+    /// In sky 9, six accidental matches used to pass as an alignment and mislead the photos after them. In sky 29, a
+    /// transform that fits only part of one photo used to pass.
+    @Test(arguments: [(0, 7), (6, 7), (11, 7), (11, 9), (11, 29)] as [(Int, UInt64)])
+    func alignsEveryFrameOfALongSequenceWhicheverPhotoIsTheBase(base: Int, sky seed: UInt64) async throws {
         let size = (width: 768, height: 512)
         let extent = CGRect(x: 0, y: 0, width: size.width, height: size.height)
         let focal = 14 / 35.9 * extent.width
@@ -1841,7 +1843,7 @@ struct StackRegistrationTests {
             CGPoint(
                 x: extent.midX + focal * direction.x / direction.z, y: extent.midY + focal * direction.y / direction.z)
         }
-        var random = SeededNoise(seed: 7)
+        var random = SeededNoise(seed: seed)
         let sky = (0..<900).map { _ in
             (
                 direction: simd_normalize(SIMD3(random.next(), random.next(), random.next())),

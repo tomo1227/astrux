@@ -593,7 +593,9 @@ nonisolated struct ImageStackProcessor {
 
     private static func needsGlobalRefinement(_ estimate: StarAlignment?, usesCoarse: Bool) -> Bool {
         guard let estimate else { return true }
-        return usesCoarse || estimate.validationP90 > 1
+        // A transform that fits only part of the sky can stay below one pixel. Searching again is safe because the
+        // result replaces this estimate only when it is better.
+        return usesCoarse || estimate.validationP90 > 0.5
     }
 
     private static func makeRegionalRegistrations(

@@ -72,6 +72,8 @@ nonisolated struct StarAlignment: Sendable {
         refine(correspondences, coarse: coarse, extent: extent, constraint: .global, solver: solver)
     }
 
+    private static let inlierRadius = 2.0
+
     private enum Constraint {
         case nearCoarse(CGFloat)
         case global
@@ -107,8 +109,10 @@ nonisolated struct StarAlignment: Sendable {
             guard errors.count == inliers.count else { continue }
             let sorted = errors.sorted()
             let p90 = sorted[Int(ceil(0.9 * Double(sorted.count))) - 1]
-            guard p90.isFinite else { continue }
-            if case .global = constraint, p90 > 2 { continue }
+            // Unrelated stars can agree by chance, most easily when there are few of them. Held-out stars then miss
+            // by about as much as the inlier radius allows.
+            let errorLimit = inliers.count < 24 ? inlierRadius / 2 : inlierRadius
+            guard p90.isFinite, p90 <= errorLimit else { continue }
             if let best, inliers.count < best.matches.count + 3 {
                 guard inliers.count >= best.matches.count,
                     p90 <= min(0.8 * best.validationP90, best.validationP90 - 0.15)
@@ -205,7 +209,6 @@ nonisolated struct StarAlignment: Sendable {
         _ model: Model, matches: [Match], coarse: CGAffineTransform, extent: CGRect, constraint: Constraint,
         minimumSupport: Int, solver: AlignmentLeastSquaresSolver
     ) -> (Mapping, [Match])? {
-        let radius = 2.0
         let sampleCount = model.parameterCount / 2 + 1
         var iterationLimit = 256
         var best: (count: Int, error: Double, mapping: Mapping, inliers: [Match])?
@@ -231,7 +234,7 @@ nonisolated struct StarAlignment: Sendable {
             var sum = 0.0
             for match in matches {
                 let error = candidate.error(match)
-                if error <= radius {
+                if error <= inlierRadius {
                     inliers.append(match)
                     sum += error * error
                 }
