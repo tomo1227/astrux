@@ -15,7 +15,7 @@ struct StackPipelineTests {
 
     private static let side = 320
     private static let background = SIMD3(0.05, 0.06, 0.08)
-    private let context = CIContext(options: [.cacheIntermediates: false])
+    private let context = StackPixelCombiner.makeContext()
 
     private var stars: [Star] {
         var random = SeededNoise(seed: 18)

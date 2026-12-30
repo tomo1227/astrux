@@ -63,6 +63,7 @@ struct RawStackBenchmark {
 
         let context = CIContext(options: [
             .cacheIntermediates: false,
+            .workingFormat: CIFormat.RGBAf,
             .workingColorSpace: StackPixelCombiner.colorSpace as Any,
             .outputColorSpace: StackPixelCombiner.colorSpace as Any,
         ])

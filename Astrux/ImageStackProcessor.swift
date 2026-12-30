@@ -106,7 +106,7 @@ nonisolated struct ImageStackProcessor {
         let upscale = CGAffineTransform(scaleX: scale, y: scale)
         let targetExtent = sourceExtent.applying(upscale)
         if scale > 1 { try StackResampler.validateDrizzleOutput(targetExtent) }
-        let context = CIContext(options: [.cacheIntermediates: false])
+        let context = StackPixelCombiner.makeContext()
         let sourceSkyMask = sourceGroundMask.map { invertMask($0, extent: sourceExtent) }
         let groundMask = sourceGroundMask.map { $0.transformed(by: upscale).cropped(to: targetExtent) }
         let skyMask = groundMask.map { invertMask($0, extent: targetExtent) }
@@ -293,7 +293,7 @@ nonisolated struct ImageStackProcessor {
             let prepared = prepareAlignment(
                 Array(images.prefix(16)), groundBrushMask: groundBrushMask, brushMaskResolution: brushMaskResolution)
         else { return nil }
-        let context = CIContext(options: [.cacheIntermediates: false])
+        let context = StackPixelCombiner.makeContext()
         let skyMask = prepared.groundMask.map { invertMask($0, extent: prepared.extent) }
         guard
             let aligned = protectedSky(
@@ -474,7 +474,7 @@ nonisolated struct ImageStackProcessor {
             throw AlignmentPreviewError.preparationFailed
         }
 
-        let context = CIContext(options: [.cacheIntermediates: false])
+        let context = StackPixelCombiner.makeContext()
         let skyMask = groundMask.map { invertMask($0, extent: extent) }
         guard
             let registration = registerImages(

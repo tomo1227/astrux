@@ -6,6 +6,13 @@ import Foundation
 nonisolated enum StackPixelCombiner {
     static let colorSpace = CGColorSpace(name: CGColorSpace.extendedLinearSRGB)
     static let luma = SIMD3<Float>(0.2126, 0.7152, 0.0722)
+
+    /// The default working format is half float. On iOS it truncates partial renders, and averaging frames
+    /// cannot remove that bias, so anything that combines or measures pixels needs full float.
+    static func makeContext() -> CIContext {
+        CIContext(options: [.cacheIntermediates: false, .workingFormat: CIFormat.RGBAf])
+    }
+
     static func maskExtrema(_ mask: CIImage, bounds: CGRect, context: CIContext) -> (min: Float, max: Float)? {
         let filter = CIFilter.areaMinMaxRed()
         filter.inputImage = mask

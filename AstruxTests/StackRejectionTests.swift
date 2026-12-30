@@ -37,7 +37,7 @@ struct StackRejectionTests {
 
     @Test(arguments: limits)
     func removesOutliersOnlyFromTheMeasuredPhotoCount(limit: Limit) throws {
-        let context = CIContext()
+        let context = StackPixelCombiner.makeContext()
         for (outliers, minimum) in [(1, limit.one), (2, limit.two)] {
             for count in (outliers + 2)...max(21, minimum) {
                 let remaining = try remainingOutlier(
@@ -88,7 +88,8 @@ struct StackRejectionTests {
     @Test(arguments: [StackMode.minHorizonNoise, .maxHorizonAccuracy, .percentileClipMean])
     func trimmingDoesNotDarkenANoisyBackground(mode: StackMode) throws {
         for count in [5, 10, 20] {
-            let bias = try meanOffset(mode, count: count, outliers: 0, sigma: 2.5, context: CIContext())
+            let bias = try meanOffset(
+                mode, count: count, outliers: 0, sigma: 2.5, context: StackPixelCombiner.makeContext())
             #expect(abs(bias) < 0.03, "N=\(count): \(bias) sigma")
         }
     }
@@ -144,7 +145,7 @@ struct StackRejectionTests {
     }
 
     @Test func percentileClippingUsesTheSelectedWidth() throws {
-        let context = CIContext()
+        let context = StackPixelCombiner.makeContext()
         let bounds = CGRect(x: 0, y: 0, width: 1, height: 1)
         // More than 16 photos use a different code path.
         for copies in [1, 5] {
